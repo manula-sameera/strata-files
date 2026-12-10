@@ -19,3 +19,7 @@
 -dontwarn org.springframework.**
 -dontwarn org.apache.mina.**
 -dontwarn org.apache.ftpserver.**
+# Not on Android and not reached in normal use: java.rmi exceptions are thrown by dcerpc only for malformed
+# RPC data; javax.el backs an mbassador filter feature smbj doesn't use.
+-dontwarn java.rmi.**
+-dontwarn javax.el.**

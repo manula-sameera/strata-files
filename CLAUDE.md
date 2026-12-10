@@ -6,7 +6,8 @@ Kotlin + Jetpack Compose Android file manager. Read `docs/ARCHITECTURE.md` first
 ## Commands
 
 ```sh
-./gradlew :core:vfs:test :core:archive:test   # fast JVM tests, no Android SDK needed
+./gradlew :core:vfs:test :core:archive:test :net:common:test :net:ftp:test :net:sftp:test \
+  :net:smb:test :net:webdav:test :server:ftp:test :server:http:test   # JVM tests, no Android SDK needed
 ./gradlew :app:assembleDebug :app:lintDebug   # needs Android SDK platform android-37.1
 ```
 
@@ -19,7 +20,10 @@ Kotlin + Jetpack Compose Android file manager. Read `docs/ARCHITECTURE.md` first
 ## Conventions
 
 - Storage backends implement `VfsProvider` in `core:vfs` style; put non-Android backends in JVM modules
-  with unit tests. Register them in `AppContainer` (`StrataApplication.kt`).
+  with unit tests. Register them in `AppContainer` (`StrataApplication.kt`). Network backends extend
+  `RemoteFileSystem` (`net:common`); paths use the saved location id as authority, never credentials.
+- JVM modules run on Android minSdk 26: avoid Java 9+ library APIs (`readNBytes`, `skipNBytes`,
+  `URLEncoder.encode(String, Charset)`, `List.removeLast()`...). Lint does not check JVM modules.
 - Long operations go through `TaskManager.start` so they get progress, cancellation and conflict prompts.
 - New screens: design them on the Claude design canvas first, Material You, using `LocalTypeTints` and
   `MaterialTheme` colours (no hard-coded colours in screens).

@@ -8,8 +8,8 @@ Every feature is free: no ads, accounts, telemetry or paywall.
 - `core:vfs`: pure-Kotlin virtual file system. `VfsPath` (scheme://authority/path), `VfsProvider` per backend,
   `Transfers` for cross-backend copy. Unit-tested on the JVM.
 - `app`: Compose UI, view models, Android-only providers (root, SAF, MediaStore).
-- Later modules (added when their milestone starts): `core:archive`, `net:smb`, `net:ftp`, `net:sftp`, `net:webdav`,
-  `net:cloud`, `server:ftp`, `server:http`, `feature:*` for viewers and tools.
+- `core:archive` (M1); `net:common`, `net:smb`, `net:ftp`, `net:sftp`, `net:webdav`, `server:ftp`, `server:http` (M2).
+- Later modules (added when their milestone starts): `net:cloud`, `feature:*` for viewers and tools.
 
 ## M0 — scaffold (done)
 
@@ -42,13 +42,48 @@ floating selection toolbar, tasks sheet with inline conflict card, bottom nav Br
 Known gaps carried forward: per-folder view settings, tablet two-pane layout, syntax highlighting,
 RAR5 (library limit), 7z encryption on create (library limit), editor migration to TextFieldState.
 
-## M2 — network
+## M2 — network (done, pending a test on a real device)
 
-- [ ] LAN scan + SMB 2/3 (smbj), saved servers, credentials in Android Keystore
-- [ ] FTP/FTPS (Apache Commons Net), SFTP (sshj), WebDAV
-- [ ] FTP server on device: off by default, per-session password, bind to Wi-Fi only, auto-stop
-- [ ] HTTP share server: same safeguards (avoid the CVE-2019-6447 class of bug)
-- [ ] Bluetooth file send/receive
+Screens follow the design canvas (Network, Add server, Remote manager).
+
+- [x] Remote backends as JVM modules implementing `VfsProvider`, so copy/move/delete/search/extract and the explorer
+      work on them: SMB 2/3 (smbj, share list over SRVSVC), FTP and FTPS explicit/implicit with passive mode
+      (Apache Commons Net), SFTP with password, keyboard-interactive and private-key login (sshj), WebDAV for
+      Nextcloud/ownCloud/NAS (OkHttp: PROPFIND, GET, streamed PUT, MKCOL, DELETE, MOVE)
+- [x] Server-side rename/move where the protocol has one; short `VfsException` messages; pooled connections per
+      server, closed after a minute idle
+- [x] Unknown SSH host keys and untrusted TLS certificates are shown to the user, pinned once accepted, and a changed
+      one is refused
+- [x] Saved servers (paths carry the location id, never credentials); passwords and keys encrypted with AES-256-GCM
+      under an Android Keystore key; excluded from backups
+- [x] Network tab: saved servers, add/edit/remove with "Test connection", LAN discovery of SMB hosts (mDNS +
+      cancellable port-445 subnet scan); saved servers in the drawer; opening one browses it in the Explorer
+- [x] Network files open, share and "open with" through a cancellable download to a read-only cache copy
+- [x] FTP server on device: off by default, random per-session password and port, Wi-Fi/hotspot address only,
+      user-chosen folder, read-only unless enabled, foreground service with notification, stops on network change
+      and idle timeout
+- [x] HTTP share link: the same safeguards with a 128-bit token in the URL, read-only, GET/HEAD only
+- [x] Bluetooth send hands files to the system Bluetooth share target (receiving is handled by the system)
+
+Tests: JVM tests against embedded Apache FtpServer (plain and FTPS with a self-signed certificate), Apache MINA
+SSHD (password, key, host-key pinning), an in-memory WebDAV server on MockWebServer, the device FTP and HTTP
+servers, and a real Samba instance when `smbd` is installed (skipped in CI).
+
+Known gaps:
+- Not yet run on a real device or against a real NAS/Windows share (only Samba 4.19 in a container); the
+  Android side (Keystore, NSD, foreground service, Wi-Fi lock, Apache FtpServer under ART) is build- and
+  lint-checked only.
+- Network files are not streamed: viewers and other apps get a downloaded copy, and edits to it don't go back.
+  No thumbnails for network files.
+- FTPS servers that require TLS session reuse on data connections (vsftpd `require_ssl_reuse=YES`, FileZilla
+  Server default) fail with Commons Net; turn that option off on the server or use SFTP.
+- WebDAV: Basic authentication only (no Digest/NTLM); uploads are chunked, which a few servers reject;
+  no append.
+- SMB: no DFS referrals, no Kerberos; NetBIOS names are not resolved (mDNS names and IP addresses are).
+- LAN discovery finds SMB only (no FTP/SFTP/WebDAV announcements); the subnet scan covers at most 1024 addresses.
+- On-device FTP server: plain FTP only (no FTPS), and symlinks inside the shared folder can point outside it.
+  The HTTP share is read-only and has no QR code yet.
+- Bluetooth receive and OBEX FTP are left to the system.
 
 ## M3 — tools
 

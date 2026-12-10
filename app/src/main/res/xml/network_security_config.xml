@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- Users can add http:// WebDAV servers on their own network (many NAS boxes serve plain HTTP).
+         Cleartext is never used unless the user turns HTTPS off for a location, and the editor warns
+         that the password is then sent unencrypted. Certificates the system does not trust go through
+         the app's own pin-and-confirm check, not through this file. -->
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

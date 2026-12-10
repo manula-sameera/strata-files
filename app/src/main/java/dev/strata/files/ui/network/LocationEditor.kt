@@ -209,9 +209,14 @@ fun LocationEditor(existing: RemoteLocation?, discovered: LanHost?, onDismiss: (
         error = validate() ?: run { test = TestState.Running; null }
         if (error != null) return
         val loc = draft()
-        val secret = newSecret() ?: existing?.let { c.locations.secret(it.id) } ?: Secret.NONE
+        val typed = newSecret()
         scope.launch {
-            val result = withContext(Dispatchers.IO) { runCatching { c.remote(protocol).testConnection(loc, secret) } }
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val secret = typed ?: existing?.let { c.locations.secret(it.id) } ?: Secret.NONE
+                    c.remote(protocol).testConnection(loc, secret)
+                }
+            }
             test = result.fold(
                 onSuccess = { tested ->
                     hostKey = tested.sshHostKey
@@ -226,8 +231,12 @@ fun LocationEditor(existing: RemoteLocation?, discovered: LanHost?, onDismiss: (
     fun save() {
         error = validate()
         if (error != null) return
-        c.locations.save(draft(), newSecret())
-        onDismiss()
+        val loc = draft()
+        val secret = newSecret()
+        scope.launch {
+            val saved = withContext(Dispatchers.IO) { runCatching { c.locations.save(loc, secret) } }
+            saved.onSuccess { onDismiss() }.onFailure { error = "Couldn't save: ${it.message ?: "secure storage is not available"}" }
+        }
     }
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {

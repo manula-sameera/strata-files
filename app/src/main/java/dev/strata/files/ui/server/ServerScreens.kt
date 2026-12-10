@@ -63,7 +63,11 @@ import dev.strata.files.server.ServerPrefs
 import dev.strata.files.ui.browser.BrowseMode
 import dev.strata.files.ui.browser.FolderBrowser
 import dev.strata.files.vfs.VfsPath
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import androidx.compose.runtime.rememberCoroutineScope
 import java.io.File
 
 /** FTP server (design canvas: "Remote manager"). */
@@ -85,6 +89,7 @@ private fun ServerScreen(kind: ServerKind, onBack: () -> Unit) {
     var prefs by remember { mutableStateOf(servers.prefs(kind)) }
     var picking by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
 
     fun update(p: ServerPrefs) {
         prefs = p
@@ -105,8 +110,8 @@ private fun ServerScreen(kind: ServerKind, onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (running != null) {
-                RunningCard(running, onStop = { servers.stop(kind) }, onRenew = {
-                    error = runCatching { servers.restart(kind) }.exceptionOrNull()?.message
+                RunningCard(running, onStop = { scope.launch(Dispatchers.IO) { servers.stop(kind) } }, onRenew = {
+                    scope.launch { error = withContext(Dispatchers.IO) { runCatching { servers.restart(kind) }.exceptionOrNull()?.message } }
                 })
                 ClientsCard(running)
             } else {
@@ -114,7 +119,9 @@ private fun ServerScreen(kind: ServerKind, onBack: () -> Unit) {
                     kind = kind,
                     reason = reasons[kind],
                     canStart = prefs.root != null,
-                    onStart = { error = runCatching { servers.start(kind) }.exceptionOrNull()?.message },
+                    onStart = {
+                        scope.launch { error = withContext(Dispatchers.IO) { runCatching { servers.start(kind) }.exceptionOrNull()?.message } }
+                    },
                 )
             }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }

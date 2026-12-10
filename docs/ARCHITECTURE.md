@@ -3,16 +3,20 @@
 ## Modules
 
 ```
-app ──> core:archive ──> core:vfs
-  └──────────────────────> core:vfs
+app ──> core:archive ──────────────> core:vfs
+  ├──> net:smb / net:ftp / net:sftp / net:webdav ──> net:common ──> core:vfs
+  └──> server:ftp, server:http   (no dependency on core:vfs)
 ```
 
 - **core:vfs** (Kotlin/JVM, no Android): the storage model and the operations on it. Unit-tested on the JVM.
 - **core:archive** (Kotlin/JVM): archive formats on top of `core:vfs`.
-- **app** (Android): UI, services and Android-only providers.
+- **net:common** (Kotlin/JVM): what every network backend shares: `RemoteLocation`, `LocationRegistry`,
+  `TrustCheck`/`TrustPrompt`, `PinningTrustManager`, `ConnectionPool`, `NetErrors`, `LanScanner`.
+- **net:smb, net:ftp, net:sftp, net:webdav** (Kotlin/JVM): one `VfsProvider` each.
+- **server:ftp, server:http** (Kotlin/JVM): the FTP server and the HTTP share that run on the phone.
+- **app** (Android): UI, services and Android-only parts (Keystore, NSD, connectivity, foreground services).
 
-New backends that do not need Android APIs (SMB, FTP, SFTP, WebDAV) go in their own JVM modules under `net/`
-so they can be tested without a device.
+Everything that does not need Android APIs lives in a JVM module so it can be tested without a device.
 
 ## Virtual file system (`core:vfs`)
 
@@ -35,12 +39,49 @@ so they can be tested without a device.
 
 ### Adding a storage backend
 
-1. Implement `VfsProvider` with a new scheme (for example `smb`). Put credentials outside the path:
-   the authority is `user@host:port` at most, never a password.
-2. Map backend errors to `VfsException` with readable messages.
-3. Register it in `AppContainer` (`app/src/main/java/dev/strata/files/StrataApplication.kt`) in the `Vfs(...)` list.
+1. Implement `VfsProvider` with a new scheme. For a network protocol, extend `RemoteFileSystem` (`net:common`)
+   and put it in a JVM module under `net/`. Credentials never go in the path (see "Network locations" below).
+2. Map backend errors to `VfsException` with readable messages (`NetErrors` covers connection failures).
+3. Register it in `AppContainer` (`app/src/main/java/dev/strata/files/StrataApplication.kt`): network backends go
+   in the `remotes` list, which is added to `Vfs(...)`. Add a `Protocol` entry for a new network scheme.
 4. Copy, move, delete, search, archive extraction and the explorer UI work on it without further changes.
 5. Add JVM tests against a local test server where possible (for example an embedded FTP or SSH server).
+
+## Network locations (`net:*`)
+
+- **Paths carry no credentials.** A network path is `VfsPath(scheme, locationId, path)`, printed as
+  `sftp://k3j9x2c1a0b4/photos`. The authority is the saved location's random id, so bookmarks, recent folders,
+  shortcuts, task titles and logs never contain a user name or password, and editing a location's host or login
+  keeps existing bookmarks working. `/` is the location's root folder (its `path` setting: a share for SMB, the
+  DAV endpoint for WebDAV, a start folder or the login folder for FTP/SFTP). `PathNames` shows the location's
+  display name for that root.
+- **`LocationRegistry`** is the one interface the app supplies: `location(id)`, `secret(id)` (decrypted on
+  demand, cleared after login) and `rememberPin(id, kind, fingerprint)`. The app implements it in
+  `network/LocationStore` (JSON file; secrets sealed by `SecretCipher`, AES-256-GCM with a non-exportable Android
+  Keystore key and the location id as associated data; the file is excluded from backups).
+- **Trust.** SFTP host keys (`SHA256:` OpenSSH fingerprints) and TLS certificates that the platform does not trust
+  (`PinningTrustManager`, used by FTPS and WebDAV) go through `TrustCheck`: a pinned fingerprint must match, a
+  changed one is refused without asking, an unknown one is shown to the user through `TrustPrompt`
+  (`network/TrustPrompter` + `ui/network/TrustDialog`, which blocks the IO thread for up to two minutes).
+  Certificates the system already trusts need no prompt; a hostname mismatch is allowed only for an accepted pin.
+- **Connections.** `ConnectionPool` leases one connection per caller (an open stream holds its lease until closed)
+  and closes idle ones after a minute; a failure that leaves the connection unusable discards it. WebDAV uses
+  OkHttp's own pool. Saving or deleting a location drops its pooled connections.
+- **Test connection** (`RemoteFileSystem.testConnection`) works on unsaved settings and returns the location with
+  any identity the user accepted pinned, so the editor saves it.
+- **LAN discovery** (`network/LanDiscovery`): mDNS `_smb._tcp` plus `LanScanner` on the Wi-Fi subnet (port 445,
+  48 parallel probes, nearest addresses first), as a cancellable `Flow`.
+
+## Servers on the device (`server:*`, `app/server`)
+
+- `DeviceFtpServer` (Apache FtpServer) and `HttpShareServer` (own code, GET/HEAD only) take a bind address, a
+  root folder and a per-session secret; both refuse the wildcard address.
+- `ServerManager` picks the address (`ShareNetwork`: a private IPv4 address on Wi-Fi or the hotspot interface,
+  never a cellular interface), starts servers with a new password/token and port each time, polls activity every
+  5 s for the idle timeout, and stops everything when the Wi-Fi network is lost, its address changes or the
+  hotspot goes away. `ServerService` is the `connectedDevice` foreground service with the ongoing notification
+  (address only, no secret) and a Wi-Fi lock; it lives exactly while a server runs.
+- See [SECURITY.md](SECURITY.md) for the rules these implement.
 
 ## Archives (`core:archive`)
 
@@ -62,12 +103,13 @@ so they can be tested without a device.
   in the Tasks sheet and the task waits for the answer.
 - `PlaybackService`: Media3 `MediaSessionService` for background music.
 - UI (`ui/`): `StrataRoot` holds the bottom navigation (Browse, Recent, Network, Tools) and full-screen
-  overlays (search, recycle bin, settings, viewers). `ExplorerViewModel` owns tabs, selection, clipboard
+  overlays (search, recycle bin, settings, viewers, FTP server, share link). Network files are opened by
+  downloading them to the cache first (`ExplorerViewModel.fetchToCache`, a normal task). `ExplorerViewModel` owns tabs, selection, clipboard
   and archive actions.
 - External entry points: `PickerActivity` (GET_CONTENT / PICK), `SaveToActivity` (SEND share target),
   `MainActivity` VIEW intents and folder shortcuts.
 - `util/PathNames` gives readable names: volume labels instead of `/storage/emulated/0`, archive names
-  instead of encoded authorities.
+  instead of encoded authorities, saved-location names instead of location ids.
 
 ## UI design
 
