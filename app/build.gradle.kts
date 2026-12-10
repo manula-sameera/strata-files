@@ -48,6 +48,10 @@ dependencies {
     implementation(libs.coil.video)
     implementation(libs.coil.svg)
     implementation(libs.coil.gif)
+    implementation(libs.telephoto.zoomable.image.coil3)
+    implementation(libs.media3.exoplayer)
+    implementation(libs.media3.ui)
+    implementation(libs.media3.session)
     implementation(libs.kotlinx.coroutines.core)
 
     implementation(platform(libs.compose.bom))

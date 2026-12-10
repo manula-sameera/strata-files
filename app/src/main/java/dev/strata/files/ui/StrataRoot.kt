@@ -54,7 +54,14 @@ import dev.strata.files.ui.settings.SettingsScreen
 import dev.strata.files.ui.tasks.TasksSheet
 import dev.strata.files.ui.tools.ToolsScreen
 import dev.strata.files.ui.trash.TrashScreen
+import dev.strata.files.ui.viewer.AudioPlayerScreen
+import dev.strata.files.ui.viewer.HexViewer
+import dev.strata.files.ui.viewer.ImageViewer
+import dev.strata.files.ui.viewer.TextEditor
+import dev.strata.files.ui.viewer.VideoPlayer
 import dev.strata.files.util.FileOpener
+import dev.strata.files.vfs.FileCategory
+import dev.strata.files.vfs.FileTypes
 import dev.strata.files.vfs.VfsEntry
 import dev.strata.files.vfs.VfsPath
 import kotlinx.coroutines.launch
@@ -66,15 +73,24 @@ private enum class Section(val label: Int, val icon: ImageVector) {
     TOOLS(R.string.nav_tools, Icons.Default.Build),
 }
 
+enum class LaunchRequest { TASKS, PLAYER }
+
+enum class OpenAs { DEFAULT, TEXT, HEX }
+
 /** Full-screen pages stacked over the sections. */
 private sealed interface Overlay {
     data class Search(val root: VfsPath) : Overlay
     data object Trash : Overlay
     data object Settings : Overlay
+    data class Images(val items: List<VfsEntry>, val index: Int) : Overlay
+    data class Video(val items: List<VfsEntry>, val index: Int) : Overlay
+    data class Audio(val queue: List<VfsEntry>?, val index: Int) : Overlay
+    data class Editor(val path: VfsPath) : Overlay
+    data class Hex(val path: VfsPath) : Overlay
 }
 
 @Composable
-fun StrataRoot(showTasksOnStart: Boolean) {
+fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
     val context = LocalContext.current
     var granted by remember { mutableStateOf(StorageAccess.hasFullAccess(context)) }
     LifecycleResumeEffect(Unit) {
@@ -106,9 +122,18 @@ fun StrataRoot(showTasksOnStart: Boolean) {
     val conflict by context.app.tasks.conflict.collectAsStateWithLifecycle()
     var section by rememberSaveable { mutableStateOf(Section.BROWSE) }
     var overlay by remember { mutableStateOf<Overlay?>(null) }
-    var showTasks by rememberSaveable { mutableStateOf(showTasksOnStart) }
+    var showTasks by rememberSaveable { mutableStateOf(false) }
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
+
+    LaunchedEffect(request) {
+        when (request) {
+            LaunchRequest.TASKS -> showTasks = true
+            LaunchRequest.PLAYER -> overlay = Overlay.Audio(null, 0)
+            null -> return@LaunchedEffect
+        }
+        onRequestHandled()
+    }
 
     // A conflict needs an answer: bring the Tasks sheet up.
     LaunchedEffect(conflict) { if (conflict != null) showTasks = true }
@@ -120,7 +145,27 @@ fun StrataRoot(showTasksOnStart: Boolean) {
         scope.launch { drawer.close() }
     }
 
-    fun openFile(e: VfsEntry) = FileOpener.open(context, e.path)
+    /** Routes a file to the built-in viewer for its type; others go to an external app. */
+    fun openFile(e: VfsEntry, how: OpenAs = OpenAs.DEFAULT) {
+        if (e.path.scheme != VfsPath.SCHEME_FILE) { explorer.toast("Open this from local storage"); return }
+        // Siblings of the same type in the current folder, for swiping / playlists.
+        fun siblings(cat: FileCategory): Pair<List<VfsEntry>, Int> {
+            val inFolder = if (e.path.parent == explorerState.tab.dir) explorerState.visible.filter { FileTypes.category(it) == cat } else emptyList()
+            val list = inFolder.ifEmpty { listOf(e) }
+            return list to list.indexOfFirst { it.path == e.path }.coerceAtLeast(0)
+        }
+        overlay = when (how) {
+            OpenAs.TEXT -> Overlay.Editor(e.path)
+            OpenAs.HEX -> Overlay.Hex(e.path)
+            OpenAs.DEFAULT -> when (FileTypes.categoryOf(e.name)) {
+                FileCategory.IMAGE -> siblings(FileCategory.IMAGE).let { (l, i) -> Overlay.Images(l, i) }
+                FileCategory.VIDEO -> siblings(FileCategory.VIDEO).let { (l, i) -> Overlay.Video(l, i) }
+                FileCategory.AUDIO -> siblings(FileCategory.AUDIO).let { (l, i) -> Overlay.Audio(l, i) }
+                FileCategory.TEXT, FileCategory.CODE -> Overlay.Editor(e.path)
+                else -> { FileOpener.open(context, e.path); null }
+            }
+        }
+    }
 
     BackHandler(enabled = overlay != null) { overlay = null }
     BackHandler(enabled = overlay == null && section != Section.BROWSE) { section = Section.BROWSE }
@@ -139,7 +184,12 @@ fun StrataRoot(showTasksOnStart: Boolean) {
         },
     ) {
         when (val o = overlay) {
-            is Overlay.Search -> SearchScreen(o.root, onBack = { overlay = null }, onOpenFolder = ::browse, onOpenFile = ::openFile)
+            is Overlay.Search -> SearchScreen(o.root, onBack = { overlay = null }, onOpenFolder = ::browse, onOpenFile = { openFile(it) })
+            is Overlay.Images -> ImageViewer(o.items, o.index, onBack = { overlay = null })
+            is Overlay.Video -> VideoPlayer(o.items, o.index, onBack = { overlay = null })
+            is Overlay.Audio -> AudioPlayerScreen(o.queue, o.index, onBack = { overlay = null })
+            is Overlay.Editor -> TextEditor(o.path, onBack = { overlay = null }, onOpenHex = { overlay = Overlay.Hex(o.path) })
+            is Overlay.Hex -> HexViewer(o.path, onBack = { overlay = null })
             Overlay.Trash -> TrashScreen(onBack = { overlay = null })
             Overlay.Settings -> SettingsScreen(onBack = { overlay = null })
             null -> Scaffold(
@@ -164,15 +214,16 @@ fun StrataRoot(showTasksOnStart: Boolean) {
                         onOpenDrawer = { scope.launch { drawer.open() } },
                         onOpenSearch = { overlay = Overlay.Search(it) },
                         onShowTasks = { showTasks = true },
-                        onOpenFile = ::openFile,
+                        onOpenFile = { e, how -> openFile(e, how) },
                         modifier = m,
                     )
-                    Section.RECENT -> RecentScreen(onOpenFolder = ::browse, onOpenFile = ::openFile, modifier = m)
+                    Section.RECENT -> RecentScreen(onOpenFolder = ::browse, onOpenFile = { openFile(it) }, modifier = m)
                     Section.NETWORK -> NetworkScreen(modifier = m)
                     Section.TOOLS -> ToolsScreen(
                         onTrash = { overlay = Overlay.Trash },
                         onSearch = { overlay = Overlay.Search(explorerState.tab.dir) },
                         onTasks = { showTasks = true },
+                        onPlayer = { overlay = Overlay.Audio(null, 0) },
                         onSettings = { overlay = Overlay.Settings },
                         modifier = m,
                     )

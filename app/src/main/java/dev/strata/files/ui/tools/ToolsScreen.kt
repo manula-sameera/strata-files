@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.automirrored.filled.ManageSearch
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.Security
@@ -63,7 +64,7 @@ import kotlinx.coroutines.withContext
 private data class Tool(val label: String, val icon: ImageVector, val category: FileCategory, val onClick: (() -> Unit)?)
 
 @Composable
-fun ToolsScreen(onTrash: () -> Unit, onSearch: () -> Unit, onTasks: () -> Unit, onSettings: () -> Unit, modifier: Modifier = Modifier) {
+fun ToolsScreen(onTrash: () -> Unit, onSearch: () -> Unit, onTasks: () -> Unit, onPlayer: () -> Unit, onSettings: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     var root by remember { mutableStateOf<StorageRoot?>(null) }
     var usage by remember { mutableStateOf<Map<FileCategory, Long>>(emptyMap()) }
@@ -77,6 +78,7 @@ fun ToolsScreen(onTrash: () -> Unit, onSearch: () -> Unit, onTasks: () -> Unit, 
         Tool("Recycle bin", Icons.Default.DeleteOutline, FileCategory.PDF, onTrash),
         Tool("Search", Icons.AutoMirrored.Filled.ManageSearch, FileCategory.FOLDER, onSearch),
         Tool("Tasks", Icons.AutoMirrored.Filled.PlaylistPlay, FileCategory.DOCUMENT, onTasks),
+        Tool("Music", Icons.Default.MusicNote, FileCategory.AUDIO, onPlayer),
         Tool("Apps", Icons.Default.Apps, FileCategory.APK, null),
         Tool("Cleaner", Icons.Default.CleaningServices, FileCategory.FOLDER, null),
         Tool("Duplicates", Icons.Default.ContentCopy, FileCategory.DOCUMENT, null),

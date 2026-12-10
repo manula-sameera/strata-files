@@ -40,6 +40,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.strata.files.R
+import dev.strata.files.ui.OpenAs
+import androidx.compose.material.icons.filled.DataObject
+import androidx.compose.material.icons.filled.EditNote
 import dev.strata.files.vfs.VfsEntry
 
 /** Dark floating toolbar shown while items are selected (design canvas: "Selection + paste"). */
@@ -61,6 +64,7 @@ fun SelectionToolbar(
     onExtractHere: () -> Unit,
     onExtractToFolder: () -> Unit,
     onCompress: (() -> Unit)?,
+    onOpenAs: ((OpenAs) -> Unit)?,
 ) {
     val colors = MaterialTheme.colorScheme
     var more by remember { mutableStateOf(false) }
@@ -80,6 +84,10 @@ fun SelectionToolbar(
                             DropdownMenuItem(text = { Text(stringResource(R.string.bookmark)) }, leadingIcon = { Icon(Icons.Default.BookmarkAdd, null) }, onClick = { more = false; onBookmark() })
                         } else {
                             DropdownMenuItem(text = { Text(stringResource(R.string.open_with)) }, leadingIcon = { Icon(Icons.AutoMirrored.Filled.OpenInNew, null) }, onClick = { more = false; onOpenWith() })
+                            if (onOpenAs != null) {
+                                DropdownMenuItem(text = { Text("Open as text") }, leadingIcon = { Icon(Icons.Default.EditNote, null) }, onClick = { more = false; onOpenAs(OpenAs.TEXT) })
+                                DropdownMenuItem(text = { Text("Open as hex") }, leadingIcon = { Icon(Icons.Default.DataObject, null) }, onClick = { more = false; onOpenAs(OpenAs.HEX) })
+                            }
                         }
                     }
                     if (canExtract) {

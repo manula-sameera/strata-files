@@ -91,6 +91,7 @@ import dev.strata.files.ui.components.size
 import dev.strata.files.ui.properties.PropertiesSheet
 import dev.strata.files.archive.ArchiveFileSystem
 import dev.strata.files.archive.ArchiveFormat
+import dev.strata.files.ui.OpenAs
 import dev.strata.files.util.FileOpener
 import dev.strata.files.util.PathNames
 import dev.strata.files.vfs.SortKey
@@ -110,7 +111,7 @@ fun ExplorerScreen(
     onOpenDrawer: () -> Unit,
     onOpenSearch: (VfsPath) -> Unit,
     onShowTasks: () -> Unit,
-    onOpenFile: (VfsEntry) -> Unit,
+    onOpenFile: (VfsEntry, OpenAs) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
@@ -172,9 +173,11 @@ fun ExplorerScreen(
                         when {
                             selecting -> vm.toggleSelect(e.path)
                             e.isDirectory -> vm.open(e.path)
-                            insideArchive -> vm.previewArchiveEntry(e) { FileOpener.open(context, it) }
+                            insideArchive -> vm.previewArchiveEntry(e) { p ->
+                                onOpenFile(VfsEntry(p, false, java.io.File(p.path).length(), System.currentTimeMillis()), OpenAs.DEFAULT)
+                            }
                             e.path.scheme == VfsPath.SCHEME_FILE && ArchiveFormat.detect(e.name) != null -> vm.openArchive(e.path)
-                            else -> onOpenFile(e)
+                            else -> onOpenFile(e, OpenAs.DEFAULT)
                         }
                     },
                     onLongClick = { vm.toggleSelect(it.path) },
@@ -205,6 +208,7 @@ fun ExplorerScreen(
                     onExtractHere = { vm.extract(state.selectedEntries.singleOrNull(), intoNewFolder = false) },
                     onExtractToFolder = { vm.extract(state.selectedEntries.singleOrNull(), intoNewFolder = true) },
                     onCompress = if (insideArchive) null else ({ compressOpen = true }),
+                    onOpenAs = if (insideArchive) null else ({ how -> state.selectedEntries.singleOrNull()?.let { vm.clearSelection(); onOpenFile(it, how) } }),
                 )
                 state.clipboard != null -> Row(
                     Modifier.align(Alignment.BottomEnd),
