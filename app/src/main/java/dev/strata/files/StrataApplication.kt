@@ -8,6 +8,8 @@ import coil3.SingletonImageLoader
 import coil3.gif.AnimatedImageDecoder
 import coil3.svg.SvgDecoder
 import coil3.video.VideoFrameDecoder
+import dev.strata.files.archive.ArchiveFileSystem
+import dev.strata.files.archive.ArchiveOperations
 import dev.strata.files.data.SettingsRepository
 import dev.strata.files.storage.StorageRoots
 import dev.strata.files.tasks.TaskManager
@@ -25,8 +27,10 @@ import kotlinx.coroutines.SupervisorJob
 class AppContainer(private val context: Context) {
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val local = LocalFileSystem()
-    val vfs = Vfs(listOf(local))
+    val archives = ArchiveFileSystem()
+    val vfs = Vfs(listOf(local, archives))
     val operations = FileOperations(vfs)
+    val archiveOps = ArchiveOperations(vfs)
     val search = FileSearch(vfs)
     val settings = SettingsRepository(context)
     val tasks = TaskManager(context, appScope)

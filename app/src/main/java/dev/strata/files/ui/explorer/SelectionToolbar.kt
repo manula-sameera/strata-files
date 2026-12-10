@@ -18,7 +18,10 @@ import androidx.compose.material.icons.filled.DriveFileRenameOutline
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.DriveFolderUpload
+import androidx.compose.material.icons.filled.FolderZip
 import androidx.compose.material.icons.filled.Tab
+import androidx.compose.material.icons.filled.Unarchive
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -54,6 +57,10 @@ fun SelectionToolbar(
     onOpenWith: () -> Unit,
     onBookmark: () -> Unit,
     onNewTab: () -> Unit,
+    canExtract: Boolean,
+    onExtractHere: () -> Unit,
+    onExtractToFolder: () -> Unit,
+    onCompress: (() -> Unit)?,
 ) {
     val colors = MaterialTheme.colorScheme
     var more by remember { mutableStateOf(false) }
@@ -74,6 +81,13 @@ fun SelectionToolbar(
                         } else {
                             DropdownMenuItem(text = { Text(stringResource(R.string.open_with)) }, leadingIcon = { Icon(Icons.AutoMirrored.Filled.OpenInNew, null) }, onClick = { more = false; onOpenWith() })
                         }
+                    }
+                    if (canExtract) {
+                        DropdownMenuItem(text = { Text("Extract here") }, leadingIcon = { Icon(Icons.Default.Unarchive, null) }, onClick = { more = false; onExtractHere() })
+                        DropdownMenuItem(text = { Text("Extract to folder") }, leadingIcon = { Icon(Icons.Default.DriveFolderUpload, null) }, onClick = { more = false; onExtractToFolder() })
+                    }
+                    if (onCompress != null) {
+                        DropdownMenuItem(text = { Text("Compress…") }, leadingIcon = { Icon(Icons.Default.FolderZip, null) }, onClick = { more = false; onCompress() })
                     }
                     DropdownMenuItem(text = { Text(stringResource(R.string.properties)) }, leadingIcon = { Icon(Icons.Default.Info, null) }, onClick = { more = false; onProperties() })
                     DropdownMenuItem(text = { Text(stringResource(R.string.delete_forever)) }, leadingIcon = { Icon(Icons.Default.DeleteForever, null) }, onClick = { more = false; onDeleteForever() })

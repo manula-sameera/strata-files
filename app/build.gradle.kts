@@ -37,6 +37,7 @@ android {
 
 dependencies {
     implementation(project(":core:vfs"))
+    implementation(project(":core:archive"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)

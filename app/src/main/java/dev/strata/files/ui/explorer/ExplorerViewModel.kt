@@ -4,6 +4,12 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.strata.files.app
+import dev.strata.files.archive.ArchiveFileSystem
+import dev.strata.files.archive.ArchiveFormat
+import dev.strata.files.archive.Archives
+import dev.strata.files.archive.PasswordRequiredException
+import dev.strata.files.util.PathNames
+import java.io.File
 import dev.strata.files.data.AppSettings
 import dev.strata.files.data.ViewMode
 import dev.strata.files.storage.StorageAccess
@@ -23,6 +29,8 @@ import kotlinx.coroutines.withContext
 
 data class Clipboard(val items: List<VfsPath>, val cut: Boolean)
 
+class PasswordPrompt(val archive: File, val retry: () -> Unit)
+
 data class Tab(
     val id: Long,
     val dir: VfsPath,
@@ -38,6 +46,8 @@ data class ExplorerState(
     val selection: Set<VfsPath> = emptySet(),
     val clipboard: Clipboard? = null,
     val message: String? = null,
+    /** Archive waiting for a password, and what to do once it is given. */
+    val passwordPrompt: PasswordPrompt? = null,
 ) {
     val tab: Tab get() = tabs.first { it.id == activeId }
     val visible: List<VfsEntry>
@@ -89,7 +99,7 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
     fun back(): Boolean {
         val s = _state.value
         if (s.selection.isNotEmpty()) { clearSelection(); return true }
-        val parent = s.tab.dir.parent ?: return false
+        val parent = PathNames.logicalParent(s.tab.dir) ?: return false
         open(parent)
         return true
     }
@@ -107,10 +117,21 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
                         if (t.id != tabId || t.dir != dir) t
                         else result.fold(
                             onSuccess = { t.copy(entries = it, loading = false, error = null) },
-                            onFailure = { t.copy(entries = emptyList(), loading = false, error = it.message ?: "Cannot open folder") },
+                            onFailure = { e ->
+                                val msg = when (e) {
+                                    is PasswordRequiredException -> "This archive is password protected"
+                                    else -> e.message ?: "Cannot open folder"
+                                }
+                                t.copy(entries = emptyList(), loading = false, error = msg)
+                            },
                         )
                     },
                     selection = s.selection.filterTo(mutableSetOf()) { p -> result.getOrNull()?.any { it.path == p } ?: false },
+                    passwordPrompt = if (result.exceptionOrNull() is PasswordRequiredException && dir.scheme == ArchiveFileSystem.SCHEME) {
+                        PasswordPrompt(ArchiveFileSystem.archiveFile(dir)) { load(tabId, dir) }
+                    } else {
+                        s.passwordPrompt
+                    },
                 )
             }
         }
@@ -144,6 +165,85 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
     fun clearSelection() = _state.update { it.copy(selection = emptySet()) }
     fun consumeMessage() = _state.update { it.copy(message = null) }
     fun toast(msg: String) = _state.update { it.copy(message = msg) }
+
+    // ---- archives ----
+
+    fun openArchive(file: VfsPath) = open(ArchiveFileSystem.rootOf(file))
+
+    fun dismissPassword() = _state.update { it.copy(passwordPrompt = null) }
+
+    fun submitPassword(password: CharArray) {
+        val prompt = _state.value.passwordPrompt ?: return
+        c.archives.setPassword(prompt.archive, password)
+        _state.update { it.copy(passwordPrompt = null) }
+        prompt.retry()
+    }
+
+    /**
+     * Extracts a whole archive file, or the selected entries when browsing inside an archive.
+     * [intoNewFolder] puts the result in a folder named after the archive.
+     */
+    fun extract(archiveEntry: VfsEntry?, intoNewFolder: Boolean) {
+        val s = _state.value
+        val inside = s.tab.dir.scheme == ArchiveFileSystem.SCHEME
+        val archiveFile = when {
+            inside -> ArchiveFileSystem.archiveFile(s.tab.dir)
+            archiveEntry != null -> File(archiveEntry.path.path)
+            else -> return
+        }
+        val only = if (inside) s.selection.map { it.path.removePrefix("/") }.toSet().ifEmpty { null } else null
+        val baseDir = if (inside) ArchiveFileSystem.archivePath(s.tab.dir).parent!! else s.tab.dir
+        val target = if (intoNewFolder) baseDir.child(ArchiveFormat.baseName(archiveFile.name)) else baseDir
+        clearSelection()
+        viewModelScope.launch {
+            val needs = withContext(Dispatchers.IO) { Archives.needsPassword(archiveFile) }
+            val pw = c.archives.passwordFor(archiveFile)
+            if (needs && pw == null) {
+                _state.update { it.copy(passwordPrompt = PasswordPrompt(archiveFile) { extractWith(archiveFile, target, only) }) }
+            } else {
+                extractWith(archiveFile, target, only)
+            }
+        }
+    }
+
+    private fun extractWith(archive: File, target: VfsPath, only: Set<String>?) {
+        c.tasks.start(TaskKind.EXTRACT, "Extracting ${archive.name}") { ctx ->
+            try {
+                c.archiveOps.extract(archive, c.archives.passwordFor(archive), target, ctx.resolver, only, ctx::progress)
+            } catch (e: PasswordRequiredException) {
+                _state.update { it.copy(passwordPrompt = PasswordPrompt(archive) { extractWith(archive, target, only) }) }
+                throw e
+            }
+        }
+    }
+
+    fun compress(name: String, format: ArchiveFormat, password: CharArray?) {
+        val s = _state.value
+        val sources = s.selection.toList().ifEmpty { return }
+        if (s.tab.dir.scheme != VfsPath.SCHEME_FILE) { toast("Archives can only be created on local storage"); return }
+        val fileName = if (name.lowercase().endsWith(".${format.extension}")) name else "$name.${format.extension}"
+        val out = File(s.tab.dir.path, fileName)
+        if (out.exists()) { toast("$fileName already exists"); return }
+        clearSelection()
+        c.tasks.start(TaskKind.COMPRESS, "Compressing to $fileName") { ctx ->
+            c.archiveOps.compress(sources, out, format, password, onProgress = ctx::progress)
+        }
+    }
+
+    /** Copies an entry out of an archive into the cache so another app can open it. */
+    fun previewArchiveEntry(entry: VfsEntry, onReady: (VfsPath) -> Unit) {
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val dir = File(getApplication<Application>().cacheDir, "archive-preview").apply { deleteRecursively(); mkdirs() }
+                    val out = File(dir, entry.name)
+                    c.vfs.provider(entry.path).openInput(entry.path).use { i -> out.outputStream().use { o -> i.copyTo(o) } }
+                    VfsPath.local(out.absolutePath)
+                }
+            }
+            result.onSuccess(onReady).onFailure { e -> toast("Can't open: ${e.message}") }
+        }
+    }
 
     // ---- operations ----
 

@@ -18,3 +18,4 @@ rootProject.name = "StrataFiles"
 
 include(":app")
 include(":core:vfs")
+include(":core:archive")

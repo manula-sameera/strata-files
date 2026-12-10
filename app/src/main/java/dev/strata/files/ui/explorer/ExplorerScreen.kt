@@ -89,7 +89,10 @@ import dev.strata.files.ui.components.FileTile
 import dev.strata.files.ui.components.entryMeta
 import dev.strata.files.ui.components.size
 import dev.strata.files.ui.properties.PropertiesSheet
+import dev.strata.files.archive.ArchiveFileSystem
+import dev.strata.files.archive.ArchiveFormat
 import dev.strata.files.util.FileOpener
+import dev.strata.files.util.PathNames
 import dev.strata.files.vfs.SortKey
 import dev.strata.files.vfs.VfsEntry
 import dev.strata.files.vfs.VfsPath
@@ -116,9 +119,11 @@ fun ExplorerScreen(
     var nameDialog by remember { mutableStateOf<NameDialog?>(null) }
     var confirmDelete by remember { mutableStateOf<Boolean?>(null) } // value = permanent
     var propertiesFor by remember { mutableStateOf<List<VfsEntry>?>(null) }
+    var compressOpen by remember { mutableStateOf(false) }
+    val insideArchive = state.tab.dir.scheme == ArchiveFileSystem.SCHEME
     val selecting = state.selection.isNotEmpty()
 
-    BackHandler(enabled = selecting || state.tab.dir.parent != null) { vm.back() }
+    BackHandler(enabled = selecting || PathNames.logicalParent(state.tab.dir) != null) { vm.back() }
 
     LaunchedEffect(state.message) {
         state.message?.let { snackbar.showSnackbar(it); vm.consumeMessage() }
@@ -137,7 +142,7 @@ fun ExplorerScreen(
             } else {
                 Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     SearchPill(
-                        dirName = state.tab.dir.name,
+                        dirName = PathNames.name(state.tab.dir),
                         viewMode = state.settings.viewMode,
                         tasksRunning = tasksRunning,
                         onMenu = onOpenDrawer,
@@ -167,6 +172,8 @@ fun ExplorerScreen(
                         when {
                             selecting -> vm.toggleSelect(e.path)
                             e.isDirectory -> vm.open(e.path)
+                            insideArchive -> vm.previewArchiveEntry(e) { FileOpener.open(context, it) }
+                            e.path.scheme == VfsPath.SCHEME_FILE && ArchiveFormat.detect(e.name) != null -> vm.openArchive(e.path)
                             else -> onOpenFile(e)
                         }
                     },
@@ -194,6 +201,10 @@ fun ExplorerScreen(
                     onOpenWith = { state.selectedEntries.singleOrNull()?.let { FileOpener.open(context, it.path, chooser = true) } },
                     onBookmark = { state.selectedEntries.singleOrNull()?.let { vm.toggleBookmark(it.path) }; vm.clearSelection() },
                     onNewTab = { state.selectedEntries.singleOrNull()?.let { vm.openInNewTab(it.path) } },
+                    canExtract = insideArchive || state.selectedEntries.singleOrNull()?.let { !it.isDirectory && ArchiveFormat.detect(it.name) != null } == true,
+                    onExtractHere = { vm.extract(state.selectedEntries.singleOrNull(), intoNewFolder = false) },
+                    onExtractToFolder = { vm.extract(state.selectedEntries.singleOrNull(), intoNewFolder = true) },
+                    onCompress = if (insideArchive) null else ({ compressOpen = true }),
                 )
                 state.clipboard != null -> Row(
                     Modifier.align(Alignment.BottomEnd),
@@ -261,6 +272,19 @@ fun ExplorerScreen(
 
     propertiesFor?.let { entries ->
         PropertiesSheet(entries = entries, onDismiss = { propertiesFor = null })
+    }
+
+    if (compressOpen) {
+        val first = state.selectedEntries.firstOrNull()
+        CompressDialog(
+            suggestedName = if (state.selection.size == 1 && first != null) first.name.substringBeforeLast('.', first.name) else PathNames.name(state.tab.dir),
+            onDismiss = { compressOpen = false },
+            onConfirm = { name, format, pw -> vm.compress(name, format, pw); compressOpen = false },
+        )
+    }
+
+    state.passwordPrompt?.let { prompt ->
+        PasswordDialog(archiveName = prompt.archive.name, onDismiss = vm::dismissPassword, onConfirm = vm::submitPassword)
     }
 }
 
@@ -350,7 +374,7 @@ private fun TabChips(state: ExplorerState, onSwitch: (Long) -> Unit, onClose: (L
                 InputChip(
                     selected = true,
                     onClick = {},
-                    label = { Text(tab.dir.name, fontWeight = FontWeight.SemiBold, maxLines = 1) },
+                    label = { Text(PathNames.name(tab.dir), fontWeight = FontWeight.SemiBold, maxLines = 1) },
                     leadingIcon = { Icon(Icons.Default.Folder, null, Modifier.size(InputChipDefaults.IconSize)) },
                     trailingIcon = if (state.tabs.size > 1) ({
                         Icon(Icons.Default.Close, stringResource(R.string.close_tab), Modifier.size(InputChipDefaults.IconSize).clickable { onClose(tab.id) })
@@ -361,7 +385,7 @@ private fun TabChips(state: ExplorerState, onSwitch: (Long) -> Unit, onClose: (L
                 FilterChip(
                     selected = false,
                     onClick = { onSwitch(tab.id) },
-                    label = { Text(tab.dir.name, maxLines = 1) },
+                    label = { Text(PathNames.name(tab.dir), maxLines = 1) },
                     shape = RoundedCornerShape(18.dp),
                     colors = FilterChipDefaults.filterChipColors(),
                 )
@@ -377,12 +401,12 @@ private fun TabChips(state: ExplorerState, onSwitch: (Long) -> Unit, onClose: (L
 private fun PathBar(dir: VfsPath, summary: String, onOpen: (VfsPath) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 16.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f).horizontalScroll(rememberScrollState(Int.MAX_VALUE)), verticalAlignment = Alignment.CenterVertically) {
-            val lineage = dir.lineage()
+            val lineage = PathNames.lineage(dir)
             lineage.forEachIndexed { i, p ->
                 if (i > 0) Icon(Icons.Default.ChevronRight, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.outline)
                 val last = i == lineage.lastIndex
                 Text(
-                    p.name,
+                    PathNames.name(p),
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = if (last) FontWeight.SemiBold else null,
                     color = if (last) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
