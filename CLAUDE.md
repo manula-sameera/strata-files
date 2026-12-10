@@ -1,0 +1,28 @@
+# Strata Files: notes for agents
+
+Kotlin + Jetpack Compose Android file manager. Read `docs/ARCHITECTURE.md` first; milestones are in
+`docs/ROADMAP.md`; follow `docs/CLEAN_ROOM.md` and `docs/SECURITY.md`.
+
+## Commands
+
+```sh
+./gradlew :core:vfs:test :core:archive:test   # fast JVM tests, no Android SDK needed
+./gradlew :app:assembleDebug :app:lintDebug   # needs Android SDK platform android-37.1
+```
+
+- `app` uses `compileSdk { version = release(37) { minorApiLevel = 1 } }`: AndroidX libraries in the
+  Compose BOM require 37.1.
+- AGP 9 compiles Kotlin itself: do not apply `org.jetbrains.kotlin.android` in `app`.
+  JVM modules apply `kotlin.jvm` and target Java 17 bytecode (no toolchain: build on any JDK 17+).
+- Dependency versions live only in `gradle/libs.versions.toml`.
+
+## Conventions
+
+- Storage backends implement `VfsProvider` in `core:vfs` style; put non-Android backends in JVM modules
+  with unit tests. Register them in `AppContainer` (`StrataApplication.kt`).
+- Long operations go through `TaskManager.start` so they get progress, cancellation and conflict prompts.
+- New screens: design them on the Claude design canvas first, Material You, using `LocalTypeTints` and
+  `MaterialTheme` colours (no hard-coded colours in screens).
+- User-facing errors are `VfsException` messages; keep them short and plain.
+- Commit after each working step with a Conventional Commits message. Never commit `*.apk`,
+  `local.properties` or credentials.
