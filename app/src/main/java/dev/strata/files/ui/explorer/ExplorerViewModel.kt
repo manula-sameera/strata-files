@@ -14,6 +14,7 @@ import dev.strata.files.data.AppSettings
 import dev.strata.files.data.ViewMode
 import dev.strata.files.storage.StorageAccess
 import dev.strata.files.tasks.TaskKind
+import dev.strata.files.vfs.ConflictResolver
 import dev.strata.files.vfs.OperationResult
 import dev.strata.files.vfs.SortOrder
 import dev.strata.files.vfs.VfsEntry
@@ -245,6 +246,30 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    // ---- network files ----
+
+    /**
+     * Copies remote files into the cache (as a cancellable task with progress) so viewers and other apps
+     * can open them. The copies are read-only snapshots: edits don't go back to the server.
+     */
+    fun fetchToCache(entries: List<VfsEntry>, onReady: (List<VfsPath>) -> Unit) {
+        val files = entries.filterNot { it.isDirectory }
+        if (files.isEmpty()) { toast("Folders can't be opened this way"); return }
+        val root = File(getApplication<Application>().cacheDir, "remote-open")
+        val title = if (files.size == 1) "Downloading ${files[0].name}" else "Downloading ${files.size} files"
+        c.tasks.start(TaskKind.COPY, title) { ctx ->
+            // Old snapshots go; each request gets its own folder so names never clash.
+            root.listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > 6 * 3600_000L }?.forEach { it.deleteRecursively() }
+            val target = File(root, System.nanoTime().toString()).apply { mkdirs() }
+            val result = c.operations.copy(files.map { it.path }, VfsPath.local(target.absolutePath), move = false, ConflictResolver.ALWAYS_REPLACE, ctx::progress)
+            if (result.failures.isEmpty()) {
+                val local = files.map { VfsPath.local(File(target, it.name).absolutePath) }
+                withContext(Dispatchers.Main) { onReady(local) }
+            }
+            result
+        }
+    }
+
     // ---- operations ----
 
     fun copySelection(cut: Boolean) = _state.update {
@@ -269,7 +294,8 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
     fun deleteSelection(permanent: Boolean) {
         val targets = _state.value.selection.toList()
         clearSelection()
-        val useTrash = !permanent && _state.value.settings.useTrash
+        // Network locations have no recycle bin: deleting there is always permanent (the dialog says so).
+        val useTrash = !permanent && _state.value.settings.useTrash && targets.none { PathNames.isRemote(it) }
         val n = targets.size
         if (useTrash) {
             c.tasks.start(TaskKind.TRASH, "Moving $n item${if (n == 1) "" else "s"} to trash") { ctx ->

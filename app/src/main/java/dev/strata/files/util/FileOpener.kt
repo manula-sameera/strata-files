@@ -37,6 +37,25 @@ object FileOpener {
 
     fun share(context: Context, paths: List<VfsPath>) {
         if (paths.isEmpty()) return
+        start(context, Intent.createChooser(sendIntent(context, paths), null))
+    }
+
+    /** Hands files to the system Bluetooth share target; falls back to the share sheet if there is none. */
+    fun sendViaBluetooth(context: Context, paths: List<VfsPath>) {
+        if (paths.isEmpty()) return
+        // Launch directly: package visibility (Android 11+) would hide the Bluetooth app from a lookup.
+        val intent = sendIntent(context, paths).setPackage(BLUETOOTH_PACKAGE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            context.startActivity(intent)
+        } catch (e: ActivityNotFoundException) {
+            Toast.makeText(context, "Bluetooth sharing isn't available here; pick an app", Toast.LENGTH_SHORT).show()
+            share(context, paths)
+        }
+    }
+
+    private const val BLUETOOTH_PACKAGE = "com.android.bluetooth"
+
+    private fun sendIntent(context: Context, paths: List<VfsPath>): Intent {
         val uris = paths.map { uriFor(context, it) }
         val mimes = paths.map { mimeFor(it.name) }.distinct()
         val mime = when {
@@ -52,7 +71,7 @@ object FileOpener {
         intent.type = mime
         intent.clipData = ClipData.newRawUri(null, uris.first()).apply { uris.drop(1).forEach { addItem(ClipData.Item(it)) } }
         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        start(context, Intent.createChooser(intent, null))
+        return intent
     }
 
     private fun start(context: Context, intent: Intent) {
