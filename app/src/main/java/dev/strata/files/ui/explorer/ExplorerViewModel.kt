@@ -1,14 +1,17 @@
 package dev.strata.files.ui.explorer
 
-import androidx.lifecycle.ViewModel
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import dev.strata.files.app
+import dev.strata.files.data.AppSettings
+import dev.strata.files.data.ViewMode
 import dev.strata.files.storage.StorageAccess
+import dev.strata.files.tasks.TaskKind
+import dev.strata.files.vfs.OperationResult
 import dev.strata.files.vfs.SortOrder
-import dev.strata.files.vfs.Transfers
-import dev.strata.files.vfs.Vfs
 import dev.strata.files.vfs.VfsEntry
 import dev.strata.files.vfs.VfsPath
-import dev.strata.files.vfs.local.LocalFileSystem
 import dev.strata.files.vfs.sortedBy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,106 +23,192 @@ import kotlinx.coroutines.withContext
 
 data class Clipboard(val items: List<VfsPath>, val cut: Boolean)
 
-data class ExplorerState(
+data class Tab(
+    val id: Long,
     val dir: VfsPath,
     val entries: List<VfsEntry> = emptyList(),
     val loading: Boolean = true,
     val error: String? = null,
-    val sort: SortOrder = SortOrder(),
-    val showHidden: Boolean = false,
+)
+
+data class ExplorerState(
+    val tabs: List<Tab>,
+    val activeId: Long,
+    val settings: AppSettings = AppSettings(),
     val selection: Set<VfsPath> = emptySet(),
     val clipboard: Clipboard? = null,
     val message: String? = null,
 ) {
-    val visible: List<VfsEntry> get() = entries.filter { showHidden || !it.isHidden }.sortedBy(sort)
+    val tab: Tab get() = tabs.first { it.id == activeId }
+    val visible: List<VfsEntry>
+        get() = tab.entries.filter { settings.showHidden || !it.isHidden }.sortedBy(settings.sort)
+    val selectedEntries: List<VfsEntry> get() = tab.entries.filter { it.path in selection }
+    val isBookmarked: Boolean get() = tab.dir.toString() in settings.bookmarks
 }
 
-class ExplorerViewModel : ViewModel() {
-    private val vfs = Vfs(listOf(LocalFileSystem()))
+class ExplorerViewModel(application: Application) : AndroidViewModel(application) {
+    private val c = application.app
+    private var nextTabId = 1L
     private val home = VfsPath.local(StorageAccess.primaryStoragePath())
 
-    private val _state = MutableStateFlow(ExplorerState(dir = home))
+    private val _state = MutableStateFlow(ExplorerState(tabs = listOf(Tab(0, home)), activeId = 0))
     val state: StateFlow<ExplorerState> = _state.asStateFlow()
 
-    init { open(home) }
+    init {
+        viewModelScope.launch { c.settings.settings.collect { s -> _state.update { it.copy(settings = s) } } }
+        viewModelScope.launch { c.tasks.finished.collect { refreshAll() } }
+        load(0, home)
+    }
+
+    // ---- navigation ----
 
     fun open(dir: VfsPath) {
-        _state.update { it.copy(dir = dir, loading = true, error = null, selection = emptySet()) }
+        val id = _state.value.activeId
+        _state.update { s -> s.copy(selection = emptySet(), tabs = s.tabs.map { if (it.id == id) it.copy(dir = dir, loading = true, error = null) else it }) }
+        load(id, dir)
+        rememberRecent(dir)
+    }
+
+    fun openInNewTab(dir: VfsPath) {
+        val id = nextTabId++
+        _state.update { it.copy(tabs = it.tabs + Tab(id, dir), activeId = id, selection = emptySet()) }
+        load(id, dir)
+    }
+
+    fun switchTab(id: Long) = _state.update { it.copy(activeId = id, selection = emptySet()) }
+
+    fun closeTab(id: Long) = _state.update { s ->
+        if (s.tabs.size == 1) return@update s
+        val idx = s.tabs.indexOfFirst { it.id == id }
+        val rest = s.tabs.filterNot { it.id == id }
+        val active = if (s.activeId == id) rest[(idx - 1).coerceAtLeast(0)].id else s.activeId
+        s.copy(tabs = rest, activeId = active, selection = emptySet())
+    }
+
+    /** Returns false when nothing is left to go back to, so the system handles Back. */
+    fun back(): Boolean {
+        val s = _state.value
+        if (s.selection.isNotEmpty()) { clearSelection(); return true }
+        val parent = s.tab.dir.parent ?: return false
+        open(parent)
+        return true
+    }
+
+    fun refresh() = _state.value.tab.let { load(it.id, it.dir) }
+
+    private fun refreshAll() = _state.value.tabs.forEach { load(it.id, it.dir) }
+
+    private fun load(tabId: Long, dir: VfsPath) {
         viewModelScope.launch {
-            val result = withContext(Dispatchers.IO) { runCatching { vfs.list(dir) } }
+            val result = withContext(Dispatchers.IO) { runCatching { c.vfs.list(dir) } }
             _state.update { s ->
-                if (s.dir != dir) s // user already navigated elsewhere
-                else result.fold(
-                    onSuccess = { s.copy(entries = it, loading = false) },
-                    onFailure = { s.copy(entries = emptyList(), loading = false, error = it.message) },
+                s.copy(
+                    tabs = s.tabs.map { t ->
+                        if (t.id != tabId || t.dir != dir) t
+                        else result.fold(
+                            onSuccess = { t.copy(entries = it, loading = false, error = null) },
+                            onFailure = { t.copy(entries = emptyList(), loading = false, error = it.message ?: "Cannot open folder") },
+                        )
+                    },
+                    selection = s.selection.filterTo(mutableSetOf()) { p -> result.getOrNull()?.any { it.path == p } ?: false },
                 )
             }
         }
     }
 
-    fun refresh() = open(_state.value.dir)
-
-    /** Returns false when already at the root, so the system can handle Back. */
-    fun up(): Boolean {
-        val s = _state.value
-        if (s.selection.isNotEmpty()) { clearSelection(); return true }
-        val parent = s.dir.parent ?: return false
-        open(parent)
-        return true
+    private fun rememberRecent(dir: VfsPath) = viewModelScope.launch {
+        c.settings.update { s -> s.copy(recentFolders = (listOf(dir.toString()) + s.recentFolders.filter { it != dir.toString() }).take(20)) }
     }
 
-    fun setSort(order: SortOrder) = _state.update { it.copy(sort = order) }
-    fun toggleHidden() = _state.update { it.copy(showHidden = !it.showHidden) }
+    // ---- settings shortcuts ----
+
+    fun setSort(order: SortOrder) = viewModelScope.launch { c.settings.update { it.copy(sort = order) } }
+    fun toggleHidden() = viewModelScope.launch { c.settings.update { it.copy(showHidden = !it.showHidden) } }
+    fun toggleViewMode() = viewModelScope.launch {
+        c.settings.update { it.copy(viewMode = if (it.viewMode == ViewMode.LIST) ViewMode.GRID else ViewMode.LIST) }
+    }
+
+    fun toggleBookmark(dir: VfsPath = _state.value.tab.dir) = viewModelScope.launch {
+        val key = dir.toString()
+        c.settings.update { s -> s.copy(bookmarks = if (key in s.bookmarks) s.bookmarks - key else s.bookmarks + key) }
+    }
+
+    // ---- selection ----
 
     fun toggleSelect(path: VfsPath) = _state.update {
         it.copy(selection = if (path in it.selection) it.selection - path else it.selection + path)
     }
 
     fun selectAll() = _state.update { s -> s.copy(selection = s.visible.map { it.path }.toSet()) }
+    fun invertSelection() = _state.update { s -> s.copy(selection = s.visible.map { it.path }.toSet() - s.selection) }
     fun clearSelection() = _state.update { it.copy(selection = emptySet()) }
     fun consumeMessage() = _state.update { it.copy(message = null) }
+    fun toast(msg: String) = _state.update { it.copy(message = msg) }
+
+    // ---- operations ----
 
     fun copySelection(cut: Boolean) = _state.update {
         it.copy(clipboard = Clipboard(it.selection.toList(), cut), selection = emptySet())
     }
 
+    fun clearClipboard() = _state.update { it.copy(clipboard = null) }
+
     fun paste() {
         val s = _state.value
         val clip = s.clipboard ?: return
-        runOp("Paste") {
-            for (item in clip.items) {
-                val provider = vfs.provider(item)
-                if (clip.cut) provider.move(item, s.dir)
-                else Transfers.copy(provider, item, vfs.provider(s.dir), s.dir)
+        val target = s.tab.dir
+        val n = clip.items.size
+        val title = "${if (clip.cut) "Moving" else "Copying"} $n item${if (n == 1) "" else "s"} to ${target.name}"
+        c.tasks.start(if (clip.cut) TaskKind.MOVE else TaskKind.COPY, title) { ctx ->
+            c.operations.copy(clip.items, target, clip.cut, ctx.resolver, ctx::progress)
+        }
+        if (clip.cut) clearClipboard()
+    }
+
+    /** Trash when enabled and possible, otherwise permanent delete. */
+    fun deleteSelection(permanent: Boolean) {
+        val targets = _state.value.selection.toList()
+        clearSelection()
+        val useTrash = !permanent && _state.value.settings.useTrash
+        val n = targets.size
+        if (useTrash) {
+            c.tasks.start(TaskKind.TRASH, "Moving $n item${if (n == 1) "" else "s"} to trash") { ctx ->
+                val trashed = mutableListOf<Pair<dev.strata.files.vfs.RecycleBin, dev.strata.files.vfs.TrashItem>>()
+                val failures = mutableListOf<Pair<VfsPath, String>>()
+                targets.forEachIndexed { i, p ->
+                    ctx.progress(dev.strata.files.vfs.OperationProgress(p.name, i, n))
+                    val bin = c.recycleBinFor(p)
+                    // Never fall back to a permanent delete silently: report it so the user can choose.
+                    val item = runCatching { bin?.trash(p) }.getOrElse { failures += p to (it.message ?: "error"); null }
+                    when {
+                        item != null && bin != null -> trashed += bin to item
+                        failures.none { it.first == p } -> failures += p to "can't use the recycle bin here; use Delete permanently"
+                    }
+                }
+                if (trashed.isNotEmpty()) {
+                    ctx.setUndo {
+                        trashed.forEach { (bin, item) -> try { bin.restore(item) } catch (_: Exception) { } }
+                        refreshAll()
+                    }
+                }
+                OperationResult(n - failures.size, 0, failures)
             }
-            if (clip.cut) _state.update { it.copy(clipboard = null) }
+        } else {
+            c.tasks.start(TaskKind.DELETE, "Deleting $n item${if (n == 1) "" else "s"}") { ctx ->
+                c.operations.delete(targets, ctx::progress)
+            }
         }
     }
 
-    fun createFolder(name: String) = runOp("New folder") {
-        val dir = _state.value.dir
-        vfs.provider(dir).createDirectory(dir.child(name))
-    }
+    fun createFolder(name: String) = quick("New folder") { val d = _state.value.tab.dir; c.vfs.provider(d).createDirectory(d.child(name)) }
+    fun createFile(name: String) = quick("New file") { val d = _state.value.tab.dir; c.vfs.provider(d).createFile(d.child(name)) }
+    fun rename(path: VfsPath, newName: String) = quick("Rename") { c.vfs.provider(path).rename(path, newName) }
 
-    fun createFile(name: String) = runOp("New file") {
-        val dir = _state.value.dir
-        vfs.provider(dir).createFile(dir.child(name))
-    }
-
-    fun rename(path: VfsPath, newName: String) = runOp("Rename") {
-        vfs.provider(path).rename(path, newName)
-    }
-
-    fun deleteSelection() {
-        val targets = _state.value.selection.toList()
-        runOp("Delete") { targets.forEach { vfs.provider(it).delete(it) } }
-    }
-
-    private fun runOp(label: String, block: suspend () -> Unit) {
+    private fun quick(label: String, block: suspend () -> Unit) {
         viewModelScope.launch {
             val r = withContext(Dispatchers.IO) { runCatching { block() } }
             r.exceptionOrNull()?.let { e -> _state.update { it.copy(message = "$label failed: ${e.message}") } }
-            _state.update { it.copy(selection = emptySet()) }
+            clearSelection()
             refresh()
         }
     }

@@ -1,0 +1,94 @@
+package dev.strata.files.ui.explorer
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.DriveFileMove
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.BookmarkAdd
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.DeleteForever
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.DriveFileRenameOutline
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Tab
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import dev.strata.files.R
+import dev.strata.files.vfs.VfsEntry
+
+/** Dark floating toolbar shown while items are selected (design canvas: "Selection + paste"). */
+@Composable
+fun SelectionToolbar(
+    modifier: Modifier,
+    single: VfsEntry?,
+    onCopy: () -> Unit,
+    onMove: () -> Unit,
+    onShare: () -> Unit,
+    onTrash: () -> Unit,
+    onDeleteForever: () -> Unit,
+    onRename: () -> Unit,
+    onProperties: () -> Unit,
+    onOpenWith: () -> Unit,
+    onBookmark: () -> Unit,
+    onNewTab: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    var more by remember { mutableStateOf(false) }
+    Surface(modifier, shape = RoundedCornerShape(28.dp), color = colors.inverseSurface, shadowElevation = 6.dp) {
+        Row(Modifier.padding(8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            ToolButton(Icons.Default.ContentCopy, stringResource(R.string.copy), colors.inverseOnSurface, onClick = onCopy)
+            ToolButton(Icons.AutoMirrored.Filled.DriveFileMove, stringResource(R.string.cut), colors.inverseOnSurface, onClick = onMove)
+            ToolButton(Icons.Default.Share, stringResource(R.string.share), colors.inverseOnSurface, onClick = onShare)
+            ToolButton(Icons.Default.DeleteOutline, "Trash", colors.onErrorContainer, background = colors.errorContainer, onClick = onTrash)
+            Box {
+                ToolButton(Icons.Default.MoreHoriz, "More", colors.inverseOnSurface, onClick = { more = true })
+                DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
+                    if (single != null) {
+                        DropdownMenuItem(text = { Text(stringResource(R.string.rename)) }, leadingIcon = { Icon(Icons.Default.DriveFileRenameOutline, null) }, onClick = { more = false; onRename() })
+                        if (single.isDirectory) {
+                            DropdownMenuItem(text = { Text(stringResource(R.string.new_tab)) }, leadingIcon = { Icon(Icons.Default.Tab, null) }, onClick = { more = false; onNewTab() })
+                            DropdownMenuItem(text = { Text(stringResource(R.string.bookmark)) }, leadingIcon = { Icon(Icons.Default.BookmarkAdd, null) }, onClick = { more = false; onBookmark() })
+                        } else {
+                            DropdownMenuItem(text = { Text(stringResource(R.string.open_with)) }, leadingIcon = { Icon(Icons.AutoMirrored.Filled.OpenInNew, null) }, onClick = { more = false; onOpenWith() })
+                        }
+                    }
+                    DropdownMenuItem(text = { Text(stringResource(R.string.properties)) }, leadingIcon = { Icon(Icons.Default.Info, null) }, onClick = { more = false; onProperties() })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.delete_forever)) }, leadingIcon = { Icon(Icons.Default.DeleteForever, null) }, onClick = { more = false; onDeleteForever() })
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ToolButton(icon: ImageVector, label: String, tint: Color, background: Color = Color.Transparent, onClick: () -> Unit) {
+    Surface(onClick = onClick, shape = RoundedCornerShape(20.dp), color = background) {
+        Column(Modifier.size(width = 60.dp, height = 56.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            Icon(icon, null, tint = tint, modifier = Modifier.size(22.dp))
+            Text(label, color = tint, style = MaterialTheme.typography.labelSmall)
+        }
+    }
+}

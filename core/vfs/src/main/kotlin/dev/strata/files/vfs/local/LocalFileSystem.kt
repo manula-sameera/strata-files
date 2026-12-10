@@ -61,11 +61,11 @@ class LocalFileSystem : VfsProvider {
         return target
     }
 
-    override fun move(from: VfsPath, toDir: VfsPath): VfsPath {
-        val target = toDir.child(from.name)
-        if (file(target).exists()) throw VfsException("already exists: ${target.name}")
-        // renameTo is atomic within one volume; fall back to copy+delete across volumes.
-        return if (file(from).renameTo(file(target))) target else super.move(from, toDir)
+    override fun renameTo(from: VfsPath, to: VfsPath): Boolean {
+        val dst = file(to)
+        if (dst.exists()) return false
+        // Atomic within one volume; returns false across volumes.
+        return file(from).renameTo(dst)
     }
 
     override fun openInput(path: VfsPath): InputStream = FileInputStream(file(path))

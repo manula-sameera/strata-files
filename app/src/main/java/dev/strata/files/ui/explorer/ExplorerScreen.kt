@@ -1,55 +1,72 @@
 package dev.strata.files.ui.explorer
 
-import android.text.format.DateUtils
-import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
+import androidx.compose.material.icons.automirrored.filled.Sort
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.CreateNewFolder
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.DriveFileRenameOutline
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.automirrored.filled.NoteAdd
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SelectAll
-import androidx.compose.material.icons.automirrored.filled.Sort
+import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material.icons.filled.SyncAlt
+import androidx.compose.material.icons.automirrored.filled.ViewList
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.InputChip
+import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -58,13 +75,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.strata.files.R
+import dev.strata.files.data.ViewMode
+import dev.strata.files.ui.components.FileTile
+import dev.strata.files.ui.components.entryMeta
+import dev.strata.files.ui.components.size
+import dev.strata.files.ui.properties.PropertiesSheet
+import dev.strata.files.util.FileOpener
 import dev.strata.files.vfs.SortKey
 import dev.strata.files.vfs.VfsEntry
 import dev.strata.files.vfs.VfsPath
@@ -75,86 +100,123 @@ private sealed interface NameDialog {
     data class Rename(val path: VfsPath) : NameDialog
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ExplorerScreen(vm: ExplorerViewModel = viewModel()) {
+fun ExplorerScreen(
+    vm: ExplorerViewModel,
+    tasksRunning: Int,
+    onOpenDrawer: () -> Unit,
+    onOpenSearch: (VfsPath) -> Unit,
+    onShowTasks: () -> Unit,
+    onOpenFile: (VfsEntry) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val state by vm.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     val snackbar = remember { SnackbarHostState() }
     var nameDialog by remember { mutableStateOf<NameDialog?>(null) }
-    var confirmDelete by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf<Boolean?>(null) } // value = permanent
+    var propertiesFor by remember { mutableStateOf<List<VfsEntry>?>(null) }
+    val selecting = state.selection.isNotEmpty()
 
-    BackHandler(enabled = state.selection.isNotEmpty() || state.dir.parent != null) { vm.up() }
+    BackHandler(enabled = selecting || state.tab.dir.parent != null) { vm.back() }
 
     LaunchedEffect(state.message) {
         state.message?.let { snackbar.showSnackbar(it); vm.consumeMessage() }
     }
 
-    Scaffold(
-        topBar = {
-            if (state.selection.isEmpty()) {
-                TopAppBar(
-                    title = { Text(stringResource(R.string.app_name)) },
-                    actions = { BrowseActions(state, vm, onNew = { nameDialog = it }) },
+    Box(modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            if (selecting) {
+                SelectionBar(
+                    count = state.selection.size,
+                    bytes = state.selectedEntries.filterNot { it.isDirectory }.sumOf { it.size },
+                    onClose = vm::clearSelection,
+                    onSelectAll = vm::selectAll,
+                    onInvert = vm::invertSelection,
                 )
             } else {
-                TopAppBar(
-                    navigationIcon = {
-                        IconButton(onClick = vm::clearSelection) { Icon(Icons.Default.Close, null) }
-                    },
-                    title = { Text("${state.selection.size}") },
-                    actions = {
-                        IconButton(onClick = vm::selectAll) { Icon(Icons.Default.SelectAll, stringResource(R.string.select_all)) }
-                        IconButton(onClick = { vm.copySelection(cut = false) }) { Icon(Icons.Default.ContentCopy, stringResource(R.string.copy)) }
-                        IconButton(onClick = { vm.copySelection(cut = true) }) { Icon(Icons.Default.ContentCut, stringResource(R.string.cut)) }
-                        if (state.selection.size == 1) {
-                            IconButton(onClick = { nameDialog = NameDialog.Rename(state.selection.first()) }) {
-                                Icon(Icons.Default.DriveFileRenameOutline, stringResource(R.string.rename))
-                            }
-                        }
-                        IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Default.Delete, stringResource(R.string.delete)) }
-                    },
-                )
-            }
-        },
-        floatingActionButton = {
-            if (state.clipboard != null && state.selection.isEmpty()) {
-                FloatingActionButton(onClick = vm::paste) { Icon(Icons.Default.ContentPaste, stringResource(R.string.paste)) }
-            }
-        },
-        snackbarHost = { SnackbarHost(snackbar) },
-    ) { padding ->
-        Column(Modifier.padding(padding).fillMaxSize()) {
-            Breadcrumbs(state.dir, onOpen = vm::open)
-            HorizontalDivider()
-            Box(Modifier.fillMaxSize()) {
-                when {
-                    state.loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
-                    state.error != null -> Text(state.error!!, Modifier.align(Alignment.Center).padding(24.dp))
-                    state.visible.isEmpty() -> Text(stringResource(R.string.empty_folder), Modifier.align(Alignment.Center))
-                    else -> LazyColumn(Modifier.fillMaxSize()) {
-                        items(state.visible, key = { it.path.toString() }) { entry ->
-                            EntryRow(
-                                entry = entry,
-                                selected = entry.path in state.selection,
-                                selecting = state.selection.isNotEmpty(),
-                                onClick = {
-                                    when {
-                                        state.selection.isNotEmpty() -> vm.toggleSelect(entry.path)
-                                        entry.isDirectory -> vm.open(entry.path)
-                                        else -> Unit // viewers/open-with arrive in M1
-                                    }
-                                },
-                                onLongClick = { vm.toggleSelect(entry.path) },
-                            )
-                        }
-                    }
+                Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    SearchPill(
+                        dirName = state.tab.dir.name,
+                        viewMode = state.settings.viewMode,
+                        tasksRunning = tasksRunning,
+                        onMenu = onOpenDrawer,
+                        onSearch = { onOpenSearch(state.tab.dir) },
+                        onToggleView = vm::toggleViewMode,
+                        onTasks = onShowTasks,
+                        overflow = { dismiss ->
+                            OverflowItems(state, vm, onNew = { nameDialog = it }, dismiss = dismiss)
+                        },
+                    )
+                    TabChips(state, onSwitch = vm::switchTab, onClose = vm::closeTab, onNew = { vm.openInNewTab(state.tab.dir) })
                 }
             }
+            PathBar(
+                dir = state.tab.dir,
+                summary = "${state.visible.size} items · ${context.size(state.visible.filterNot { it.isDirectory }.sumOf { it.size })}",
+                onOpen = vm::open,
+            )
+            Surface(
+                modifier = Modifier.padding(horizontal = 12.dp).fillMaxSize(),
+                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLowest,
+            ) {
+                EntryArea(
+                    state = state,
+                    onClick = { e ->
+                        when {
+                            selecting -> vm.toggleSelect(e.path)
+                            e.isDirectory -> vm.open(e.path)
+                            else -> onOpenFile(e)
+                        }
+                    },
+                    onLongClick = { vm.toggleSelect(it.path) },
+                )
+            }
         }
+
+        // Floating actions
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(16.dp)) {
+            when {
+                selecting -> SelectionToolbar(
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                    single = state.selectedEntries.singleOrNull(),
+                    onCopy = { vm.copySelection(cut = false) },
+                    onMove = { vm.copySelection(cut = true) },
+                    onShare = {
+                        val files = state.selectedEntries.filterNot { it.isDirectory }.map { it.path }
+                        if (files.isEmpty()) vm.toast("Folders can't be shared directly") else FileOpener.share(context, files)
+                    },
+                    onTrash = { confirmDelete = false },
+                    onDeleteForever = { confirmDelete = true },
+                    onRename = { state.selectedEntries.singleOrNull()?.let { nameDialog = NameDialog.Rename(it.path) } },
+                    onProperties = { propertiesFor = state.selectedEntries },
+                    onOpenWith = { state.selectedEntries.singleOrNull()?.let { FileOpener.open(context, it.path, chooser = true) } },
+                    onBookmark = { state.selectedEntries.singleOrNull()?.let { vm.toggleBookmark(it.path) }; vm.clearSelection() },
+                    onNewTab = { state.selectedEntries.singleOrNull()?.let { vm.openInNewTab(it.path) } },
+                )
+                state.clipboard != null -> Row(
+                    Modifier.align(Alignment.BottomEnd),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Surface(onClick = vm::clearClipboard, shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                        Icon(Icons.Default.Close, stringResource(R.string.cancel), Modifier.padding(12.dp))
+                    }
+                    val n = state.clipboard!!.items.size
+                    ExtendedFloatingActionButton(
+                        onClick = vm::paste,
+                        icon = { Icon(Icons.Default.ContentPaste, null) },
+                        text = { Text("${if (state.clipboard!!.cut) "Move" else "Paste"} $n here") },
+                    )
+                }
+                else -> NewFab(Modifier.align(Alignment.BottomEnd), onNew = { nameDialog = it })
+            }
+        }
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 88.dp))
     }
 
     nameDialog?.let { dialog ->
-        val initial = (dialog as? NameDialog.Rename)?.path?.name.orEmpty()
         NameInputDialog(
             title = stringResource(
                 when (dialog) {
@@ -163,7 +225,7 @@ fun ExplorerScreen(vm: ExplorerViewModel = viewModel()) {
                     is NameDialog.Rename -> R.string.rename
                 },
             ),
-            initial = initial,
+            initial = (dialog as? NameDialog.Rename)?.path?.name.orEmpty(),
             onDismiss = { nameDialog = null },
             onConfirm = { name ->
                 when (dialog) {
@@ -176,102 +238,266 @@ fun ExplorerScreen(vm: ExplorerViewModel = viewModel()) {
         )
     }
 
-    if (confirmDelete) {
+    confirmDelete?.let { permanent ->
+        val n = state.selection.size
+        val trash = !permanent && state.settings.useTrash
         AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = { Text(stringResource(R.string.delete)) },
-            text = { Text("Delete ${state.selection.size} item(s)? This cannot be undone.") },
-            confirmButton = {
-                TextButton(onClick = { vm.deleteSelection(); confirmDelete = false }) { Text(stringResource(R.string.delete)) }
+            onDismissRequest = { confirmDelete = null },
+            title = { Text(stringResource(if (trash) R.string.move_to_trash else R.string.delete_forever)) },
+            text = {
+                Text(
+                    if (trash) "Move $n item${if (n == 1) "" else "s"} to the recycle bin? You can restore them from Tools."
+                    else "Delete $n item${if (n == 1) "" else "s"} permanently? This cannot be undone.",
+                )
             },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.cancel)) } },
+            confirmButton = {
+                TextButton(onClick = { vm.deleteSelection(permanent); confirmDelete = null }) {
+                    Text(stringResource(if (trash) R.string.move_to_trash else R.string.delete))
+                }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+
+    propertiesFor?.let { entries ->
+        PropertiesSheet(entries = entries, onDismiss = { propertiesFor = null })
+    }
+}
+
+@Composable
+private fun SearchPill(
+    dirName: String,
+    viewMode: ViewMode,
+    tasksRunning: Int,
+    onMenu: () -> Unit,
+    onSearch: () -> Unit,
+    onToggleView: () -> Unit,
+    onTasks: () -> Unit,
+    overflow: @Composable (dismiss: () -> Unit) -> Unit,
+) {
+    var menu by remember { mutableStateOf(false) }
+    Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().height(56.dp)) {
+        Row(Modifier.padding(start = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onMenu) { Icon(Icons.Default.Menu, "Open drawer") }
+            Text(
+                stringResource(R.string.search_in, dirName),
+                modifier = Modifier.weight(1f).clickable(onClick = onSearch).padding(vertical = 16.dp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (tasksRunning > 0) {
+                IconButton(onClick = onTasks) {
+                    Box(contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp)
+                        Text("$tasksRunning", style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            }
+            IconButton(onClick = onToggleView) {
+                Icon(if (viewMode == ViewMode.LIST) Icons.Default.GridView else Icons.AutoMirrored.Filled.ViewList, "Switch view")
+            }
+            Box {
+                IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "More options") }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) { overflow { menu = false } }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OverflowItems(state: ExplorerState, vm: ExplorerViewModel, onNew: (NameDialog) -> Unit, dismiss: () -> Unit) {
+    var sortOpen by remember { mutableStateOf(false) }
+    if (!sortOpen) {
+        DropdownMenuItem(text = { Text(stringResource(R.string.sort)) }, leadingIcon = { Icon(Icons.AutoMirrored.Filled.Sort, null) }, onClick = { sortOpen = true })
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.show_hidden)) },
+            leadingIcon = { Icon(Icons.Default.Visibility, null) },
+            trailingIcon = { if (state.settings.showHidden) Icon(Icons.Default.Check, null) },
+            onClick = { vm.toggleHidden(); dismiss() },
+        )
+        DropdownMenuItem(
+            text = { Text(if (state.isBookmarked) "Remove bookmark" else stringResource(R.string.bookmark)) },
+            leadingIcon = { Icon(if (state.isBookmarked) Icons.Default.Bookmark else Icons.Default.BookmarkBorder, null) },
+            onClick = { vm.toggleBookmark(); dismiss() },
+        )
+        DropdownMenuItem(text = { Text(stringResource(R.string.new_file)) }, leadingIcon = { Icon(Icons.AutoMirrored.Filled.NoteAdd, null) }, onClick = { onNew(NameDialog.NewFile); dismiss() })
+        DropdownMenuItem(text = { Text("Refresh") }, leadingIcon = { Icon(Icons.Default.Refresh, null) }, onClick = { vm.refresh(); dismiss() })
+    } else {
+        SortKey.entries.forEach { key ->
+            val active = state.settings.sort.key == key
+            DropdownMenuItem(
+                text = { Text(key.name.lowercase().replaceFirstChar { it.uppercase() }, fontWeight = if (active) FontWeight.Bold else null) },
+                trailingIcon = { if (active) Icon(Icons.Default.SwapVert, if (state.settings.sort.descending) "Descending" else "Ascending") },
+                onClick = { vm.setSort(state.settings.sort.copy(key = key, descending = active && !state.settings.sort.descending)); dismiss() },
+            )
+        }
+        HorizontalDivider()
+        DropdownMenuItem(
+            text = { Text("Folders first") },
+            trailingIcon = { if (state.settings.sort.foldersFirst) Icon(Icons.Default.Check, null) },
+            onClick = { vm.setSort(state.settings.sort.copy(foldersFirst = !state.settings.sort.foldersFirst)); dismiss() },
         )
     }
 }
 
 @Composable
-private fun BrowseActions(state: ExplorerState, vm: ExplorerViewModel, onNew: (NameDialog) -> Unit) {
-    var sortOpen by remember { mutableStateOf(false) }
-    var moreOpen by remember { mutableStateOf(false) }
-
-    IconButton(onClick = { onNew(NameDialog.NewFolder) }) { Icon(Icons.Default.CreateNewFolder, stringResource(R.string.new_folder)) }
-    Box {
-        IconButton(onClick = { sortOpen = true }) { Icon(Icons.AutoMirrored.Filled.Sort, stringResource(R.string.sort)) }
-        DropdownMenu(expanded = sortOpen, onDismissRequest = { sortOpen = false }) {
-            SortKey.entries.forEach { key ->
-                val active = state.sort.key == key
-                DropdownMenuItem(
-                    text = { Text(key.name.lowercase().replaceFirstChar { it.uppercase() } + if (active) (if (state.sort.descending) " ↓" else " ↑") else "") },
-                    onClick = {
-                        vm.setSort(state.sort.copy(key = key, descending = active && !state.sort.descending))
-                        sortOpen = false
-                    },
+private fun TabChips(state: ExplorerState, onSwitch: (Long) -> Unit, onClose: (Long) -> Unit, onNew: () -> Unit) {
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        state.tabs.forEach { tab ->
+            val active = tab.id == state.activeId
+            if (active) {
+                InputChip(
+                    selected = true,
+                    onClick = {},
+                    label = { Text(tab.dir.name, fontWeight = FontWeight.SemiBold, maxLines = 1) },
+                    leadingIcon = { Icon(Icons.Default.Folder, null, Modifier.size(InputChipDefaults.IconSize)) },
+                    trailingIcon = if (state.tabs.size > 1) ({
+                        Icon(Icons.Default.Close, stringResource(R.string.close_tab), Modifier.size(InputChipDefaults.IconSize).clickable { onClose(tab.id) })
+                    }) else null,
+                    shape = RoundedCornerShape(18.dp),
+                )
+            } else {
+                FilterChip(
+                    selected = false,
+                    onClick = { onSwitch(tab.id) },
+                    label = { Text(tab.dir.name, maxLines = 1) },
+                    shape = RoundedCornerShape(18.dp),
+                    colors = FilterChipDefaults.filterChipColors(),
                 )
             }
         }
-    }
-    Box {
-        IconButton(onClick = { moreOpen = true }) { Icon(Icons.Default.MoreVert, null) }
-        DropdownMenu(expanded = moreOpen, onDismissRequest = { moreOpen = false }) {
-            DropdownMenuItem(text = { Text(stringResource(R.string.new_file)) }, onClick = { onNew(NameDialog.NewFile); moreOpen = false })
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.show_hidden)) },
-                trailingIcon = { Checkbox(checked = state.showHidden, onCheckedChange = null) },
-                onClick = { vm.toggleHidden(); moreOpen = false },
-            )
+        Surface(onClick = onNew, shape = CircleShape, color = MaterialTheme.colorScheme.surface, modifier = Modifier.size(32.dp).border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)) {
+            Icon(Icons.Default.Add, stringResource(R.string.new_tab), Modifier.padding(6.dp))
         }
     }
 }
 
 @Composable
-private fun Breadcrumbs(dir: VfsPath, onOpen: (VfsPath) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        dir.lineage().forEachIndexed { i, p ->
-            if (i > 0) Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.outline)
-            TextButton(onClick = { onOpen(p) }) { Text(p.name, maxLines = 1) }
+private fun PathBar(dir: VfsPath, summary: String, onOpen: (VfsPath) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 16.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState(Int.MAX_VALUE)), verticalAlignment = Alignment.CenterVertically) {
+            val lineage = dir.lineage()
+            lineage.forEachIndexed { i, p ->
+                if (i > 0) Icon(Icons.Default.ChevronRight, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.outline)
+                val last = i == lineage.lastIndex
+                Text(
+                    p.name,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = if (last) FontWeight.SemiBold else null,
+                    color = if (last) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (last) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surface)
+                        .clickable { onOpen(p) }
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                )
+            }
+        }
+        Spacer(Modifier.width(8.dp))
+        Text(summary, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun EntryArea(state: ExplorerState, onClick: (VfsEntry) -> Unit, onLongClick: (VfsEntry) -> Unit) {
+    val tab = state.tab
+    Box(Modifier.fillMaxSize()) {
+        when {
+            tab.loading && tab.entries.isEmpty() -> CircularProgressIndicator(Modifier.align(Alignment.Center))
+            tab.error != null -> Text(tab.error, Modifier.align(Alignment.Center).padding(24.dp), textAlign = TextAlign.Center)
+            state.visible.isEmpty() -> Text(stringResource(R.string.empty_folder), Modifier.align(Alignment.Center), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            state.settings.viewMode == ViewMode.GRID -> LazyVerticalGrid(
+                columns = GridCells.Adaptive(104.dp),
+                contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 112.dp),
+            ) {
+                items(state.visible, key = { it.path.toString() }) { e ->
+                    GridCell(e, e.path in state.selection, state.settings.thumbnails, { onClick(e) }, { onLongClick(e) })
+                }
+            }
+            else -> LazyColumn(contentPadding = PaddingValues(top = 4.dp, bottom = 112.dp)) {
+                items(state.visible, key = { it.path.toString() }) { e ->
+                    ListRow(e, e.path in state.selection, state.settings.thumbnails, { onClick(e) }, { onLongClick(e) })
+                }
+            }
         }
     }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun EntryRow(
-    entry: VfsEntry,
-    selected: Boolean,
-    selecting: Boolean,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit,
-) {
+private fun ListRow(e: VfsEntry, selected: Boolean, thumbs: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
     val context = LocalContext.current
-    val subtitle = buildString {
-        append(DateUtils.formatDateTime(context, entry.lastModified, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_NUMERIC_DATE))
-        if (!entry.isDirectory) append(" · ").append(Formatter.formatShortFileSize(context, entry.size))
-    }
-    ListItem(
-        modifier = Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick),
-        colors = if (selected) ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.secondaryContainer) else ListItemDefaults.colors(),
-        leadingContent = {
-            Icon(
-                if (entry.isDirectory) Icons.Default.Folder else Icons.AutoMirrored.Filled.InsertDriveFile,
-                contentDescription = null,
-                tint = if (entry.isDirectory) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        },
-        supportingContent = { Text(subtitle) },
-        trailingContent = if (selecting) ({ Checkbox(checked = selected, onCheckedChange = null) }) else null,
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLowest)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Text(entry.name, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+        FileTile(e, selected, thumbs)
+        Column(Modifier.weight(1f)) {
+            Text(e.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+            Text(context.entryMeta(e), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun GridCell(e: VfsEntry, selected: Boolean, thumbs: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
+    Column(
+        Modifier
+            .padding(4.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLowest)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .padding(8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        FileTile(e, selected, thumbs, size = 72.dp)
+        Text(e.name, style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+    }
+}
+
+@Composable
+private fun NewFab(modifier: Modifier, onNew: (NameDialog) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box(modifier) {
+        ExtendedFloatingActionButton(
+            onClick = { open = true },
+            icon = { Icon(Icons.Default.Add, null) },
+            text = { Text(stringResource(R.string.new_label)) },
+        )
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(text = { Text(stringResource(R.string.new_folder)) }, leadingIcon = { Icon(Icons.Default.CreateNewFolder, null) }, onClick = { onNew(NameDialog.NewFolder); open = false })
+            DropdownMenuItem(text = { Text(stringResource(R.string.new_file)) }, leadingIcon = { Icon(Icons.AutoMirrored.Filled.NoteAdd, null) }, onClick = { onNew(NameDialog.NewFile); open = false })
+        }
+    }
+}
+
+@Composable
+private fun SelectionBar(count: Int, bytes: Long, onClose: () -> Unit, onSelectAll: () -> Unit, onInvert: () -> Unit) {
+    val context = LocalContext.current
+    Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = onClose) { Icon(Icons.Default.Close, "Exit selection") }
+        Column(Modifier.weight(1f)) {
+            Text("$count selected", style = MaterialTheme.typography.titleLarge)
+            if (bytes > 0) Text(context.size(bytes), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        IconButton(onClick = onSelectAll) { Icon(Icons.Default.SelectAll, stringResource(R.string.select_all)) }
+        IconButton(onClick = onInvert) { Icon(Icons.Default.SyncAlt, stringResource(R.string.invert_selection)) }
     }
 }
 
 @Composable
 private fun NameInputDialog(title: String, initial: String, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
     var text by remember { mutableStateOf(initial) }
-    val valid = text.isNotBlank() && '/' !in text && text != "." && text != ".."
+    val valid = text.isNotBlank() && '/' !in text && text.trim() != "." && text.trim() != ".."
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },

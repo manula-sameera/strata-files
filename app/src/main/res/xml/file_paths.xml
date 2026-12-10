@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The app has all-files access, so any path the user can browse may be shared. -->
+<paths>
+    <root-path name="root" path="." />
+</paths>

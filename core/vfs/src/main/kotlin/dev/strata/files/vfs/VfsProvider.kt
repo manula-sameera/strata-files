@@ -32,13 +32,11 @@ interface VfsProvider {
     fun openInput(path: VfsPath): InputStream
     fun openOutput(path: VfsPath, append: Boolean = false): OutputStream
 
-    /** Same-backend move. Default is copy then delete; backends override with a native rename. */
-    fun move(from: VfsPath, toDir: VfsPath): VfsPath {
-        val target = toDir.child(from.name)
-        Transfers.copy(this, from, this, toDir)
-        delete(from, recursive = true)
-        return target
-    }
+    /**
+     * Same-backend atomic move/rename to [to]. Returns false when the backend cannot do it
+     * (different volume, unsupported); callers then fall back to copy + delete.
+     */
+    fun renameTo(from: VfsPath, to: VfsPath): Boolean = false
 }
 
 /** Routes each [VfsPath] to the provider registered for its scheme. */
