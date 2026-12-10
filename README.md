@@ -59,3 +59,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the pieces fit together
 
 - [docs/CLEAN_ROOM.md](docs/CLEAN_ROOM.md): how the reference app may and may not be used.
 - [docs/SECURITY.md](docs/SECURITY.md): rules for servers, credentials and file access.
+
+## License
+
+MIT, see [LICENSE](LICENSE). Third-party libraries keep their own licences.
