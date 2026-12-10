@@ -66,7 +66,16 @@ import kotlinx.coroutines.withContext
 private data class Tool(val label: String, val icon: ImageVector, val category: FileCategory, val onClick: (() -> Unit)?)
 
 @Composable
-fun ToolsScreen(onTrash: () -> Unit, onSearch: () -> Unit, onTasks: () -> Unit, onPlayer: () -> Unit, onSettings: () -> Unit, modifier: Modifier = Modifier) {
+fun ToolsScreen(
+    onTrash: () -> Unit,
+    onSearch: () -> Unit,
+    onTasks: () -> Unit,
+    onPlayer: () -> Unit,
+    onSettings: () -> Unit,
+    onFtpServer: () -> Unit,
+    onHttpShare: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val context = LocalContext.current
     var root by remember { mutableStateOf<StorageRoot?>(null) }
     var usage by remember { mutableStateOf<Map<FileCategory, Long>>(emptyMap()) }
@@ -84,8 +93,8 @@ fun ToolsScreen(onTrash: () -> Unit, onSearch: () -> Unit, onTasks: () -> Unit, 
         Tool("Apps", Icons.Default.Apps, FileCategory.APK, null),
         Tool("Cleaner", Icons.Default.CleaningServices, FileCategory.FOLDER, null),
         Tool("Duplicates", Icons.Default.ContentCopy, FileCategory.DOCUMENT, null),
-        Tool("FTP server", Icons.Default.Dns, FileCategory.ARCHIVE, null),
-        Tool("Send files", Icons.AutoMirrored.Filled.Send, FileCategory.IMAGE, null),
+        Tool("FTP server", Icons.Default.Dns, FileCategory.ARCHIVE, onFtpServer),
+        Tool("Share link", Icons.AutoMirrored.Filled.Send, FileCategory.IMAGE, onHttpShare),
         Tool("Cast", Icons.Default.Cast, FileCategory.VIDEO, null),
         Tool("Backup", Icons.Default.Backup, FileCategory.APK, null),
         Tool("Encrypt", Icons.Default.Lock, FileCategory.AUDIO, null),

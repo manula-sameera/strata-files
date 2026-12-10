@@ -56,6 +56,8 @@ dependencies {
     implementation(project(":net:sftp"))
     implementation(project(":net:smb"))
     implementation(project(":net:webdav"))
+    implementation(project(":server:ftp"))
+    implementation(project(":server:http"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)

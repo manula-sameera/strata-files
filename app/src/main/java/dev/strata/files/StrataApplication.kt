@@ -22,6 +22,7 @@ import dev.strata.files.net.webdav.WebDavFileSystem
 import dev.strata.files.network.LanDiscovery
 import dev.strata.files.network.LocationStore
 import dev.strata.files.network.TrustPrompter
+import dev.strata.files.server.ServerManager
 import dev.strata.files.storage.StorageRoots
 import dev.strata.files.tasks.TaskManager
 import dev.strata.files.vfs.FileOperations
@@ -57,6 +58,7 @@ class AppContainer(private val context: Context) {
     val settings = SettingsRepository(context)
     val tasks = TaskManager(context, appScope)
     val lan = LanDiscovery(context)
+    val servers = ServerManager(context, appScope)
 
     fun remote(protocol: Protocol): RemoteFileSystem = remotes.first { it.protocol == protocol }
 
