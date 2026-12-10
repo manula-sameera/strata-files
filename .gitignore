@@ -1,0 +1,19 @@
+# Build
+.gradle/
+.kotlin/
+build/
+captures/
+*.iml
+.idea/
+.cxx/
+.externalNativeBuild/
+local.properties
+
+# Reference material: third-party binaries never go in the repo.
+*.apk
+*.aab
+/reference/
+
+# OS
+.DS_Store
+Thumbs.db
