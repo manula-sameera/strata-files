@@ -40,6 +40,8 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.security.MessageDigest
 import java.security.PublicKey
+import java.security.Security
+import org.bouncycastle.jce.provider.BouncyCastleProvider
 import java.util.Base64
 import java.util.EnumSet
 
@@ -305,6 +307,17 @@ class SftpFileSystem(
     override fun close() = pool.close()
 
     companion object {
+        /**
+         * Android registers a cut-down Bouncy Castle under the name "BC", which lacks algorithms sshj needs
+         * (X25519, Ed25519, ...). Call once at startup on Android to replace it with the full provider.
+         */
+        fun installFullBouncyCastle() {
+            val current = Security.getProvider(BouncyCastleProvider.PROVIDER_NAME)
+            if (current?.javaClass == BouncyCastleProvider::class.java) return
+            Security.removeProvider(BouncyCastleProvider.PROVIDER_NAME)
+            Security.addProvider(BouncyCastleProvider())
+        }
+
         /** OpenSSH style `SHA256:<base64>` fingerprint, as `ssh-keygen -lf` prints it. */
         fun fingerprint(key: PublicKey): String {
             val blob = Buffer.PlainBuffer().putPublicKey(key).compactData

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 and older. Saved network locations hold Keystore-encrypted secrets that can't be
+     decrypted on another device, so they are not backed up. -->
+<full-backup-content>
+    <exclude domain="file" path="network_locations.json" />
+</full-backup-content>

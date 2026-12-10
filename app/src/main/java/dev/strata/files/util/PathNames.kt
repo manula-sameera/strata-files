@@ -2,6 +2,7 @@ package dev.strata.files.util
 
 import android.content.Context
 import dev.strata.files.archive.ArchiveFileSystem
+import dev.strata.files.net.Protocol
 import dev.strata.files.storage.StorageRoots
 import dev.strata.files.vfs.VfsPath
 
@@ -14,8 +15,14 @@ object PathNames {
         volumes = StorageRoots.list(context).associate { it.path to it.label }
     }
 
+    /** Display name of a saved network location by id; set by the application. */
+    @Volatile var locationName: (String) -> String? = { null }
+
+    fun isRemote(path: VfsPath): Boolean = Protocol.ofScheme(path.scheme) != null
+
     fun name(path: VfsPath): String = when {
         path.scheme == ArchiveFileSystem.SCHEME && path.isRoot -> ArchiveFileSystem.archiveFile(path).name
+        path.isRoot && isRemote(path) -> locationName(path.authority) ?: "Network location"
         path in volumes -> volumes.getValue(path)
         path.isRoot && path.scheme == VfsPath.SCHEME_FILE -> "/"
         else -> path.name
