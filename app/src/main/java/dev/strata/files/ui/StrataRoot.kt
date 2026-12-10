@@ -65,6 +65,10 @@ import dev.strata.files.vfs.FileTypes
 import dev.strata.files.vfs.VfsEntry
 import dev.strata.files.vfs.VfsPath
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import dev.strata.files.archive.ArchiveFormat
+import dev.strata.files.util.IncomingFiles
 
 private enum class Section(val label: Int, val icon: ImageVector) {
     BROWSE(R.string.nav_browse, Icons.Default.Folder),
@@ -73,7 +77,13 @@ private enum class Section(val label: Int, val icon: ImageVector) {
     TOOLS(R.string.nav_tools, Icons.Default.Build),
 }
 
-enum class LaunchRequest { TASKS, PLAYER }
+sealed interface LaunchRequest {
+    data object Tasks : LaunchRequest
+    data object Player : LaunchRequest
+    data class OpenFolder(val path: VfsPath) : LaunchRequest
+    /** A file handed to us by another app (VIEW intent). */
+    data class ViewUri(val uri: android.net.Uri, val mime: String?) : LaunchRequest
+}
 
 enum class OpenAs { DEFAULT, TEXT, HEX }
 
@@ -85,7 +95,7 @@ private sealed interface Overlay {
     data class Images(val items: List<VfsEntry>, val index: Int) : Overlay
     data class Video(val items: List<VfsEntry>, val index: Int) : Overlay
     data class Audio(val queue: List<VfsEntry>?, val index: Int) : Overlay
-    data class Editor(val path: VfsPath) : Overlay
+    data class Editor(val path: VfsPath, val readOnly: Boolean = false) : Overlay
     data class Hex(val path: VfsPath) : Overlay
 }
 
@@ -126,14 +136,6 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
 
-    LaunchedEffect(request) {
-        when (request) {
-            LaunchRequest.TASKS -> showTasks = true
-            LaunchRequest.PLAYER -> overlay = Overlay.Audio(null, 0)
-            null -> return@LaunchedEffect
-        }
-        onRequestHandled()
-    }
 
     // A conflict needs an answer: bring the Tasks sheet up.
     LaunchedEffect(conflict) { if (conflict != null) showTasks = true }
@@ -167,6 +169,31 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
         }
     }
 
+    LaunchedEffect(request) {
+        when (val r = request) {
+            LaunchRequest.Tasks -> showTasks = true
+            LaunchRequest.Player -> overlay = Overlay.Audio(null, 0)
+            is LaunchRequest.OpenFolder -> browse(r.path)
+            is LaunchRequest.ViewUri -> {
+                val local = withContext(Dispatchers.IO) { runCatching { IncomingFiles.toLocal(context, r.uri) }.getOrNull() }
+                if (local == null) {
+                    explorer.toast("Can't open that file")
+                } else {
+                    val entry = VfsEntry(local.path, false, java.io.File(local.path.path).length(), System.currentTimeMillis())
+                    when {
+                        ArchiveFormat.detect(entry.name) != null -> { section = Section.BROWSE; overlay = null; explorer.openArchive(entry.path) }
+                        // A cache copy of someone else's file: editing it would not change the original.
+                        FileTypes.isTextLike(entry.name) || r.mime?.startsWith("text/") == true ->
+                            overlay = Overlay.Editor(entry.path, readOnly = local.isCopy)
+                        else -> openFile(entry)
+                    }
+                }
+            }
+            null -> return@LaunchedEffect
+        }
+        onRequestHandled()
+    }
+
     BackHandler(enabled = overlay != null) { overlay = null }
     BackHandler(enabled = overlay == null && section != Section.BROWSE) { section = Section.BROWSE }
 
@@ -188,7 +215,7 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
             is Overlay.Images -> ImageViewer(o.items, o.index, onBack = { overlay = null })
             is Overlay.Video -> VideoPlayer(o.items, o.index, onBack = { overlay = null })
             is Overlay.Audio -> AudioPlayerScreen(o.queue, o.index, onBack = { overlay = null })
-            is Overlay.Editor -> TextEditor(o.path, onBack = { overlay = null }, onOpenHex = { overlay = Overlay.Hex(o.path) })
+            is Overlay.Editor -> TextEditor(o.path, o.readOnly, onBack = { overlay = null }, onOpenHex = { overlay = Overlay.Hex(o.path) })
             is Overlay.Hex -> HexViewer(o.path, onBack = { overlay = null })
             Overlay.Trash -> TrashScreen(onBack = { overlay = null })
             Overlay.Settings -> SettingsScreen(onBack = { overlay = null })

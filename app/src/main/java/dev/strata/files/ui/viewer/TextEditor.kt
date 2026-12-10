@@ -67,7 +67,7 @@ private class Loaded(val text: String, val readOnlyReason: String?)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TextEditor(path: VfsPath, onBack: () -> Unit, onOpenHex: () -> Unit) {
+fun TextEditor(path: VfsPath, readOnly: Boolean, onBack: () -> Unit, onOpenHex: () -> Unit) {
     val c = LocalContext.current.app
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
@@ -89,7 +89,7 @@ fun TextEditor(path: VfsPath, onBack: () -> Unit, onOpenHex: () -> Unit) {
                     Loaded("", "This file is ${size / 1024 / 1024} MB. Files over 4 MB open in the hex viewer.")
                 } else {
                     val bytes = p.openInput(path).use { it.readBytes() }
-                    decode(bytes)
+                    decode(bytes).let { if (readOnly && it.readOnlyReason == null) Loaded(it.text, "Opened from another app: read-only copy") else it }
                 }
             }.getOrElse { Loaded("", it.message ?: "Cannot read file") }
         }

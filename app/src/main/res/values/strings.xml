@@ -38,4 +38,5 @@
     <string name="restore">Restore</string>
     <string name="new_tab">New tab</string>
     <string name="close_tab">Close tab</string>
+    <string name="save_to_label">Save to Strata Files</string>
 </resources>

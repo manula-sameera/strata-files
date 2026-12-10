@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import dev.strata.files.R
 import dev.strata.files.ui.OpenAs
 import androidx.compose.material.icons.filled.DataObject
+import androidx.compose.material.icons.filled.AddToHomeScreen
 import androidx.compose.material.icons.filled.EditNote
 import dev.strata.files.vfs.VfsEntry
 
@@ -65,6 +66,7 @@ fun SelectionToolbar(
     onExtractToFolder: () -> Unit,
     onCompress: (() -> Unit)?,
     onOpenAs: ((OpenAs) -> Unit)?,
+    onPinShortcut: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     var more by remember { mutableStateOf(false) }
@@ -82,6 +84,7 @@ fun SelectionToolbar(
                         if (single.isDirectory) {
                             DropdownMenuItem(text = { Text(stringResource(R.string.new_tab)) }, leadingIcon = { Icon(Icons.Default.Tab, null) }, onClick = { more = false; onNewTab() })
                             DropdownMenuItem(text = { Text(stringResource(R.string.bookmark)) }, leadingIcon = { Icon(Icons.Default.BookmarkAdd, null) }, onClick = { more = false; onBookmark() })
+                            DropdownMenuItem(text = { Text("Add to home screen") }, leadingIcon = { Icon(Icons.Default.AddToHomeScreen, null) }, onClick = { more = false; onPinShortcut() })
                         } else {
                             DropdownMenuItem(text = { Text(stringResource(R.string.open_with)) }, leadingIcon = { Icon(Icons.AutoMirrored.Filled.OpenInNew, null) }, onClick = { more = false; onOpenWith() })
                             if (onOpenAs != null) {

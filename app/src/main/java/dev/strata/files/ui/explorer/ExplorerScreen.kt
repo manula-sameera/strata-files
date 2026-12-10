@@ -94,6 +94,7 @@ import dev.strata.files.archive.ArchiveFormat
 import dev.strata.files.ui.OpenAs
 import dev.strata.files.util.FileOpener
 import dev.strata.files.util.PathNames
+import dev.strata.files.util.Shortcuts
 import dev.strata.files.vfs.SortKey
 import dev.strata.files.vfs.VfsEntry
 import dev.strata.files.vfs.VfsPath
@@ -208,6 +209,12 @@ fun ExplorerScreen(
                     onExtractHere = { vm.extract(state.selectedEntries.singleOrNull(), intoNewFolder = false) },
                     onExtractToFolder = { vm.extract(state.selectedEntries.singleOrNull(), intoNewFolder = true) },
                     onCompress = if (insideArchive) null else ({ compressOpen = true }),
+                    onPinShortcut = {
+                        state.selectedEntries.singleOrNull()?.let {
+                            if (!Shortcuts.pinFolder(context, it.path, it.name)) vm.toast("Your launcher doesn't support shortcuts")
+                        }
+                        vm.clearSelection()
+                    },
                     onOpenAs = if (insideArchive) null else ({ how -> state.selectedEntries.singleOrNull()?.let { vm.clearSelection(); onOpenFile(it, how) } }),
                 )
                 state.clipboard != null -> Row(

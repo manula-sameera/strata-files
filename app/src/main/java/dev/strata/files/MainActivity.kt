@@ -12,6 +12,7 @@ import dev.strata.files.data.AppSettings
 import dev.strata.files.ui.LaunchRequest
 import dev.strata.files.ui.StrataRoot
 import dev.strata.files.ui.theme.StrataTheme
+import dev.strata.files.vfs.VfsPath
 
 class MainActivity : ComponentActivity() {
     /** Set by notification taps; StrataRoot consumes it. */
@@ -35,13 +36,17 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun Intent.toRequest(): LaunchRequest? = when {
-        getBooleanExtra(EXTRA_SHOW_TASKS, false) -> LaunchRequest.TASKS
-        getBooleanExtra(EXTRA_SHOW_PLAYER, false) -> LaunchRequest.PLAYER
+        getBooleanExtra(EXTRA_SHOW_TASKS, false) -> LaunchRequest.Tasks
+        getBooleanExtra(EXTRA_SHOW_PLAYER, false) -> LaunchRequest.Player
+        action == ACTION_OPEN_FOLDER -> getStringExtra(EXTRA_PATH)?.let { runCatching { LaunchRequest.OpenFolder(VfsPath.parse(it)) }.getOrNull() }
+        action == Intent.ACTION_VIEW && data != null -> LaunchRequest.ViewUri(data!!, type)
         else -> null
     }
 
     companion object {
         const val EXTRA_SHOW_TASKS = "show_tasks"
         const val EXTRA_SHOW_PLAYER = "show_player"
+        const val ACTION_OPEN_FOLDER = "dev.strata.files.OPEN_FOLDER"
+        const val EXTRA_PATH = "path"
     }
 }
