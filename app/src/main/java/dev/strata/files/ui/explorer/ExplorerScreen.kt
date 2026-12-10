@@ -61,7 +61,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -160,7 +162,10 @@ fun ExplorerScreen(
             }
             PathBar(
                 dir = state.tab.dir,
-                summary = "${state.visible.size} items · ${context.size(state.visible.filterNot { it.isDirectory }.sumOf { it.size })}",
+                summary = state.visible.let { v ->
+                    val bytes = v.filterNot { it.isDirectory }.sumOf { it.size }
+                    "${v.size} items" + if (bytes > 0) " · ${context.size(bytes)}" else ""
+                },
                 onOpen = vm::open,
             )
             Surface(
@@ -209,6 +214,7 @@ fun ExplorerScreen(
                     onExtractHere = { vm.extract(state.selectedEntries.singleOrNull(), intoNewFolder = false) },
                     onExtractToFolder = { vm.extract(state.selectedEntries.singleOrNull(), intoNewFolder = true) },
                     onCompress = if (insideArchive) null else ({ compressOpen = true }),
+                    readOnly = insideArchive,
                     onPinShortcut = {
                         state.selectedEntries.singleOrNull()?.let {
                             if (!Shortcuts.pinFolder(context, it.path, it.name)) vm.toast("Your launcher doesn't support shortcuts")
@@ -402,8 +408,8 @@ private fun TabChips(state: ExplorerState, onSwitch: (Long) -> Unit, onClose: (L
                 )
             }
         }
-        Surface(onClick = onNew, shape = CircleShape, color = MaterialTheme.colorScheme.surface, modifier = Modifier.size(32.dp).border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)) {
-            Icon(Icons.Default.Add, stringResource(R.string.new_tab), Modifier.padding(6.dp))
+        OutlinedIconButton(onClick = onNew, modifier = Modifier.size(36.dp), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+            Icon(Icons.Default.Add, stringResource(R.string.new_tab), Modifier.size(18.dp))
         }
     }
 }
@@ -411,7 +417,10 @@ private fun TabChips(state: ExplorerState, onSwitch: (Long) -> Unit, onClose: (L
 @Composable
 private fun PathBar(dir: VfsPath, summary: String, onOpen: (VfsPath) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 16.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState(Int.MAX_VALUE)), verticalAlignment = Alignment.CenterVertically) {
+        val crumbScroll = rememberScrollState()
+        // Keep the current folder (last crumb) in view.
+        LaunchedEffect(dir, crumbScroll.maxValue) { crumbScroll.scrollTo(crumbScroll.maxValue) }
+        Row(Modifier.weight(1f).horizontalScroll(crumbScroll), verticalAlignment = Alignment.CenterVertically) {
             val lineage = PathNames.lineage(dir)
             lineage.forEachIndexed { i, p ->
                 if (i > 0) Icon(Icons.Default.ChevronRight, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.outline)

@@ -67,19 +67,23 @@ fun SelectionToolbar(
     onCompress: (() -> Unit)?,
     onOpenAs: ((OpenAs) -> Unit)?,
     onPinShortcut: () -> Unit,
+    /** Inside an archive: only copy-out, share, extract and properties make sense. */
+    readOnly: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
     var more by remember { mutableStateOf(false) }
     Surface(modifier, shape = RoundedCornerShape(28.dp), color = colors.inverseSurface, shadowElevation = 6.dp) {
         Row(Modifier.padding(8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             ToolButton(Icons.Default.ContentCopy, stringResource(R.string.copy), colors.inverseOnSurface, onClick = onCopy)
-            ToolButton(Icons.AutoMirrored.Filled.DriveFileMove, stringResource(R.string.cut), colors.inverseOnSurface, onClick = onMove)
-            ToolButton(Icons.Default.Share, stringResource(R.string.share), colors.inverseOnSurface, onClick = onShare)
-            ToolButton(Icons.Default.DeleteOutline, "Trash", colors.onErrorContainer, background = colors.errorContainer, onClick = onTrash)
+            if (!readOnly) {
+                ToolButton(Icons.AutoMirrored.Filled.DriveFileMove, stringResource(R.string.cut), colors.inverseOnSurface, onClick = onMove)
+                ToolButton(Icons.Default.Share, stringResource(R.string.share), colors.inverseOnSurface, onClick = onShare)
+                ToolButton(Icons.Default.DeleteOutline, "Trash", colors.onErrorContainer, background = colors.errorContainer, onClick = onTrash)
+            }
             Box {
                 ToolButton(Icons.Default.MoreHoriz, "More", colors.inverseOnSurface, onClick = { more = true })
                 DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
-                    if (single != null) {
+                    if (single != null && !readOnly) {
                         DropdownMenuItem(text = { Text(stringResource(R.string.rename)) }, leadingIcon = { Icon(Icons.Default.DriveFileRenameOutline, null) }, onClick = { more = false; onRename() })
                         if (single.isDirectory) {
                             DropdownMenuItem(text = { Text(stringResource(R.string.new_tab)) }, leadingIcon = { Icon(Icons.Default.Tab, null) }, onClick = { more = false; onNewTab() })
@@ -101,7 +105,9 @@ fun SelectionToolbar(
                         DropdownMenuItem(text = { Text("Compress…") }, leadingIcon = { Icon(Icons.Default.FolderZip, null) }, onClick = { more = false; onCompress() })
                     }
                     DropdownMenuItem(text = { Text(stringResource(R.string.properties)) }, leadingIcon = { Icon(Icons.Default.Info, null) }, onClick = { more = false; onProperties() })
-                    DropdownMenuItem(text = { Text(stringResource(R.string.delete_forever)) }, leadingIcon = { Icon(Icons.Default.DeleteForever, null) }, onClick = { more = false; onDeleteForever() })
+                    if (!readOnly) {
+                        DropdownMenuItem(text = { Text(stringResource(R.string.delete_forever)) }, leadingIcon = { Icon(Icons.Default.DeleteForever, null) }, onClick = { more = false; onDeleteForever() })
+                    }
                 }
             }
         }

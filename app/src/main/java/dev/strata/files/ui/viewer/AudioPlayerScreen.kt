@@ -84,14 +84,15 @@ fun AudioPlayerScreen(queue: List<VfsEntry>?, startIndex: Int, onBack: () -> Uni
     DisposableEffect(Unit) {
         val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
         val future = MediaController.Builder(context, token).buildAsync()
+        fun sync(player: Player) {
+            meta = player.mediaMetadata
+            playing = player.isPlaying
+            duration = player.duration.coerceAtLeast(0)
+            repeat = player.repeatMode
+            shuffle = player.shuffleModeEnabled
+        }
         val listener = object : Player.Listener {
-            override fun onEvents(player: Player, events: Player.Events) {
-                meta = player.mediaMetadata
-                playing = player.isPlaying
-                duration = player.duration.coerceAtLeast(0)
-                repeat = player.repeatMode
-                shuffle = player.shuffleModeEnabled
-            }
+            override fun onEvents(player: Player, events: Player.Events) = sync(player)
         }
         future.addListener({
             val c = future.get()
@@ -110,7 +111,7 @@ fun AudioPlayerScreen(queue: List<VfsEntry>?, startIndex: Int, onBack: () -> Uni
                 c.play()
             }
             c.addListener(listener)
-            listener.onEvents(c, Player.Events(androidx.media3.common.FlagSet.Builder().build()))
+            sync(c)
             controller = c
         }, ContextCompat.getMainExecutor(context))
         onDispose {

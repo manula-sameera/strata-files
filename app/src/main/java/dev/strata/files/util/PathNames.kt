@@ -1,23 +1,39 @@
 package dev.strata.files.util
 
+import android.content.Context
 import dev.strata.files.archive.ArchiveFileSystem
+import dev.strata.files.storage.StorageRoots
 import dev.strata.files.vfs.VfsPath
 
-/** User-facing names for paths whose raw form is not readable (archive roots). */
+/** User-facing names for paths whose raw form is not readable (volume roots, archive roots). */
 object PathNames {
+    /** Volume root path -> label ("Internal storage", "SD card"). Refreshed by [refresh]. */
+    @Volatile private var volumes: Map<VfsPath, String> = emptyMap()
+
+    fun refresh(context: Context) {
+        volumes = StorageRoots.list(context).associate { it.path to it.label }
+    }
+
     fun name(path: VfsPath): String = when {
         path.scheme == ArchiveFileSystem.SCHEME && path.isRoot -> ArchiveFileSystem.archiveFile(path).name
+        path in volumes -> volumes.getValue(path)
         path.isRoot && path.scheme == VfsPath.SCHEME_FILE -> "/"
         else -> path.name
     }
 
-    /** Breadcrumb trail. Inside an archive it continues from the archive file's own folder trail. */
-    fun lineage(path: VfsPath): List<VfsPath> =
-        if (path.scheme == ArchiveFileSystem.SCHEME) {
-            ArchiveFileSystem.archivePath(path).parent!!.lineage() + path.lineage()
+    /**
+     * Breadcrumb trail. Starts at the storage volume ("Internal storage" rather than / storage / emulated / 0);
+     * inside an archive it continues from the archive file's own folder trail.
+     */
+    fun lineage(path: VfsPath): List<VfsPath> {
+        val full = if (path.scheme == ArchiveFileSystem.SCHEME) {
+            lineage(ArchiveFileSystem.archivePath(path).parent!!) + path.lineage()
         } else {
             path.lineage()
         }
+        val volumeIndex = full.indexOfLast { it in volumes }
+        return if (volumeIndex > 0) full.drop(volumeIndex) else full
+    }
 
     /** Parent for "back": leaving an archive root returns to the folder that holds the archive. */
     fun logicalParent(path: VfsPath): VfsPath? =

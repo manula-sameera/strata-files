@@ -6,6 +6,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -106,6 +108,7 @@ fun ToolsScreen(onTrash: () -> Unit, onSearch: () -> Unit, onTasks: () -> Unit, 
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun StorageCard(root: StorageRoot, usage: Map<FileCategory, Long>) {
     val context = LocalContext.current
@@ -127,7 +130,7 @@ private fun StorageCard(root: StorageRoot, usage: Map<FileCategory, Long>) {
                 val free = if (root.totalBytes > 0) root.freeBytes.toFloat() / root.totalBytes else 1f
                 if (free > 0.002f) Spacer(Modifier.weight(free))
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 (order + FileCategory.OTHER).forEach { cat ->
                     val bytes = if (cat == FileCategory.OTHER) other else usage[cat] ?: 0L
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {

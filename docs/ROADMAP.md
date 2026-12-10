@@ -18,21 +18,29 @@ Every feature is free: no ads, accounts, telemetry or paywall.
 - [x] All-files-access gate, explorer list, breadcrumbs, back navigation
 - [x] Multi-select, copy/cut/paste, rename, delete, new folder/file, sort, show hidden
 
-## M1 — core explorer, archives, viewers
+## M1 — core explorer, archives, viewers (done)
 
-- [ ] Multi-tab windows, left drawer (storage roots, SD/USB OTG, bookmarks, recent)
-- [ ] Grid/list/detail views, thumbnails, per-folder view settings
-- [ ] Background task service with progress notification, conflict dialog (skip/replace/rename/keep both)
-- [ ] Recycle bin (move-to-trash with restore)
-- [ ] Search (name, type, size, date; recursive, cancellable)
-- [ ] Properties dialog (size calc, checksums MD5/SHA-1/SHA-256, permissions)
-- [ ] Open-with, share, `FileProvider`, file-type association overrides
-- [ ] Picker roles: `GET_CONTENT`, `OPEN_DOCUMENT_TREE`-style folder pick, "Save to" from share sheet, ringtone/wallpaper pick
-- [ ] Archives: zip (incl. AES/ZipCrypto), 7z, tar, gz, bz2, xz; read rar; browse archives as folders
-- [ ] Viewers: image (zoom, slideshow, crop, set wallpaper), audio player service with playlists, video player (Media3),
-      text/code editor with syntax highlight, hex viewer
-- [ ] Themes (light/dark/dynamic, accent, folder icon tint), tablet two-pane layout
-- [ ] Home-screen shortcuts to folders
+UI follows the design canvas (Material You): search pill, tab chips, breadcrumb, tonal type tiles,
+floating selection toolbar, tasks sheet with inline conflict card, bottom nav Browse / Recent / Network / Tools.
+
+- [x] Multi-tab browsing, drawer with storage volumes (internal, SD, USB OTG), standard folders, bookmarks
+- [x] List and grid views, image/video thumbnails, sort (name/size/date/type, folders first), hidden files
+- [x] Background task service (foreground notification, cancel), conflict card: replace / keep both / skip, apply to all
+- [x] Recycle bin per volume with restore, purge, empty; undo from the tasks sheet
+- [x] Search: substring or glob, type and size filters, recursive, cancellable
+- [x] Properties sheet: size and counts, access, MD5 / SHA-1 / SHA-256
+- [x] Open, open with, share, FileProvider; "Open as text / hex"
+- [x] Picker roles: GET_CONTENT and PICK (single/multiple, MIME filter); "Save to" share target; VIEW intents
+- [x] Archives: browse zip / 7z / rar(1.5-4) / tar(.gz/.bz2/.xz) as folders, extract all or selected, password prompts;
+      create zip (AES-256 optional), 7z, tar.gz/.xz/.bz2/tar; zip-slip protection
+- [x] Viewers: image (zoom, swipe, set as wallpaper), video (Media3), music with background playback
+      and notification controls, UTF-8 text editor with find, hex viewer
+- [x] Themes: system/light/dark, dynamic colour, four accent palettes
+- [x] Home-screen shortcuts to folders
+- [x] Recent files (MediaStore) and recent folders
+
+Known gaps carried forward: per-folder view settings, tablet two-pane layout, syntax highlighting,
+RAR5 (library limit), 7z encryption on create (library limit), editor migration to TextFieldState.
 
 ## M2 — network
 

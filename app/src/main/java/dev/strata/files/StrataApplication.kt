@@ -5,7 +5,9 @@ import android.content.Context
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
+import android.os.Build
 import coil3.gif.AnimatedImageDecoder
+import coil3.gif.GifDecoder
 import coil3.svg.SvgDecoder
 import coil3.video.VideoFrameDecoder
 import dev.strata.files.archive.ArchiveFileSystem
@@ -53,6 +55,7 @@ class StrataApplication : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+        dev.strata.files.util.PathNames.refresh(this)
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader =
@@ -60,7 +63,8 @@ class StrataApplication : Application(), SingletonImageLoader.Factory {
             .components {
                 add(VideoFrameDecoder.Factory())
                 add(SvgDecoder.Factory())
-                add(AnimatedImageDecoder.Factory())
+                // AnimatedImageDecoder needs API 28; older devices use the GIF-only decoder.
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) add(AnimatedImageDecoder.Factory()) else add(GifDecoder.Factory())
             }
             .build()
 }

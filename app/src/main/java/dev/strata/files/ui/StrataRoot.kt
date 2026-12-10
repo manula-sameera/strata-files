@@ -60,6 +60,7 @@ import dev.strata.files.ui.viewer.ImageViewer
 import dev.strata.files.ui.viewer.TextEditor
 import dev.strata.files.ui.viewer.VideoPlayer
 import dev.strata.files.util.FileOpener
+import dev.strata.files.util.PathNames
 import dev.strata.files.vfs.FileCategory
 import dev.strata.files.vfs.FileTypes
 import dev.strata.files.vfs.VfsEntry
@@ -105,6 +106,7 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
     var granted by remember { mutableStateOf(StorageAccess.hasFullAccess(context)) }
     LifecycleResumeEffect(Unit) {
         granted = StorageAccess.hasFullAccess(context)
+        PathNames.refresh(context) // volumes may have been mounted or removed
         onPauseOrDispose { }
     }
     val legacyLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
