@@ -79,3 +79,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the pieces fit together
 
 The SMB tests include an integration test against a private Samba instance; it runs only when `smbd` is
 installed and the tests run as root, and is skipped otherwise.
+
+## License
+
+MIT, see [LICENSE](LICENSE). Third-party libraries keep their own licences.
