@@ -146,6 +146,7 @@ fun ExplorerScreen(
     val context = LocalContext.current
     val snackbar = remember { SnackbarHostState() }
     var nameDialog by remember { mutableStateOf<NameDialog?>(null) }
+    var ringtoneFor by remember { mutableStateOf<VfsEntry?>(null) }
     var confirmDelete by remember { mutableStateOf<Boolean?>(null) } // value = permanent
     var propertiesFor by remember { mutableStateOf<List<VfsEntry>?>(null) }
     var compressOpen by remember { mutableStateOf(false) }
@@ -243,6 +244,9 @@ fun ExplorerScreen(
                     onCast = state.selectedEntries.singleOrNull()
                         ?.takeIf { FileTypes.categoryOf(it.name) in castable }
                         ?.let { e -> { vm.clearSelection(); onCast(e) } },
+                    onSetRingtone = state.selectedEntries.singleOrNull()
+                        ?.takeIf { it.path.scheme == VfsPath.SCHEME_FILE && FileTypes.category(it) == FileCategory.AUDIO && !Playlists.isPlaylist(it.name) }
+                        ?.let { e -> { vm.clearSelection(); ringtoneFor = e } },
                     onMakePlaylist = state.selectedEntries
                         .takeIf { sel -> sel.isNotEmpty() && sel.all { FileTypes.category(it) == FileCategory.AUDIO && !Playlists.isPlaylist(it.name) } }
                         ?.let { songs -> { vm.clearSelection(); nameDialog = NameDialog.NewPlaylist(songs) } },
@@ -292,6 +296,10 @@ fun ExplorerScreen(
             }
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 88.dp))
+    }
+
+    ringtoneFor?.let { e ->
+        RingtoneDialog(e, onDone = { msg -> ringtoneFor = null; vm.toast(msg) }, onDismiss = { ringtoneFor = null })
     }
 
     nameDialog?.let { dialog ->

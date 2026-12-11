@@ -23,6 +23,10 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <!-- "Set as wallpaper" from the image viewer -->
     <uses-permission android:name="android.permission.SET_WALLPAPER" />
+    <!-- "Set as ringtone": special access the user grants in Settings, asked for only when they use it. -->
+    <uses-permission
+        android:name="android.permission.WRITE_SETTINGS"
+        tools:ignore="ProtectedPermissions" />
     <!-- Network locations (SMB, FTP, SFTP, WebDAV), LAN discovery -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
