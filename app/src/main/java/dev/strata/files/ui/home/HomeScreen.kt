@@ -60,6 +60,7 @@ import dev.strata.files.storage.StorageRoot
 import dev.strata.files.storage.StorageRoots
 import dev.strata.files.ui.components.FileTile
 import dev.strata.files.ui.components.size
+import dev.strata.files.ui.main.volumeShortName
 import dev.strata.files.ui.theme.LocalTypeTints
 import dev.strata.files.vfs.FileCategory
 import dev.strata.files.vfs.VfsEntry
@@ -185,7 +186,7 @@ private fun StorageCard(v: Volume, onClick: () -> Unit, modifier: Modifier = Mod
                 Text("${(fraction * 100).toInt()}%", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
             }
             Column(Modifier.weight(1f)) {
-                Text(v.root.label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(volumeShortName(v.root.kind) ?: v.root.label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
                     stringResource(R.string.home_free_of, context.size(v.total - v.used), context.size(v.total)),
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -143,12 +143,16 @@ fun tabLabel(tab: Tab): String = when (tab.kind) {
     TabKind.NETWORK -> stringResource(R.string.tab_network)
     TabKind.TOOLS -> stringResource(R.string.tab_tools)
     TabKind.ANALYZER -> stringResource(R.string.tab_analyzer)
-    TabKind.FOLDER -> when (PathNames.volumeKind(tab.dir)) {
-        RootKind.INTERNAL -> stringResource(R.string.tab_internal)
-        RootKind.SD_CARD -> stringResource(R.string.tab_sd_card)
-        RootKind.USB -> stringResource(R.string.tab_usb)
-        RootKind.OTHER, null -> PathNames.name(tab.dir)
-    }
+    TabKind.FOLDER -> volumeShortName(PathNames.volumeKind(tab.dir)) ?: PathNames.name(tab.dir)
+}
+
+/** Short volume name (Internal, SD card, USB), or null for other kinds. */
+@Composable
+fun volumeShortName(kind: RootKind?): String? = when (kind) {
+    RootKind.INTERNAL -> stringResource(R.string.tab_internal)
+    RootKind.SD_CARD -> stringResource(R.string.tab_sd_card)
+    RootKind.USB -> stringResource(R.string.tab_usb)
+    RootKind.OTHER, null -> null
 }
 
 private fun tabIcon(tab: Tab): ImageVector = when (tab.kind) {
