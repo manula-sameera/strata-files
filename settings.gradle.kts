@@ -11,6 +11,11 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        // libsu (root shell) is only published on JitPack; nothing else may resolve from there.
+        exclusiveContent {
+            forRepository { maven("https://jitpack.io") }
+            filter { includeGroup("com.github.topjohnwu.libsu") }
+        }
     }
 }
 
@@ -26,3 +31,8 @@ include(":net:smb")
 include(":net:webdav")
 include(":server:ftp")
 include(":server:http")
+include(":core:analyzer")
+include(":core:root")
+include(":core:backup")
+include(":core:crypto")
+include(":core:gesture")

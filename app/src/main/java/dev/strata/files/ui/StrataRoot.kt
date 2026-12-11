@@ -44,6 +44,17 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.strata.files.R
 import dev.strata.files.app
 import dev.strata.files.storage.StorageAccess
+import dev.strata.files.ui.analyzer.AnalyzerScreen
+import dev.strata.files.ui.apps.AppManagerScreen
+import dev.strata.files.ui.backup.AutoBackupScreen
+import dev.strata.files.ui.hidden.HiddenListScreen
+import dev.strata.files.ui.gestures.DrawGestureScreen
+import dev.strata.files.ui.gestures.GesturesScreen
+import dev.strata.files.gestures.GestureAction
+import dev.strata.files.gestures.GestureTool
+import dev.strata.files.ui.tools.EncryptTool
+import dev.strata.files.root.RootFileSystem
+import dev.strata.files.ui.analyzer.AnalyzerView
 import dev.strata.files.ui.drawer.StrataDrawer
 import dev.strata.files.ui.explorer.ExplorerScreen
 import dev.strata.files.ui.explorer.ExplorerViewModel
@@ -103,6 +114,13 @@ private sealed interface Overlay {
     data class Hex(val path: VfsPath) : Overlay
     data object FtpServer : Overlay
     data object HttpShare : Overlay
+    data object Apps : Overlay
+    data object Backup : Overlay
+    data object Encrypt : Overlay
+    data object Hidden : Overlay
+    data object DrawGesture : Overlay
+    data object Gestures : Overlay
+    data class Analyzer(val root: VfsPath, val view: AnalyzerView) : Overlay
 }
 
 @Composable
@@ -159,7 +177,7 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
      * Network files are downloaded to the cache first and opened as read-only copies.
      */
     fun openFile(e: VfsEntry, how: OpenAs = OpenAs.DEFAULT, snapshot: Boolean = false) {
-        if (PathNames.isRemote(e.path)) {
+        if (PathNames.needsLocalCopy(e.path)) {
             explorer.fetchToCache(listOf(e)) { local ->
                 openFile(VfsEntry(local.single(), false, e.size, e.lastModified), how, snapshot = true)
             }
@@ -181,6 +199,27 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
                 FileCategory.AUDIO -> siblings(FileCategory.AUDIO).let { (l, i) -> Overlay.Audio(l, i) }
                 FileCategory.TEXT, FileCategory.CODE -> Overlay.Editor(e.path, readOnly = snapshot)
                 else -> { FileOpener.open(context, e.path); null }
+            }
+        }
+    }
+
+    fun runGesture(action: GestureAction) {
+        when (action) {
+            is GestureAction.OpenFolder -> browse(action.path)
+            is GestureAction.OpenTool -> {
+                overlay = null
+                when (action.tool) {
+                    GestureTool.RECENT -> section = Section.RECENT
+                    GestureTool.NETWORK -> section = Section.NETWORK
+                    GestureTool.TOOLS -> section = Section.TOOLS
+                    GestureTool.SEARCH -> overlay = Overlay.Search(explorerState.tab.dir)
+                    GestureTool.RECYCLE_BIN -> overlay = Overlay.Trash
+                    GestureTool.APPS -> overlay = Overlay.Apps
+                    GestureTool.ANALYZER -> overlay = Overlay.Analyzer(VfsPath.local(StorageAccess.primaryStoragePath()), AnalyzerView.SUMMARY)
+                    GestureTool.BACKUP -> overlay = Overlay.Backup
+                    GestureTool.HIDDEN -> overlay = Overlay.Hidden
+                    GestureTool.SETTINGS -> overlay = Overlay.Settings
+                }
             }
         }
     }
@@ -220,6 +259,7 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
             StrataDrawer(
                 current = explorerState.tab.dir,
                 bookmarks = explorerState.settings.bookmarks,
+                rootEnabled = explorerState.settings.rootEnabled,
                 onOpen = ::browse,
                 onTrash = { overlay = Overlay.Trash; scope.launch { drawer.close() } },
                 onSettings = { overlay = Overlay.Settings; scope.launch { drawer.close() } },
@@ -238,6 +278,13 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
             Overlay.Settings -> SettingsScreen(onBack = { overlay = null })
             Overlay.FtpServer -> FtpServerScreen(onBack = { overlay = null })
             Overlay.HttpShare -> HttpShareScreen(onBack = { overlay = null })
+            Overlay.Apps -> AppManagerScreen(onBack = { overlay = null })
+            Overlay.Backup -> AutoBackupScreen(onBack = { overlay = null })
+            Overlay.Encrypt -> EncryptTool(onDone = { overlay = null })
+            Overlay.DrawGesture -> DrawGestureScreen(onBack = { overlay = null }, onAction = ::runGesture, onManage = { overlay = Overlay.Gestures })
+            Overlay.Gestures -> GesturesScreen(onBack = { overlay = null }, onTry = { overlay = Overlay.DrawGesture })
+            Overlay.Hidden -> HiddenListScreen(onBack = { overlay = null }, onOpenFolder = ::browse)
+            is Overlay.Analyzer -> AnalyzerScreen(o.root, o.view, onBack = { overlay = null }, onOpenFolder = ::browse)
             null -> Scaffold(
                 bottomBar = {
                     NavigationBar {
@@ -261,6 +308,8 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
                         onOpenSearch = { overlay = Overlay.Search(it) },
                         onShowTasks = { showTasks = true },
                         onOpenFile = { e, how -> openFile(e, how) },
+                        onAnalyze = { overlay = Overlay.Analyzer(it, AnalyzerView.SUMMARY) },
+                        onGesture = { overlay = Overlay.DrawGesture },
                         modifier = m,
                     )
                     Section.RECENT -> RecentScreen(onOpenFolder = ::browse, onOpenFile = { openFile(it) }, modifier = m)
@@ -278,6 +327,16 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
                         onSettings = { overlay = Overlay.Settings },
                         onFtpServer = { overlay = Overlay.FtpServer },
                         onHttpShare = { overlay = Overlay.HttpShare },
+                        onApps = { overlay = Overlay.Apps },
+                        onBackup = { overlay = Overlay.Backup },
+                        onEncrypt = { overlay = Overlay.Encrypt },
+                        onHidden = { overlay = Overlay.Hidden },
+                        onGestures = { overlay = Overlay.Gestures },
+                        onRoot = {
+                            if (explorerState.settings.rootEnabled) browse(RootFileSystem.ROOT)
+                            else { overlay = Overlay.Settings; android.widget.Toast.makeText(context, "Turn on Root access under Advanced first", android.widget.Toast.LENGTH_LONG).show() }
+                        },
+                        onAnalyze = { view -> overlay = Overlay.Analyzer(VfsPath.local(StorageAccess.primaryStoragePath()), view) },
                         modifier = m,
                     )
                 }

@@ -42,6 +42,12 @@ import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.automirrored.filled.NoteAdd
+import androidx.compose.material.icons.filled.PieChart
+import androidx.compose.material.icons.filled.Gesture
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
+import dev.strata.files.root.RootFileSystem
+import dev.strata.files.crypto.FileCrypto
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.SwapVert
@@ -115,6 +121,8 @@ fun ExplorerScreen(
     onOpenSearch: (VfsPath) -> Unit,
     onShowTasks: () -> Unit,
     onOpenFile: (VfsEntry, OpenAs) -> Unit,
+    onAnalyze: (VfsPath) -> Unit,
+    onGesture: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
@@ -124,15 +132,16 @@ fun ExplorerScreen(
     var confirmDelete by remember { mutableStateOf<Boolean?>(null) } // value = permanent
     var propertiesFor by remember { mutableStateOf<List<VfsEntry>?>(null) }
     var compressOpen by remember { mutableStateOf(false) }
+    var cryptoDialog by remember { mutableStateOf<Boolean?>(null) } // true = encrypt
     val insideArchive = state.tab.dir.scheme == ArchiveFileSystem.SCHEME
-    val remoteDir = PathNames.isRemote(state.tab.dir)
+    val remoteDir = PathNames.needsLocalCopy(state.tab.dir)
 
     /** Runs [action] on local copies: network files are downloaded to the cache first. */
     fun withLocal(entries: List<VfsEntry>, action: (List<VfsPath>) -> Unit) {
         val files = entries.filterNot { it.isDirectory }
         when {
             files.isEmpty() -> vm.toast("Folders can't be shared directly")
-            files.any { PathNames.isRemote(it.path) } -> { vm.clearSelection(); vm.fetchToCache(files, action) }
+            files.any { PathNames.needsLocalCopy(it.path) } -> { vm.clearSelection(); vm.fetchToCache(files, action) }
             else -> action(files.map { it.path })
         }
     }
@@ -165,7 +174,7 @@ fun ExplorerScreen(
                         onToggleView = vm::toggleViewMode,
                         onTasks = onShowTasks,
                         overflow = { dismiss ->
-                            OverflowItems(state, vm, onNew = { nameDialog = it }, dismiss = dismiss)
+                            OverflowItems(state, vm, onNew = { nameDialog = it }, onAnalyze = { onAnalyze(state.tab.dir) }, onGesture = onGesture, dismiss = dismiss)
                         },
                     )
                     TabChips(state, onSwitch = vm::switchTab, onClose = vm::closeTab, onNew = { vm.openInNewTab(state.tab.dir) })
@@ -195,7 +204,7 @@ fun ExplorerScreen(
                             }
                             e.path.scheme == VfsPath.SCHEME_FILE && ArchiveFormat.detect(e.name) != null -> vm.openArchive(e.path)
                             // An archive on a server is browsed from a downloaded copy.
-                            PathNames.isRemote(e.path) && ArchiveFormat.detect(e.name) != null -> vm.fetchToCache(listOf(e)) { vm.openArchive(it.single()) }
+                            PathNames.needsLocalCopy(e.path) && ArchiveFormat.detect(e.name) != null -> vm.fetchToCache(listOf(e)) { vm.openArchive(it.single()) }
                             else -> onOpenFile(e, OpenAs.DEFAULT)
                         }
                     },
@@ -227,6 +236,9 @@ fun ExplorerScreen(
                     onExtractToFolder = { vm.extract(state.selectedEntries.singleOrNull(), intoNewFolder = true) },
                     onCompress = if (insideArchive || remoteDir) null else ({ compressOpen = true }),
                     readOnly = insideArchive,
+                    onEncrypt = if (insideArchive || state.selectedEntries.any { it.isDirectory || it.extension == FileCrypto.EXTENSION }) null else ({ cryptoDialog = true }),
+                    onDecrypt = if (insideArchive || state.selectedEntries.any { it.isDirectory || it.extension != FileCrypto.EXTENSION }) null else ({ cryptoDialog = false }),
+                    onHide = if (insideArchive) null else vm::hideSelection,
                     onPinShortcut = {
                         state.selectedEntries.singleOrNull()?.let {
                             if (!Shortcuts.pinFolder(context, it.path, it.name)) vm.toast("Your launcher doesn't support shortcuts")
@@ -303,6 +315,18 @@ fun ExplorerScreen(
         PropertiesSheet(entries = entries, onDismiss = { propertiesFor = null })
     }
 
+    cryptoDialog?.let { encrypt ->
+        CryptoPasswordDialog(
+            encrypt = encrypt,
+            count = state.selection.size,
+            onDismiss = { cryptoDialog = null },
+            onConfirm = { pw, deleteOriginal ->
+                cryptoDialog = null
+                if (encrypt) vm.encryptSelection(pw, deleteOriginal) else vm.decryptSelection(pw)
+            },
+        )
+    }
+
     if (compressOpen) {
         val first = state.selectedEntries.firstOrNull()
         CompressDialog(
@@ -359,7 +383,7 @@ private fun SearchPill(
 }
 
 @Composable
-private fun OverflowItems(state: ExplorerState, vm: ExplorerViewModel, onNew: (NameDialog) -> Unit, dismiss: () -> Unit) {
+private fun OverflowItems(state: ExplorerState, vm: ExplorerViewModel, onNew: (NameDialog) -> Unit, onAnalyze: () -> Unit, onGesture: () -> Unit, dismiss: () -> Unit) {
     var sortOpen by remember { mutableStateOf(false) }
     if (!sortOpen) {
         DropdownMenuItem(text = { Text(stringResource(R.string.sort)) }, leadingIcon = { Icon(Icons.AutoMirrored.Filled.Sort, null) }, onClick = { sortOpen = true })
@@ -375,6 +399,12 @@ private fun OverflowItems(state: ExplorerState, vm: ExplorerViewModel, onNew: (N
             onClick = { vm.toggleBookmark(); dismiss() },
         )
         DropdownMenuItem(text = { Text(stringResource(R.string.new_file)) }, leadingIcon = { Icon(Icons.AutoMirrored.Filled.NoteAdd, null) }, onClick = { onNew(NameDialog.NewFile); dismiss() })
+        if (state.tab.dir.scheme == RootFileSystem.SCHEME) {
+            DropdownMenuItem(text = { Text("Mount read-write") }, leadingIcon = { Icon(Icons.Default.LockOpen, null) }, onClick = { vm.remount(true); dismiss() })
+            DropdownMenuItem(text = { Text("Mount read-only") }, leadingIcon = { Icon(Icons.Default.Lock, null) }, onClick = { vm.remount(false); dismiss() })
+        }
+        if (!insideArchive(state)) DropdownMenuItem(text = { Text("Analyse this folder") }, leadingIcon = { Icon(Icons.Default.PieChart, null) }, onClick = { onAnalyze(); dismiss() })
+        DropdownMenuItem(text = { Text("Draw a gesture") }, leadingIcon = { Icon(Icons.Default.Gesture, null) }, onClick = { onGesture(); dismiss() })
         DropdownMenuItem(text = { Text("Refresh") }, leadingIcon = { Icon(Icons.Default.Refresh, null) }, onClick = { vm.refresh(); dismiss() })
     } else {
         SortKey.entries.forEach { key ->
@@ -562,3 +592,5 @@ private fun NameInputDialog(title: String, initial: String, onDismiss: () -> Uni
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }
+
+private fun insideArchive(state: ExplorerState) = state.tab.dir.scheme == ArchiveFileSystem.SCHEME

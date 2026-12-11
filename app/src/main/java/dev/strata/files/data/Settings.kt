@@ -28,6 +28,10 @@ data class AppSettings(
     /** Newline-separated VFS URIs, in user order. */
     val bookmarks: List<String> = emptyList(),
     val recentFolders: List<String> = emptyList(),
+    /** Root explorer; off unless the user turns it on and `su` grants access. */
+    val rootEnabled: Boolean = false,
+    /** VFS URIs the user chose to hide from listings (Tools › Hidden). */
+    val hiddenPaths: List<String> = emptyList(),
 )
 
 private val Context.store by preferencesDataStore(name = "settings")
@@ -46,6 +50,8 @@ class SettingsRepository(private val context: Context) {
         val accent = intPreferencesKey("accent")
         val bookmarks = stringPreferencesKey("bookmarks")
         val recent = stringPreferencesKey("recent")
+        val rootEnabled = booleanPreferencesKey("root_enabled")
+        val hiddenPaths = stringPreferencesKey("hidden_paths")
     }
 
     val settings: Flow<AppSettings> = context.store.data.map { it.toSettings() }
@@ -65,6 +71,8 @@ class SettingsRepository(private val context: Context) {
             prefs[K.accent] = next.accent
             prefs[K.bookmarks] = next.bookmarks.joinToString("\n")
             prefs[K.recent] = next.recentFolders.joinToString("\n")
+            prefs[K.rootEnabled] = next.rootEnabled
+            prefs[K.hiddenPaths] = next.hiddenPaths.joinToString("\n")
         }
     }
 
@@ -83,6 +91,8 @@ class SettingsRepository(private val context: Context) {
         accent = this[K.accent] ?: 0,
         bookmarks = this[K.bookmarks].splitLines(),
         recentFolders = this[K.recent].splitLines(),
+        rootEnabled = this[K.rootEnabled] ?: false,
+        hiddenPaths = this[K.hiddenPaths].splitLines(),
     )
 
     private fun String?.splitLines() = this?.split('\n')?.filter { it.isNotBlank() } ?: emptyList()

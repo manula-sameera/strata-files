@@ -14,6 +14,9 @@ import dev.strata.files.data.AppSettings
 import dev.strata.files.data.ViewMode
 import dev.strata.files.storage.StorageAccess
 import dev.strata.files.tasks.TaskKind
+import dev.strata.files.tasks.startDelete
+import dev.strata.files.tasks.startDecrypt
+import dev.strata.files.tasks.startEncrypt
 import dev.strata.files.vfs.ConflictResolver
 import dev.strata.files.vfs.OperationResult
 import dev.strata.files.vfs.SortOrder
@@ -52,7 +55,10 @@ data class ExplorerState(
 ) {
     val tab: Tab get() = tabs.first { it.id == activeId }
     val visible: List<VfsEntry>
-        get() = tab.entries.filter { settings.showHidden || !it.isHidden }.sortedBy(settings.sort)
+        get() {
+            val hidden = settings.hiddenPaths.toSet()
+            return tab.entries.filter { (settings.showHidden || !it.isHidden) && it.path.toString() !in hidden }.sortedBy(settings.sort)
+        }
     val selectedEntries: List<VfsEntry> get() = tab.entries.filter { it.path in selection }
     val isBookmarked: Boolean get() = tab.dir.toString() in settings.bookmarks
 }
@@ -295,35 +301,42 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
         val targets = _state.value.selection.toList()
         clearSelection()
         // Network locations have no recycle bin: deleting there is always permanent (the dialog says so).
-        val useTrash = !permanent && _state.value.settings.useTrash && targets.none { PathNames.isRemote(it) }
-        val n = targets.size
-        if (useTrash) {
-            c.tasks.start(TaskKind.TRASH, "Moving $n item${if (n == 1) "" else "s"} to trash") { ctx ->
-                val trashed = mutableListOf<Pair<dev.strata.files.vfs.RecycleBin, dev.strata.files.vfs.TrashItem>>()
-                val failures = mutableListOf<Pair<VfsPath, String>>()
-                targets.forEachIndexed { i, p ->
-                    ctx.progress(dev.strata.files.vfs.OperationProgress(p.name, i, n))
-                    val bin = c.recycleBinFor(p)
-                    // Never fall back to a permanent delete silently: report it so the user can choose.
-                    val item = runCatching { bin?.trash(p) }.getOrElse { failures += p to (it.message ?: "error"); null }
-                    when {
-                        item != null && bin != null -> trashed += bin to item
-                        failures.none { it.first == p } -> failures += p to "can't use the recycle bin here; use Delete permanently"
-                    }
-                }
-                if (trashed.isNotEmpty()) {
-                    ctx.setUndo {
-                        trashed.forEach { (bin, item) -> try { bin.restore(item) } catch (_: Exception) { } }
-                        refreshAll()
-                    }
-                }
-                OperationResult(n - failures.size, 0, failures)
-            }
-        } else {
-            c.tasks.start(TaskKind.DELETE, "Deleting $n item${if (n == 1) "" else "s"}") { ctx ->
-                c.operations.delete(targets, ctx::progress)
-            }
+        val useTrash = !permanent && _state.value.settings.useTrash && targets.none { PathNames.needsLocalCopy(it) }
+        c.startDelete(targets, useTrash, onUndo = ::refreshAll)
+    }
+
+    /** Root explorer: remounts the partition holding the current folder (e.g. /system) read-write or read-only. */
+    fun remount(writable: Boolean) {
+        val dir = _state.value.tab.dir
+        viewModelScope.launch {
+            val r = withContext(Dispatchers.IO) { runCatching { c.rootFs.remount(dir, writable) } }
+            toast(r.fold({ "$it mounted ${if (writable) "read-write" else "read-only"}" }, { it.message ?: "Remount failed" }))
+            refresh()
         }
+    }
+
+    // ---- hidden list ----
+
+    /** Adds the selection to the hidden list: it disappears from listings until unhidden in Tools › Hidden. */
+    fun hideSelection() {
+        val keys = _state.value.selection.map { it.toString() }
+        clearSelection()
+        viewModelScope.launch { c.settings.update { s -> s.copy(hiddenPaths = (s.hiddenPaths + keys).distinct()) } }
+        toast("${keys.size} hidden · manage in Tools › Hidden")
+    }
+
+    // ---- encryption ----
+
+    fun encryptSelection(password: CharArray, deleteOriginal: Boolean) {
+        val files = _state.value.selectedEntries
+        clearSelection()
+        c.startEncrypt(files, password, deleteOriginal)
+    }
+
+    fun decryptSelection(password: CharArray) {
+        val files = _state.value.selectedEntries
+        clearSelection()
+        c.startDecrypt(files, password)
     }
 
     fun createFolder(name: String) = quick("New folder") { val d = _state.value.tab.dir; c.vfs.provider(d).createDirectory(d.child(name)) }
