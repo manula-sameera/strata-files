@@ -26,14 +26,20 @@ private fun normalize(name: String): String =
     name.lowercase().filterNot { it == ' ' || it == '-' || it == '_' }
 
 /** Installed packages with their labels. */
-class AppIndex(private val labels: Map<String, String>) {
+class AppIndex(
+    private val labels: Map<String, String>,
+    /** Preinstalled packages: still installed, but never matched by folder name. */
+    private val systemPackages: Set<String> = emptySet(),
+) {
+    private val named: Map<String, String> = labels.filterKeys { it !in systemPackages }
+
     // First package (alphabetical) wins on duplicate labels.
     private val byLabel: Map<String, String> = LinkedHashMap<String, String>().also { out ->
-        labels.entries.sortedBy { it.key }.forEach { out.putIfAbsent(normalize(it.value), it.key) }
+        named.entries.sortedBy { it.key }.forEach { out.putIfAbsent(normalize(it.value), it.key) }
         out.remove("")
     }
     private val bySegment: Map<String, String> = LinkedHashMap<String, String>().also { out ->
-        labels.keys.sorted().forEach { pkg ->
+        named.keys.sorted().forEach { pkg ->
             pkg.split('.').map(::normalize)
                 .filter { it.isNotEmpty() && it !in GENERIC_SEGMENTS }
                 .forEach { out.putIfAbsent(it, pkg) }

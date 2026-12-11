@@ -76,4 +76,23 @@ class FolderBadgesTest {
             resolve("$root/DCIM", overrides = mapOf("$root/DCIM" to "com.gone")),
         )
     }
+
+    @Test fun systemPackagesIgnoredByName() {
+        val index = AppIndex(
+            mapOf("com.android.providers.downloads" to "Downloads", "org.telegram.messenger" to "Telegram"),
+            setOf("com.android.providers.downloads"),
+        )
+        assertNull(resolve("$root/Downloads", index = index))
+        assertNull(resolve("$root/providers", index = index))
+    }
+
+    @Test fun systemPackageStillAcceptedUnderAndroidData() {
+        val index = AppIndex(mapOf("com.android.chrome" to "Chrome"), setOf("com.android.chrome"))
+        assertEquals(FolderBadge.App("com.android.chrome"), resolve("$root/Android/data/com.android.chrome", index = index))
+    }
+
+    @Test fun userAppSegmentStillMatchesWithSystemSet() {
+        val index = AppIndex(mapOf("org.telegram.messenger" to "Chat"), setOf("com.android.chrome"))
+        assertEquals(FolderBadge.App("org.telegram.messenger"), resolve("$root/Telegram", index = index))
+    }
 }
