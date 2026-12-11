@@ -29,6 +29,15 @@ fun List<Tab>.focusOrAdd(kind: TabKind, newId: Long, dir: VfsPath): Pair<List<Ta
     return map { if (it.id == existing.id) it.copy(dir = dir) else it } to existing.id
 }
 
+/**
+ * Opening [dir] from a tab that is not a folder: focus the FOLDER tab already showing [dir], else add one
+ * with [newId]. Returns the new list and the id to make active.
+ */
+fun List<Tab>.focusFolderOrAdd(dir: VfsPath, newId: Long): Pair<List<Tab>, Long> {
+    val existing = firstOrNull { it.kind == TabKind.FOLDER && it.dir == dir }
+    return if (existing != null) this to existing.id else (this + Tab(newId, TabKind.FOLDER, dir)) to newId
+}
+
 /** The list without [id] and the id to show next, or null when it is the last tab. */
 fun List<Tab>.closing(id: Long, activeId: Long): Pair<List<Tab>, Long>? {
     if (size <= 1) return null

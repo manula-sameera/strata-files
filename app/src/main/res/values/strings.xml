@@ -47,4 +47,21 @@
     <string name="servers_channel">FTP server and share link</string>
     <string name="servers_stopping">Stopping…</string>
     <string name="stop">Stop</string>
+    <string name="home_free_of">%1$s free of %2$s</string>
+    <string name="home_cat_images">Images</string>
+    <string name="home_cat_video">Video</string>
+    <string name="home_cat_audio">Audio</string>
+    <string name="home_cat_docs">Docs</string>
+    <string name="home_cat_apps">Apps</string>
+    <string name="home_recent">Recent</string>
+    <string name="home_see_all">See all</string>
+    <string name="home_tools">Tools</string>
+    <string name="home_tool_analyser">Analyser</string>
+    <string name="home_tool_network">Network</string>
+    <string name="home_tool_cloud">Cloud</string>
+    <string name="home_tool_trash">Trash</string>
+    <string name="home_tool_apps">Apps</string>
+    <string name="home_tool_send">Send</string>
+    <string name="home_tool_downloads">Downloads</string>
+    <string name="home_tool_all">All tools</string>
 </resources>

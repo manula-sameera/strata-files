@@ -1,7 +1,5 @@
 package dev.strata.files.ui.recent
 
-import android.content.Context
-import android.provider.MediaStore
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.strata.files.app
 import dev.strata.files.data.AppSettings
+import dev.strata.files.recent.RecentFiles
 import dev.strata.files.ui.components.SimpleEntryRow
 import dev.strata.files.ui.components.entryMeta
 import dev.strata.files.vfs.VfsEntry
@@ -47,7 +46,7 @@ fun RecentScreen(onOpenFolder: (VfsPath) -> Unit, onOpenFile: (VfsEntry) -> Unit
     val context = LocalContext.current
     val settings by context.app.settings.settings.collectAsStateWithLifecycle(AppSettings())
     var files by remember { mutableStateOf<List<VfsEntry>?>(null) }
-    LaunchedEffect(Unit) { files = withContext(Dispatchers.IO) { runCatching { queryRecent(context) }.getOrDefault(emptyList()) } }
+    LaunchedEffect(Unit) { files = withContext(Dispatchers.IO) { runCatching { RecentFiles.load(context, 150) }.getOrDefault(emptyList()) } }
 
     Column(modifier.fillMaxSize()) {
         Text("Recent", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 20.dp, top = 20.dp, bottom = 12.dp))
@@ -71,20 +70,4 @@ fun RecentScreen(onOpenFolder: (VfsPath) -> Unit, onOpenFile: (VfsEntry) -> Unit
             }
         }
     }
-}
-
-@Suppress("DEPRECATION") // DATA is still the only absolute path column; readable with all-files access.
-private fun queryRecent(context: Context): List<VfsEntry> {
-    val uri = MediaStore.Files.getContentUri("external")
-    val projection = arrayOf(MediaStore.Files.FileColumns.DATA, MediaStore.Files.FileColumns.SIZE, MediaStore.Files.FileColumns.DATE_MODIFIED)
-    val selection = "${MediaStore.Files.FileColumns.MEDIA_TYPE} != ${MediaStore.Files.FileColumns.MEDIA_TYPE_NONE} OR ${MediaStore.Files.FileColumns.MIME_TYPE} IS NOT NULL"
-    val out = mutableListOf<VfsEntry>()
-    context.contentResolver.query(uri, projection, selection, null, "${MediaStore.Files.FileColumns.DATE_MODIFIED} DESC")?.use { c ->
-        while (c.moveToNext() && out.size < 150) {
-            val path = c.getString(0) ?: continue
-            if ("/." in path || "/Android/" in path) continue
-            out += VfsEntry(VfsPath.local(path), isDirectory = false, size = c.getLong(1), lastModified = c.getLong(2) * 1000)
-        }
-    }
-    return out
 }

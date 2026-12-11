@@ -34,6 +34,7 @@ import dev.strata.files.ui.clipboard.pasteTarget
 import dev.strata.files.ui.main.Tab
 import dev.strata.files.ui.main.TabKind
 import dev.strata.files.ui.main.closing
+import dev.strata.files.ui.main.focusFolderOrAdd
 import dev.strata.files.ui.main.focusOrAdd
 import dev.strata.files.ui.main.initialTabs
 import dev.strata.files.vfs.sortedBy
@@ -93,7 +94,18 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
     // ---- navigation ----
 
     fun open(dir: VfsPath) {
-        if (_state.value.tab.kind != TabKind.FOLDER) { openInNewTab(dir); return }
+        if (_state.value.tab.kind != TabKind.FOLDER) {
+            // From Home, Recent, Network...: reuse the folder tab already showing [dir] instead of piling up tabs.
+            var added: Long? = null
+            _state.update { s ->
+                val (tabs, active) = s.tabs.focusFolderOrAdd(dir, nextTabId)
+                added = if (tabs.size > s.tabs.size) nextTabId else null
+                s.copy(tabs = tabs, activeId = active, selection = emptySet())
+            }
+            added?.let { nextTabId++; load(it, dir) }
+            rememberRecent(dir)
+            return
+        }
         val id = _state.value.activeId
         _state.update { s -> s.copy(selection = emptySet(), tabs = s.tabs.map { if (it.id == id) it.copy(dir = dir, loading = true, error = null) else it }) }
         load(id, dir)

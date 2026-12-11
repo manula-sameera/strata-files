@@ -79,4 +79,19 @@ class TabsTest {
         assertFalse(swipeAllowed(selectionEmpty = true, textFieldFocused = true))
         assertTrue(swipeAllowed(selectionEmpty = true, textFieldFocused = false))
     }
+
+    @Test fun focusFolderOrAddFocusesExistingFolderWithSameDir() {
+        val tabs = initialTabs(home) + Tab(5, TabKind.RECENT, home)
+        val (out, active) = tabs.focusFolderOrAdd(home, 9)
+        assertEquals(tabs, out)
+        assertEquals(1L, active)
+    }
+
+    @Test fun focusFolderOrAddAppendsWhenDirDiffers() {
+        val tabs = initialTabs(home)
+        val (out, active) = tabs.focusFolderOrAdd(other, 9)
+        assertEquals(3, out.size)
+        assertEquals(Tab(9, TabKind.FOLDER, other), out.last())
+        assertEquals(9L, active)
+    }
 }

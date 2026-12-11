@@ -102,7 +102,7 @@ enum class OpenAs { DEFAULT, TEXT, HEX }
 
 /** Full-screen pages stacked over the tabs. */
 private sealed interface Overlay {
-    data class Search(val root: VfsPath) : Overlay
+    data class Search(val root: VfsPath, val categories: Set<FileCategory> = emptySet()) : Overlay
     data object Trash : Overlay
     data object Settings : Overlay
     data class Images(val items: List<VfsEntry>, val index: Int) : Overlay
@@ -299,7 +299,7 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
         },
     ) {
         when (val o = overlay) {
-            is Overlay.Search -> SearchScreen(o.root, onBack = { overlay = null }, onOpenFolder = ::browse, onOpenFile = { openFile(it) })
+            is Overlay.Search -> SearchScreen(o.root, initialCategories = o.categories, onBack = { overlay = null }, onOpenFolder = ::browse, onOpenFile = { openFile(it) })
             is Overlay.Images -> ImageViewer(o.items, o.index, onBack = { overlay = null }, onEdit = { img ->
                 // A downloaded copy of a network image lives in the cache: an edit saved next to it would be lost.
                 if (img.path.scheme != VfsPath.SCHEME_FILE || img.path.path.startsWith(context.cacheDir.path)) {
@@ -354,7 +354,8 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
                             TabKind.HOME -> HomeScreen(
                                 onOpenFolder = ::browse,
                                 onOpenFile = { openFile(it) },
-                                onSearchCategory = { overlay = Overlay.Search(primary) },
+                                onSearchCategory = { overlay = Overlay.Search(primary, setOf(it)) },
+                                onSeeAllRecent = { explorer.openTab(TabKind.RECENT) },
                                 onTool = { tool ->
                                     when (tool) {
                                         HomeTool.ANALYZER -> explorer.openTab(TabKind.ANALYZER, primary)
