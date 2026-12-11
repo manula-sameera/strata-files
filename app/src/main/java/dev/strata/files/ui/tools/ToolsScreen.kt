@@ -76,6 +76,7 @@ fun ToolsScreen(
     onSettings: () -> Unit,
     onFtpServer: () -> Unit,
     onHttpShare: () -> Unit,
+    onApps: () -> Unit,
     onAnalyze: (AnalyzerView) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -93,7 +94,7 @@ fun ToolsScreen(
         Tool("Search", Icons.AutoMirrored.Filled.ManageSearch, FileCategory.FOLDER, onSearch),
         Tool("Tasks", Icons.AutoMirrored.Filled.PlaylistPlay, FileCategory.DOCUMENT, onTasks),
         Tool("Music", Icons.Default.MusicNote, FileCategory.AUDIO, onPlayer),
-        Tool("Apps", Icons.Default.Apps, FileCategory.APK, null),
+        Tool("Apps", Icons.Default.Apps, FileCategory.APK, onApps),
         Tool("Cleaner", Icons.Default.CleaningServices, FileCategory.FOLDER) { onAnalyze(AnalyzerView.JUNK) },
         Tool("Duplicates", Icons.Default.ContentCopy, FileCategory.DOCUMENT) { onAnalyze(AnalyzerView.DUPLICATES) },
         Tool("FTP server", Icons.Default.Dns, FileCategory.ARCHIVE, onFtpServer),

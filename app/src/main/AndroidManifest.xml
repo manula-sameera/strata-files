@@ -34,6 +34,26 @@
     <!-- Opening an .apk hands it to the system installer -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
+    <!-- App manager. Listing every installed app (system apps and apps without a launcher icon included) needs
+         QUERY_ALL_PACKAGES; Google Play allows it for file managers but asks for a declaration form, see
+         docs/SECURITY.md. Builds that drop it still list launchable apps through the <queries> entry below. -->
+    <uses-permission
+        android:name="android.permission.QUERY_ALL_PACKAGES"
+        tools:ignore="QueryAllPackagesPermission" />
+    <!-- Uninstall through the system dialog -->
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+    <!-- Optional, granted by the user in Settings › Usage access: full app sizes and last-used dates -->
+    <uses-permission
+        android:name="android.permission.PACKAGE_USAGE_STATS"
+        tools:ignore="ProtectedPermissions" />
+
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
     <application
         android:name=".StrataApplication"
         android:allowBackup="true"
@@ -133,6 +153,11 @@
                 <action android:name="androidx.media3.session.MediaSessionService" />
             </intent-filter>
         </service>
+
+        <!-- Results of installing a split-APK backup through PackageInstaller -->
+        <receiver
+            android:name=".apps.InstallResultReceiver"
+            android:exported="false" />
 
         <provider
             android:name="androidx.core.content.FileProvider"
