@@ -104,7 +104,7 @@ fun FolderBrowser(
     BackHandler(enabled = dir.parent != null) { dir = dir.parent!! }
 
     val visible = entries.orEmpty()
-        .filter { settings.showHidden || !it.isHidden }
+        .filter { (settings.showHidden || !it.isHidden) && it.path.toString() !in settings.hiddenPaths }
         .filter { e ->
             when (mode) {
                 BrowseMode.Folder -> e.isDirectory

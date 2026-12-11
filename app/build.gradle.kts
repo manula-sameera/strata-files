@@ -54,6 +54,7 @@ dependencies {
     implementation(project(":core:analyzer"))
     implementation(project(":core:root"))
     implementation(project(":core:backup"))
+    implementation(project(":core:crypto"))
     implementation(project(":net:common"))
     implementation(project(":net:ftp"))
     implementation(project(":net:sftp"))

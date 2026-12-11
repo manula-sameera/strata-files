@@ -46,6 +46,7 @@ import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import dev.strata.files.root.RootFileSystem
+import dev.strata.files.crypto.FileCrypto
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.SwapVert
@@ -129,6 +130,7 @@ fun ExplorerScreen(
     var confirmDelete by remember { mutableStateOf<Boolean?>(null) } // value = permanent
     var propertiesFor by remember { mutableStateOf<List<VfsEntry>?>(null) }
     var compressOpen by remember { mutableStateOf(false) }
+    var cryptoDialog by remember { mutableStateOf<Boolean?>(null) } // true = encrypt
     val insideArchive = state.tab.dir.scheme == ArchiveFileSystem.SCHEME
     val remoteDir = PathNames.needsLocalCopy(state.tab.dir)
 
@@ -232,6 +234,9 @@ fun ExplorerScreen(
                     onExtractToFolder = { vm.extract(state.selectedEntries.singleOrNull(), intoNewFolder = true) },
                     onCompress = if (insideArchive || remoteDir) null else ({ compressOpen = true }),
                     readOnly = insideArchive,
+                    onEncrypt = if (insideArchive || state.selectedEntries.any { it.isDirectory || it.extension == FileCrypto.EXTENSION }) null else ({ cryptoDialog = true }),
+                    onDecrypt = if (insideArchive || state.selectedEntries.any { it.isDirectory || it.extension != FileCrypto.EXTENSION }) null else ({ cryptoDialog = false }),
+                    onHide = if (insideArchive) null else vm::hideSelection,
                     onPinShortcut = {
                         state.selectedEntries.singleOrNull()?.let {
                             if (!Shortcuts.pinFolder(context, it.path, it.name)) vm.toast("Your launcher doesn't support shortcuts")
@@ -306,6 +311,18 @@ fun ExplorerScreen(
 
     propertiesFor?.let { entries ->
         PropertiesSheet(entries = entries, onDismiss = { propertiesFor = null })
+    }
+
+    cryptoDialog?.let { encrypt ->
+        CryptoPasswordDialog(
+            encrypt = encrypt,
+            count = state.selection.size,
+            onDismiss = { cryptoDialog = null },
+            onConfirm = { pw, deleteOriginal ->
+                cryptoDialog = null
+                if (encrypt) vm.encryptSelection(pw, deleteOriginal) else vm.decryptSelection(pw)
+            },
+        )
     }
 
     if (compressOpen) {

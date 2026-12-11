@@ -47,6 +47,8 @@ import dev.strata.files.storage.StorageAccess
 import dev.strata.files.ui.analyzer.AnalyzerScreen
 import dev.strata.files.ui.apps.AppManagerScreen
 import dev.strata.files.ui.backup.AutoBackupScreen
+import dev.strata.files.ui.hidden.HiddenListScreen
+import dev.strata.files.ui.tools.EncryptTool
 import dev.strata.files.root.RootFileSystem
 import dev.strata.files.ui.analyzer.AnalyzerView
 import dev.strata.files.ui.drawer.StrataDrawer
@@ -110,6 +112,8 @@ private sealed interface Overlay {
     data object HttpShare : Overlay
     data object Apps : Overlay
     data object Backup : Overlay
+    data object Encrypt : Overlay
+    data object Hidden : Overlay
     data class Analyzer(val root: VfsPath, val view: AnalyzerView) : Overlay
 }
 
@@ -249,6 +253,8 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
             Overlay.HttpShare -> HttpShareScreen(onBack = { overlay = null })
             Overlay.Apps -> AppManagerScreen(onBack = { overlay = null })
             Overlay.Backup -> AutoBackupScreen(onBack = { overlay = null })
+            Overlay.Encrypt -> EncryptTool(onDone = { overlay = null })
+            Overlay.Hidden -> HiddenListScreen(onBack = { overlay = null }, onOpenFolder = ::browse)
             is Overlay.Analyzer -> AnalyzerScreen(o.root, o.view, onBack = { overlay = null }, onOpenFolder = ::browse)
             null -> Scaffold(
                 bottomBar = {
@@ -293,6 +299,8 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
                         onHttpShare = { overlay = Overlay.HttpShare },
                         onApps = { overlay = Overlay.Apps },
                         onBackup = { overlay = Overlay.Backup },
+                        onEncrypt = { overlay = Overlay.Encrypt },
+                        onHidden = { overlay = Overlay.Hidden },
                         onRoot = {
                             if (explorerState.settings.rootEnabled) browse(RootFileSystem.ROOT)
                             else { overlay = Overlay.Settings; android.widget.Toast.makeText(context, "Turn on Root access under Advanced first", android.widget.Toast.LENGTH_LONG).show() }

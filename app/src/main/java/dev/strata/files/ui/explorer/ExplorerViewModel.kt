@@ -15,6 +15,8 @@ import dev.strata.files.data.ViewMode
 import dev.strata.files.storage.StorageAccess
 import dev.strata.files.tasks.TaskKind
 import dev.strata.files.tasks.startDelete
+import dev.strata.files.tasks.startDecrypt
+import dev.strata.files.tasks.startEncrypt
 import dev.strata.files.vfs.ConflictResolver
 import dev.strata.files.vfs.OperationResult
 import dev.strata.files.vfs.SortOrder
@@ -53,7 +55,10 @@ data class ExplorerState(
 ) {
     val tab: Tab get() = tabs.first { it.id == activeId }
     val visible: List<VfsEntry>
-        get() = tab.entries.filter { settings.showHidden || !it.isHidden }.sortedBy(settings.sort)
+        get() {
+            val hidden = settings.hiddenPaths.toSet()
+            return tab.entries.filter { (settings.showHidden || !it.isHidden) && it.path.toString() !in hidden }.sortedBy(settings.sort)
+        }
     val selectedEntries: List<VfsEntry> get() = tab.entries.filter { it.path in selection }
     val isBookmarked: Boolean get() = tab.dir.toString() in settings.bookmarks
 }
@@ -308,6 +313,30 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
             toast(r.fold({ "$it mounted ${if (writable) "read-write" else "read-only"}" }, { it.message ?: "Remount failed" }))
             refresh()
         }
+    }
+
+    // ---- hidden list ----
+
+    /** Adds the selection to the hidden list: it disappears from listings until unhidden in Tools › Hidden. */
+    fun hideSelection() {
+        val keys = _state.value.selection.map { it.toString() }
+        clearSelection()
+        viewModelScope.launch { c.settings.update { s -> s.copy(hiddenPaths = (s.hiddenPaths + keys).distinct()) } }
+        toast("${keys.size} hidden · manage in Tools › Hidden")
+    }
+
+    // ---- encryption ----
+
+    fun encryptSelection(password: CharArray, deleteOriginal: Boolean) {
+        val files = _state.value.selectedEntries
+        clearSelection()
+        c.startEncrypt(files, password, deleteOriginal)
+    }
+
+    fun decryptSelection(password: CharArray) {
+        val files = _state.value.selectedEntries
+        clearSelection()
+        c.startDecrypt(files, password)
     }
 
     fun createFolder(name: String) = quick("New folder") { val d = _state.value.tab.dir; c.vfs.provider(d).createDirectory(d.child(name)) }
