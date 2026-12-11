@@ -12,6 +12,7 @@ import dev.strata.files.util.PathNames
 import java.io.File
 import dev.strata.files.data.AppSettings
 import dev.strata.files.data.ViewMode
+import dev.strata.files.data.FolderView
 import dev.strata.files.storage.StorageAccess
 import dev.strata.files.tasks.TaskKind
 import dev.strata.files.tasks.startDelete
@@ -61,8 +62,12 @@ data class ExplorerState(
     val visible: List<VfsEntry>
         get() {
             val hidden = settings.hiddenPaths.toSet()
-            return tab.entries.filter { (settings.showHidden || !it.isHidden) && it.path.toString() !in hidden }.sortedBy(settings.sort)
+            return tab.entries.filter { (settings.showHidden || !it.isHidden) && it.path.toString() !in hidden }.sortedBy(sort)
         }
+    /** The current folder's own sort and layout, else the app-wide ones. */
+    val sort: SortOrder get() = settings.sortFor(tab.dir.toString())
+    val viewMode: ViewMode get() = settings.viewModeFor(tab.dir.toString())
+    val hasOwnView: Boolean get() = tab.dir.toString() in settings.folderViews
     val selectedEntries: List<VfsEntry> get() = tab.entries.filter { it.path in selection }
     val isBookmarked: Boolean get() = tab.dir.toString() in settings.bookmarks
 }
@@ -154,10 +159,35 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
 
     // ---- settings shortcuts ----
 
-    fun setSort(order: SortOrder) = viewModelScope.launch { c.settings.update { it.copy(sort = order) } }
+    /** Changes the folder's own sort when it has one, else the app-wide sort. */
+    fun setSort(order: SortOrder) = viewModelScope.launch {
+        val dir = _state.value.tab.dir.toString()
+        c.settings.update { s ->
+            val own = s.folderViews[dir]
+            if (own != null) s.copy(folderViews = s.folderViews - dir + (dir to own.copy(sort = order))) else s.copy(sort = order)
+        }
+    }
+
+    /** Gives the current folder its own sort and layout (starting from the current ones), or drops them. */
+    fun toggleOwnView() = viewModelScope.launch {
+        val dir = _state.value.tab.dir.toString()
+        c.settings.update { s ->
+            if (dir in s.folderViews) s.copy(folderViews = s.folderViews - dir)
+            else s.copy(folderViews = s.folderViews + (dir to FolderView(s.sort, s.viewMode)))
+        }
+    }
     fun toggleHidden() = viewModelScope.launch { c.settings.update { it.copy(showHidden = !it.showHidden) } }
     fun toggleViewMode() = viewModelScope.launch {
-        c.settings.update { it.copy(viewMode = if (it.viewMode == ViewMode.LIST) ViewMode.GRID else ViewMode.LIST) }
+        val dir = _state.value.tab.dir.toString()
+        c.settings.update { s ->
+            val own = s.folderViews[dir]
+            if (own != null) {
+                val next = if (own.viewMode == ViewMode.LIST) ViewMode.GRID else ViewMode.LIST
+                s.copy(folderViews = s.folderViews - dir + (dir to own.copy(viewMode = next)))
+            } else {
+                s.copy(viewMode = if (s.viewMode == ViewMode.LIST) ViewMode.GRID else ViewMode.LIST)
+            }
+        }
     }
 
     fun toggleBookmark(dir: VfsPath = _state.value.tab.dir) = viewModelScope.launch {

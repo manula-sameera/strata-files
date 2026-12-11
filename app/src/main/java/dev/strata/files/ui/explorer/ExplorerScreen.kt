@@ -185,7 +185,7 @@ fun ExplorerScreen(
                 Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     SearchPill(
                         dirName = PathNames.name(state.tab.dir),
-                        viewMode = state.settings.viewMode,
+                        viewMode = state.viewMode,
                         tasksRunning = tasksRunning,
                         onMenu = onOpenDrawer,
                         onSearch = { onOpenSearch(state.tab.dir) },
@@ -455,18 +455,23 @@ private fun OverflowItems(state: ExplorerState, vm: ExplorerViewModel, onNew: (N
         DropdownMenuItem(text = { Text("Refresh") }, leadingIcon = { Icon(Icons.Default.Refresh, null) }, onClick = { vm.refresh(); dismiss() })
     } else {
         SortKey.entries.forEach { key ->
-            val active = state.settings.sort.key == key
+            val active = state.sort.key == key
             DropdownMenuItem(
                 text = { Text(key.name.lowercase().replaceFirstChar { it.uppercase() }, fontWeight = if (active) FontWeight.Bold else null) },
-                trailingIcon = { if (active) Icon(Icons.Default.SwapVert, if (state.settings.sort.descending) "Descending" else "Ascending") },
-                onClick = { vm.setSort(state.settings.sort.copy(key = key, descending = active && !state.settings.sort.descending)); dismiss() },
+                trailingIcon = { if (active) Icon(Icons.Default.SwapVert, if (state.sort.descending) "Descending" else "Ascending") },
+                onClick = { vm.setSort(state.sort.copy(key = key, descending = active && !state.sort.descending)); dismiss() },
             )
         }
         HorizontalDivider()
         DropdownMenuItem(
             text = { Text("Folders first") },
-            trailingIcon = { if (state.settings.sort.foldersFirst) Icon(Icons.Default.Check, null) },
-            onClick = { vm.setSort(state.settings.sort.copy(foldersFirst = !state.settings.sort.foldersFirst)); dismiss() },
+            trailingIcon = { if (state.sort.foldersFirst) Icon(Icons.Default.Check, null) },
+            onClick = { vm.setSort(state.sort.copy(foldersFirst = !state.sort.foldersFirst)); dismiss() },
+        )
+        DropdownMenuItem(
+            text = { Text("Only for this folder") },
+            trailingIcon = { if (state.hasOwnView) Icon(Icons.Default.Check, null) },
+            onClick = { vm.toggleOwnView(); dismiss() },
         )
     }
 }
@@ -541,7 +546,7 @@ private fun EntryArea(state: ExplorerState, onClick: (VfsEntry) -> Unit, onLongC
             tab.loading && tab.entries.isEmpty() -> CircularProgressIndicator(Modifier.align(Alignment.Center))
             tab.error != null -> Text(tab.error, Modifier.align(Alignment.Center).padding(24.dp), textAlign = TextAlign.Center)
             state.visible.isEmpty() -> Text(stringResource(R.string.empty_folder), Modifier.align(Alignment.Center), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            state.settings.viewMode == ViewMode.GRID -> LazyVerticalGrid(
+            state.viewMode == ViewMode.GRID -> LazyVerticalGrid(
                 columns = GridCells.Adaptive(104.dp),
                 contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 112.dp),
             ) {

@@ -15,6 +15,9 @@ import kotlinx.coroutines.flow.map
 enum class ViewMode { LIST, GRID }
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
+/** Sort and layout a folder keeps for itself, instead of the app-wide ones. */
+data class FolderView(val sort: SortOrder, val viewMode: ViewMode)
+
 data class AppSettings(
     val sort: SortOrder = SortOrder(),
     val showHidden: Boolean = false,
@@ -32,7 +35,17 @@ data class AppSettings(
     val rootEnabled: Boolean = false,
     /** VFS URIs the user chose to hide from listings (Tools › Hidden). */
     val hiddenPaths: List<String> = emptyList(),
-)
+    /** Folders (VFS URIs) with their own sort and layout. */
+    val folderViews: Map<String, FolderView> = emptyMap(),
+) {
+    fun sortFor(dir: String): SortOrder = folderViews[dir]?.sort ?: sort
+    fun viewModeFor(dir: String): ViewMode = folderViews[dir]?.viewMode ?: viewMode
+
+    companion object {
+        /** Folders remembered at most; the oldest settings go first. */
+        const val MAX_FOLDER_VIEWS = 300
+    }
+}
 
 private val Context.store by preferencesDataStore(name = "settings")
 
@@ -52,6 +65,7 @@ class SettingsRepository(private val context: Context) {
         val recent = stringPreferencesKey("recent")
         val rootEnabled = booleanPreferencesKey("root_enabled")
         val hiddenPaths = stringPreferencesKey("hidden_paths")
+        val folderViews = stringPreferencesKey("folder_views")
     }
 
     val settings: Flow<AppSettings> = context.store.data.map { it.toSettings() }
@@ -73,6 +87,10 @@ class SettingsRepository(private val context: Context) {
             prefs[K.recent] = next.recentFolders.joinToString("\n")
             prefs[K.rootEnabled] = next.rootEnabled
             prefs[K.hiddenPaths] = next.hiddenPaths.joinToString("\n")
+            // One folder per line: uri, sort key, descending, folders first, view mode (tab-separated).
+            prefs[K.folderViews] = next.folderViews.entries.toList().takeLast(AppSettings.MAX_FOLDER_VIEWS).joinToString("\n") { (dir, v) ->
+                listOf(dir, v.sort.key.name, v.sort.descending, v.sort.foldersFirst, v.viewMode.name).joinToString("\t")
+            }
         }
     }
 
@@ -93,6 +111,13 @@ class SettingsRepository(private val context: Context) {
         recentFolders = this[K.recent].splitLines(),
         rootEnabled = this[K.rootEnabled] ?: false,
         hiddenPaths = this[K.hiddenPaths].splitLines(),
+        folderViews = this[K.folderViews].splitLines().mapNotNull { line ->
+            val f = line.split('\t')
+            if (f.size != 5) return@mapNotNull null
+            val key = runCatching { SortKey.valueOf(f[1]) }.getOrNull() ?: return@mapNotNull null
+            val mode = runCatching { ViewMode.valueOf(f[4]) }.getOrNull() ?: return@mapNotNull null
+            f[0] to FolderView(SortOrder(key, f[2].toBoolean(), f[3].toBoolean()), mode)
+        }.toMap(LinkedHashMap()),
     )
 
     private fun String?.splitLines() = this?.split('\n')?.filter { it.isNotBlank() } ?: emptyList()
