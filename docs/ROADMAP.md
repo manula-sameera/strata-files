@@ -9,8 +9,8 @@ Every feature is free: no ads, accounts, telemetry or paywall.
   `Transfers` for cross-backend copy. Unit-tested on the JVM.
 - `app`: Compose UI, view models, Android-only providers (root, SAF, MediaStore).
 - `core:archive` (M1); `net:common`, `net:smb`, `net:ftp`, `net:sftp`, `net:webdav`, `server:ftp`, `server:http` (M2);
-  `core:analyzer`, `core:root`, `core:backup`, `core:crypto`, `core:gesture` (M3).
-- Later modules (added when their milestone starts): `net:cloud`, `feature:*` for viewers and tools.
+  `core:analyzer`, `core:root`, `core:backup`, `core:crypto`, `core:gesture` (M3); `net:cloud`, `net:upnp`,
+  `net:transfer`, `net:download` (M4); `core:syntax`, `core:templates` (M5).
 
 ## M0 — scaffold (done)
 
@@ -161,3 +161,42 @@ Known gaps:
   Wi-Fi network (NSD), not over Wi-Fi Direct.
 - Video tools: one clip at a time, no crop, captions, music or intro/outro (the reference app's video editor
   had these).
+
+## M5 — streaming, editor and viewer polish (done, pending a test on a real device)
+
+Closes gaps left by M1–M4 and the remaining viewer features of the inventory. The crop screen is on the design
+canvas (row "Viewers and editors (M5)"); the other changes extend existing screens.
+
+- [x] Streaming: every backend reads from an offset (`openInput(path, offset)`: local seek, FTP `REST`, SFTP/SMB
+      offset reads, WebDAV and cloud `Range`), and a loopback `StreamServer` lets the video and music players play
+      files on servers, cloud drives, root paths and inside archives without downloading them first, with seeking.
+      Casting uses the same server on Wi-Fi, so network files can be cast too
+- [x] Text editor syntax highlighting (`core:syntax`) for 28 languages and formats: Kotlin, Java, Groovy/Gradle,
+      C/C++, C#, JavaScript, TypeScript, Go, Rust, Swift, Dart, Python, Ruby, PHP, shell, PowerShell, SQL, Lua, CSS,
+      SCSS/Less, HTML (with script/style), XML, JSON, YAML, INI/TOML/properties, Markdown, Dockerfile, Makefile
+- [x] New Word, Excel and PowerPoint files (and OpenDocument text/spreadsheet/presentation) from the New menu
+      (`core:templates`; each checked by opening it in Word, Excel and PowerPoint)
+- [x] Playlists: M3U/M3U8/PLS play from any backend (relative entries resolved next to the playlist, web streams
+      played directly); selected songs can be saved as an M3U8; playlists no longer join a folder's play queue
+- [x] Image crop, rotate and mirror with free or fixed aspect ratios; saves a copy, decoding only the crop
+- [x] Set an audio file as ringtone, notification or alarm sound
+- [x] QR codes for the share link and the FTP server address (never the FTP password)
+- [x] Per-folder sort and list/grid layout ("Only for this folder")
+
+Tests: JVM tests for offset reads on FTP, SFTP, WebDAV and cloud (Samba when installed), the stream server (ranges,
+unknown sizes, withdrawn and unknown ids, read errors), every lexer, the office files' package structure, playlist
+parsing and writing, and the crop geometry (`:app:testDebugUnitTest`).
+
+Known gaps:
+- Not run on a device yet: playback through the stream server, the crop screen, ringtone setting and the QR codes
+  are build- and lint-checked only.
+- Streaming covers video and music; images, documents and "open with" other apps still use a downloaded copy.
+  FTP drops its pooled connection whenever a player stops reading mid-file (every seek).
+- Highlighting is lexical only (no semantic colours, no folding or auto-indent); multi-line constructs inside
+  Markdown (HTML blocks, setext headings) are not coloured. The editor still uses `TextFieldValue`.
+- Crops over 16 MP are saved at half resolution or less; saved images drop EXIF data (date, GPS, camera).
+  GIF and BMP are decoded whole and saved as JPEG.
+- Playlists don't follow `#EXTINF` attributes, nested playlists or XSPF; "Make a playlist" can't add to an
+  existing one.
+- Still open from earlier milestones: tablet two-pane layout (designed on the canvas, not built), the ringtone
+  picker role for other apps, Chromecast, and the remaining items listed under M1–M4.

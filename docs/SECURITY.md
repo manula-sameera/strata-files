@@ -18,13 +18,22 @@ random password and a random port per session, no anonymous login, 3 login attem
 mode only back to the client's own address. HTTP share: a 128-bit token as the first path segment (anything
 else is a plain 404), GET/HEAD only, no uploads, paths canonicalised and kept inside the folder (symlinks
 included), dot-files hidden, `Content-Security-Policy` forbidding scripts. Neither server shows its secret in
-the notification.
+the notification. The QR codes on their screens hold the share link, or the FTP address with the user name; the
+FTP password is never put in a code.
+
+## Media streaming to the built-in players
+
+- Video and music that are not on local storage play through a `StreamServer` bound to the loopback address
+  (`127.0.0.1`), never to Wi-Fi. Other apps on the phone can reach loopback, so every file is published under its
+  own random 128-bit id and nothing else answers (404); only GET/HEAD exist. The most recent 500 files stay
+  reachable (background audio keeps playing after the player closes); older ones are withdrawn and the server
+  lives only in the app process. URLs carry the id and file name, never a location's host or credentials.
 
 ## Casting and phone-to-phone transfer
 
-- Cast: the TV gets a URL to a one-file HTTP server (`HttpShareServer` with `onlyFile`): random 128-bit token,
-  Wi-Fi address only, GET/HEAD only, nothing else in the folder is reachable, stopped when casting stops or the TV
-  stays idle. Device descriptions are fetched only from the host that answered SSDP, and parsed with DTDs refused.
+- Cast: the TV gets a URL to a `StreamServer` that publishes only that one file under a random 128-bit id, on the
+  Wi-Fi address only, GET/HEAD only, stopped when casting stops or the TV stays idle. Network files are read
+  through the phone; the TV never gets credentials. Device descriptions are fetched only from the host that answered SSDP, and parsed with DTDs refused.
 - Transfer: receiving is on only while the Receive tab is open and stops after 5 minutes without a sender. Each
   connection does a fresh X25519 exchange; both screens show a 4-digit code derived from the transcript and the
   person must confirm it matches before anything is sent, which defeats a machine in the middle. Data travels in
@@ -73,6 +82,8 @@ the notification.
   the permission: the manifest's launcher `<queries>` entry still lets the app manager list launchable apps.
 - `REQUEST_DELETE_PACKAGES` only opens the system uninstall dialog; the user confirms every uninstall.
 - `PACKAGE_USAGE_STATS` is granted by the user in system settings and only adds sizes and last-used dates.
+- `WRITE_SETTINGS` ("Modify system settings") is special access the user grants in system settings, asked for only
+  from "Set as ringtone"; it is used for nothing but setting the default ringtone, notification and alarm sound.
 - Installing a backup goes through the system installer or a PackageInstaller session that the system asks the
   user to confirm.
 

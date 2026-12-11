@@ -1,6 +1,7 @@
 package dev.strata.files.media
 
 import android.net.Uri
+import androidx.core.net.toUri
 import dev.strata.files.server.http.StreamServer
 import dev.strata.files.util.FileOpener
 import dev.strata.files.vfs.Vfs
@@ -32,7 +33,7 @@ class MediaStreams(private val vfs: Vfs) {
         val url = s.publish(entry, FileOpener.mimeFor(entry.name))
         published.addLast(url)
         while (published.size > MAX_PUBLISHED) s.withdraw(published.removeFirst())
-        return Uri.parse(url)
+        return url.toUri()
     }
 
     companion object {

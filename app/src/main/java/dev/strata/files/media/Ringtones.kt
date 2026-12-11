@@ -6,6 +6,7 @@ import android.media.MediaScannerConnection
 import android.media.RingtoneManager
 import android.net.Uri
 import android.provider.Settings
+import androidx.core.net.toUri
 import dev.strata.files.vfs.VfsException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import java.io.File
@@ -23,7 +24,7 @@ object Ringtones {
     fun canChange(context: Context) = Settings.System.canWrite(context)
 
     fun permissionIntent(context: Context): Intent =
-        Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:${context.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, "package:${context.packageName}".toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
     /** The system's sound settings point at media-store entries, so the file is indexed first. */
     suspend fun set(context: Context, file: File, kind: Kind) {

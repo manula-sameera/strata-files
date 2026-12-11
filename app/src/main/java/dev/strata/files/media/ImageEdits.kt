@@ -1,3 +1,6 @@
+// The platform ExifInterface is fine from API 24 on (minSdk is 26); no need for the AndroidX copy.
+@file:Suppress("ExifInterface")
+
 package dev.strata.files.media
 
 import android.graphics.Bitmap

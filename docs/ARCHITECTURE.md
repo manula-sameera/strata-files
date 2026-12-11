@@ -5,11 +5,12 @@
 ```
 app ──> core:archive ──────────────> core:vfs
   ├──> core:analyzer, core:root, core:backup, core:crypto ──> core:vfs
-  ├──> core:gesture              (no dependency on core:vfs)
+  ├──> core:gesture, core:syntax, core:templates   (no dependency on core:vfs)
   ├──> net:smb / net:ftp / net:sftp / net:webdav ──> net:common ──> core:vfs
   ├──> net:cloud, net:download, net:transfer ──> core:vfs
+  ├──> server:http ──> core:vfs   (the stream server reads any provider)
   ├──> net:upnp                  (no dependency on core:vfs)
-  └──> server:ftp, server:http   (no dependency on core:vfs)
+  └──> server:ftp                (no dependency on core:vfs)
 ```
 
 - **core:vfs** (Kotlin/JVM, no Android): the storage model and the operations on it. Unit-tested on the JVM.
@@ -17,9 +18,12 @@ app ──> core:archive ──────────────> core:vfs
 - **net:common** (Kotlin/JVM): what every network backend shares: `RemoteLocation`, `LocationRegistry`,
   `TrustCheck`/`TrustPrompt`, `PinningTrustManager`, `ConnectionPool`, `NetErrors`, `LanScanner`.
 - **net:smb, net:ftp, net:sftp, net:webdav** (Kotlin/JVM): one `VfsProvider` each.
-- **server:ftp, server:http** (Kotlin/JVM): the FTP server and the HTTP share that run on the phone.
+- **server:ftp, server:http** (Kotlin/JVM): the FTP server, the HTTP share and the media stream server that run on
+  the phone.
 - **core:analyzer, core:root, core:backup, core:crypto, core:gesture** (Kotlin/JVM): the M3 tools, see "Tools" below.
 - **net:cloud, net:upnp, net:transfer, net:download** (Kotlin/JVM): the M4 engines, see "Cloud, cast, transfer" below.
+- **core:syntax, core:templates** (Kotlin/JVM): editor highlighting and blank office files, see "Viewers and
+  editors (M5)" below.
 - **app** (Android): UI, services and Android-only parts (Keystore, NSD, connectivity, foreground services).
 
 Everything that does not need Android APIs lives in a JVM module so it can be tested without a device.
@@ -82,6 +86,11 @@ Everything that does not need Android APIs lives in a JVM module so it can be te
 
 - `DeviceFtpServer` (Apache FtpServer) and `HttpShareServer` (own code, GET/HEAD only) take a bind address, a
   root folder and a per-session secret; both refuse the wildcard address.
+- `TokenHttpServer` is the small HTTP/1.1 base shared by `HttpShareServer` and `StreamServer`: one address, a fixed
+  worker pool, GET/HEAD only, one `bytes=` range per request.
+- `StreamServer` serves single files from any `VfsProvider` with byte ranges, each under its own random 128-bit
+  id (`/<id>/<name>`); nothing unpublished is reachable. `media/MediaStreams` runs one on the loopback address for
+  the built-in players; `cast/CastManager` runs one on the Wi-Fi address while casting.
 - `ServerManager` picks the address (`ShareNetwork`: a private IPv4 address on Wi-Fi or the hotspot interface,
   never a cellular interface), starts servers with a new password/token and port each time, polls activity every
   5 s for the idle timeout, and stops everything when the Wi-Fi network is lost, its address changes or the
@@ -125,8 +134,8 @@ Everything that does not need Android APIs lives in a JVM module so it can be te
   to a temp file uploaded on close. App side: `cloud/CloudAccounts` (AppAuth sign-in, sealed `AuthState`, quota),
   `ui/cloud/CloudScreen`.
 - `net:upnp`: `Upnp.discover` (SSDP M-SEARCH), `parseDescription`, AVTransport/RenderingControl SOAP calls.
-  App side: `cast/CastManager` starts an `HttpShareServer` in single-file mode and drives the renderer;
-  `ui/cast/CastSheet`.
+  App side: `cast/CastManager` publishes the file on a `StreamServer` (so network files can be cast) and drives the
+  renderer; `ui/cast/CastSheet`.
 - `net:transfer`: `TransferSender` / `TransferReceiver` over a socket: X25519 handshake, HKDF keys and pairing code,
   `SecureChannel` (AES-GCM frames). App side: `transfer/TransferManager` (NSD `_stratafiles._tcp`, pairing prompts,
   tasks), `ui/transfer/TransferScreen`.
@@ -134,6 +143,24 @@ Everything that does not need Android APIs lives in a JVM module so it can be te
   in `downloads.json`, one task per download), `ui/downloads/DownloadsScreen`.
 - Video tools: `media/VideoEdits` (Media3 Transformer on the main looper, progress polling) and
   `ui/viewer/VideoEditScreen`.
+
+## Viewers and editors (M5)
+
+- Streaming: `VfsProvider.openInput(path, offset)` starts a read at an offset (local seek, FTP `REST`, SFTP and SMB
+  offset reads, HTTP `Range` for WebDAV and cloud with a skip fallback). Video and music on any non-local backend
+  play through `MediaStreams` instead of a cache download; the image viewer still downloads first.
+- `core:syntax`: `Languages.forFileName` picks a `Lexer` (`CodeLexer` from a `CodeSpec`, `MarkupLexer` for XML/HTML
+  with embedded script and style, `JsonLexer`, `YamlLexer`, `IniLexer`, `MarkdownLexer`), each one pass over the
+  text, producing ordered `Token`s. `ui/viewer/SyntaxHighlight` maps kinds to `LocalTypeTints` colours; the editor
+  re-tokenizes on `Dispatchers.Default` 250 ms after typing stops (files over 300k characters stay plain).
+- `core:templates`: `OfficeTemplate` writes blank docx/xlsx/pptx (only the required OOXML parts, with a minimal
+  theme for PowerPoint) and odt/ods/odp (stored `mimetype` first). The explorer's New menu uses it.
+- Playlists: `core:vfs` `Playlists` parses M3U/M3U8/PLS (entries resolved next to the playlist on the same
+  backend; web streams kept as URLs) and writes M3U8 with relative paths. The player queue is `media/AudioTrack`.
+- Image editing: `media/ImageEdits` + `CropMath` (crop rectangle mapped back through EXIF and user turns and the
+  mirror; only the cropped region is decoded) and `ui/viewer/ImageEditScreen`.
+- `media/Ringtones` (media scan, then `RingtoneManager.setActualDefaultRingtoneUri`); `ui/components/QrCode`
+  (zxing) on the server screens; `AppSettings.folderViews` for per-folder sort and layout.
 
 ## Archives (`core:archive`)
 
@@ -150,14 +177,15 @@ Everything that does not need Android APIs lives in a JVM module so it can be te
 - `StrataApplication` builds one `AppContainer` (manual dependency injection): `Vfs`, operations,
   settings, task manager, recycle bins.
 - `SettingsRepository`: DataStore preferences (sort, view mode, theme, accent, bookmarks, recents, root switch,
-  hidden list).
+  hidden list, per-folder views).
 - `TaskManager` + `TaskService`: long operations run in an app-wide coroutine scope; a `dataSync`
   foreground service with a progress notification lives while any task runs. Conflicts are shown as a card
   in the Tasks sheet and the task waits for the answer.
 - `PlaybackService`: Media3 `MediaSessionService` for background music.
 - UI (`ui/`): `StrataRoot` holds the bottom navigation (Browse, Recent, Network, Tools) and full-screen
-  overlays (search, recycle bin, settings, viewers, FTP server, share link). Network files are opened by
-  downloading them to the cache first (`ExplorerViewModel.fetchToCache`, a normal task). `ExplorerViewModel` owns tabs, selection, clipboard
+  overlays (search, recycle bin, settings, viewers, FTP server, share link). Network video and music stream
+  through `MediaStreams`; other network files are opened by downloading them to the cache first
+  (`ExplorerViewModel.fetchToCache`, a normal task). `ExplorerViewModel` owns tabs, selection, clipboard
   and archive actions.
 - External entry points: `PickerActivity` (GET_CONTENT / PICK), `SaveToActivity` (SEND share target),
   `MainActivity` VIEW intents and folder shortcuts.
