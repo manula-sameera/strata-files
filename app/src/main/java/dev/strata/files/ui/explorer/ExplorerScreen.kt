@@ -104,7 +104,13 @@ import dev.strata.files.data.ViewMode
 import dev.strata.files.ui.clipboard.itemCount
 import dev.strata.files.ui.clipboard.pasteTarget
 import dev.strata.files.ui.components.FileTile
+import dev.strata.files.ui.components.badgeEpoch
 import dev.strata.files.ui.components.entryMeta
+import dev.strata.files.ui.components.rememberFolderBadge
+import dev.strata.files.ui.badges.LinkAppDialog
+import dev.strata.files.badges.InstalledApps
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import dev.strata.files.ui.components.size
 import dev.strata.files.ui.properties.PropertiesSheet
 import dev.strata.files.archive.ArchiveFileSystem
@@ -151,6 +157,7 @@ fun ExplorerScreen(
     var ringtoneFor by remember { mutableStateOf<VfsEntry?>(null) }
     var confirmDelete by remember { mutableStateOf<Boolean?>(null) } // value = permanent
     var propertiesFor by remember { mutableStateOf<List<VfsEntry>?>(null) }
+    var linkAppFor by remember { mutableStateOf<VfsEntry?>(null) }
     var compressOpen by remember { mutableStateOf(false) }
     var cryptoDialog by remember { mutableStateOf<Boolean?>(null) } // true = encrypt
     val insideArchive = state.tab.dir.scheme == ArchiveFileSystem.SCHEME
@@ -166,6 +173,18 @@ fun ExplorerScreen(
         }
     }
     val selecting = state.selection.isNotEmpty()
+
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        InstalledApps.invalidate()
+        badgeEpoch.intValue++
+    }
+    linkAppFor?.let { folder ->
+        LinkAppDialog(
+            folderName = folder.name,
+            onPick = { pkg -> vm.linkFolderToApp(folder.path, pkg); linkAppFor = null },
+            onDismiss = { linkAppFor = null },
+        )
+    }
 
     BackHandler(enabled = selecting || PathNames.logicalParent(state.tab.dir) != null) { vm.back() }
 
@@ -271,6 +290,9 @@ fun ExplorerScreen(
                     onEncrypt = if (insideArchive || state.selectedEntries.any { it.isDirectory || it.extension == FileCrypto.EXTENSION }) null else ({ cryptoDialog = true }),
                     onDecrypt = if (insideArchive || state.selectedEntries.any { it.isDirectory || it.extension != FileCrypto.EXTENSION }) null else ({ cryptoDialog = false }),
                     onHide = if (insideArchive) null else vm::hideSelection,
+                    onLinkApp = state.selectedEntries.singleOrNull()
+                        ?.takeIf { it.isDirectory && it.path.scheme == VfsPath.SCHEME_FILE && !insideArchive }
+                        ?.let { e -> { vm.clearSelection(); linkAppFor = e } },
                     onPinShortcut = {
                         state.selectedEntries.singleOrNull()?.let {
                             if (!Shortcuts.pinFolder(context, it.path, it.name)) vm.toast("Your launcher doesn't support shortcuts")
@@ -552,12 +574,12 @@ private fun EntryArea(state: ExplorerState, onClick: (VfsEntry) -> Unit, onLongC
                 contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 112.dp),
             ) {
                 items(state.visible, key = { it.path.toString() }) { e ->
-                    GridCell(e, e.path in state.selection, state.settings.thumbnails, { onClick(e) }, { onLongClick(e) })
+                    GridCell(e, e.path in state.selection, state.settings.thumbnails, state.settings.folderApps, { onClick(e) }, { onLongClick(e) })
                 }
             }
             else -> LazyColumn(contentPadding = PaddingValues(top = 4.dp, bottom = 112.dp)) {
                 items(state.visible, key = { it.path.toString() }) { e ->
-                    ListRow(e, e.path in state.selection, state.settings.thumbnails, { onClick(e) }, { onLongClick(e) })
+                    ListRow(e, e.path in state.selection, state.settings.thumbnails, state.settings.folderApps, { onClick(e) }, { onLongClick(e) })
                 }
             }
         }
@@ -566,7 +588,7 @@ private fun EntryArea(state: ExplorerState, onClick: (VfsEntry) -> Unit, onLongC
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ListRow(e: VfsEntry, selected: Boolean, thumbs: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
+private fun ListRow(e: VfsEntry, selected: Boolean, thumbs: Boolean, folderApps: Map<String, String>, onClick: () -> Unit, onLongClick: () -> Unit) {
     val context = LocalContext.current
     Row(
         Modifier
@@ -577,7 +599,7 @@ private fun ListRow(e: VfsEntry, selected: Boolean, thumbs: Boolean, onClick: ()
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        FileTile(e, selected, thumbs)
+        FileTile(e, selected, thumbs, badge = rememberFolderBadge(e, folderApps))
         Column(Modifier.weight(1f)) {
             Text(e.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
             Text(context.entryMeta(e), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -587,7 +609,7 @@ private fun ListRow(e: VfsEntry, selected: Boolean, thumbs: Boolean, onClick: ()
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun GridCell(e: VfsEntry, selected: Boolean, thumbs: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
+private fun GridCell(e: VfsEntry, selected: Boolean, thumbs: Boolean, folderApps: Map<String, String>, onClick: () -> Unit, onLongClick: () -> Unit) {
     Column(
         Modifier
             .padding(4.dp)
@@ -598,7 +620,7 @@ private fun GridCell(e: VfsEntry, selected: Boolean, thumbs: Boolean, onClick: (
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        FileTile(e, selected, thumbs, size = 72.dp)
+        FileTile(e, selected, thumbs, size = 72.dp, badge = rememberFolderBadge(e, folderApps))
         Text(e.name, style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
     }
 }

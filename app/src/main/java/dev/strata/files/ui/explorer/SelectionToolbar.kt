@@ -10,6 +10,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -83,6 +84,7 @@ fun SelectionToolbar(
     onSendToDevice: (() -> Unit)? = null,
     onMakePlaylist: (() -> Unit)? = null,
     onSetRingtone: (() -> Unit)? = null,
+    onLinkApp: (() -> Unit)? = null,
     /** Inside an archive: only copy-out, share, extract and properties make sense. */
     readOnly: Boolean = false,
 ) {
@@ -112,6 +114,9 @@ fun SelectionToolbar(
                                 DropdownMenuItem(text = { Text("Open as hex") }, leadingIcon = { Icon(Icons.Default.DataObject, null) }, onClick = { more = false; onOpenAs(OpenAs.HEX) })
                             }
                         }
+                    }
+                    if (onLinkApp != null && !readOnly) {
+                        DropdownMenuItem(text = { Text("Link to app…") }, leadingIcon = { Icon(Icons.Default.Link, null) }, onClick = { more = false; onLinkApp() })
                     }
                     if (onCast != null && !readOnly) {
                         DropdownMenuItem(text = { Text("Play on TV") }, leadingIcon = { Icon(Icons.Default.Cast, null) }, onClick = { more = false; onCast() })

@@ -190,6 +190,10 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
             else s.copy(folderViews = s.folderViews + (dir to FolderView(s.sort, s.viewMode)))
         }
     }
+    /** Links a local folder to an installed app for its badge; a null [pkg] clears the link. */
+    fun linkFolderToApp(folder: VfsPath, pkg: String?) = viewModelScope.launch {
+        c.settings.setFolderApp(folder.path.trimEnd('/'), pkg)
+    }
     fun toggleHidden() = viewModelScope.launch { c.settings.update { it.copy(showHidden = !it.showHidden) } }
     fun toggleViewMode() = viewModelScope.launch {
         val dir = _state.value.tab.dir.toString()

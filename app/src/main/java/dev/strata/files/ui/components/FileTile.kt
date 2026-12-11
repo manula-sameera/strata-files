@@ -1,6 +1,26 @@
 package dev.strata.files.ui.components
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.offset
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.Podcasts
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import dev.strata.files.badges.FolderBadge
+import dev.strata.files.badges.InstalledApps
+import dev.strata.files.badges.SystemFolder
+import dev.strata.files.badges.resolveBadge
+import dev.strata.files.storage.StorageRoots
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -55,7 +75,14 @@ fun FileCategory.icon(): ImageVector = when (this) {
  * as in the design canvas. Images and videos show a thumbnail when [thumbnails] is on.
  */
 @Composable
-fun FileTile(entry: VfsEntry, selected: Boolean, thumbnails: Boolean, size: Dp = 44.dp, modifier: Modifier = Modifier) {
+fun FileTile(
+    entry: VfsEntry,
+    selected: Boolean,
+    thumbnails: Boolean,
+    size: Dp = 44.dp,
+    modifier: Modifier = Modifier,
+    badge: FolderBadge? = null,
+) {
     val category = FileTypes.category(entry)
     val tint = LocalTypeTints.current[category]
     val shape = if (selected) CircleShape else RoundedCornerShape(size * 0.32f)
@@ -67,7 +94,8 @@ fun FileTile(entry: VfsEntry, selected: Boolean, thumbnails: Boolean, size: Dp =
     }
     val canThumb = thumbnails && entry.path.scheme == VfsPath.SCHEME_FILE &&
         (category == FileCategory.IMAGE || category == FileCategory.VIDEO)
-    Box(modifier.size(size).clip(shape).background(tint.container), contentAlignment = Alignment.Center) {
+    Box(modifier.size(size)) {
+    Box(Modifier.size(size).clip(shape).background(tint.container), contentAlignment = Alignment.Center) {
         if (canThumb) {
             SubcomposeAsyncImage(
                 model = File(entry.path.path),
@@ -81,4 +109,78 @@ fun FileTile(entry: VfsEntry, selected: Boolean, thumbnails: Boolean, size: Dp =
             Icon(category.icon(), null, tint = tint.content, modifier = Modifier.size(size * 0.5f))
         }
     }
+    if (badge != null) {
+        val badgeSize = when {
+            size <= 44.dp -> 14.dp
+            size >= 72.dp -> 26.dp
+            else -> 22.dp
+        }
+        FolderBadgeMark(badge, badgeSize, Modifier.align(Alignment.BottomEnd).offset(4.dp, 4.dp))
+    }
+    }
+}
+
+/** Bumped when installed apps may have changed; folder badges re-resolve. */
+val badgeEpoch = mutableIntStateOf(0)
+
+/**
+ * The badge for a local folder, resolved off the main thread and remembered by path, or null for
+ * files, remote folders and folders without a badge. [overrides] is `AppSettings.folderApps`.
+ */
+@Composable
+fun rememberFolderBadge(entry: VfsEntry, overrides: Map<String, String> = emptyMap()): FolderBadge? {
+    if (!entry.isDirectory || entry.path.scheme != VfsPath.SCHEME_FILE) return null
+    val context = LocalContext.current
+    val path = entry.path.path
+    val epoch = badgeEpoch.intValue
+    val override = overrides[path.trimEnd('/')]
+    val badge by produceState<FolderBadge?>(null, path, override, epoch) {
+        value = withContext(Dispatchers.IO) {
+            val root = StorageRoots.rootOf(context, entry.path)?.path?.path ?: return@withContext null
+            resolveBadge(path, root, InstalledApps.index(context), overrides)
+        }
+    }
+    return badge
+}
+
+@Composable
+private fun FolderBadgeMark(badge: FolderBadge, size: Dp, modifier: Modifier) {
+    val colors = MaterialTheme.colorScheme
+    val ring = 2.dp
+    when (badge) {
+        is FolderBadge.System -> Box(
+            modifier.size(size + ring * 2).clip(CircleShape).background(colors.surfaceContainerLowest),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(Modifier.size(size).clip(CircleShape).background(colors.primary), contentAlignment = Alignment.Center) {
+                Icon(badge.folder.glyph(), null, tint = colors.onPrimary, modifier = Modifier.size(size * 0.62f))
+            }
+        }
+        is FolderBadge.App -> {
+            val context = LocalContext.current
+            val icon by produceState<ImageBitmap?>(null, badge.packageName, badgeEpoch.intValue) {
+                value = InstalledApps.icon(context, badge.packageName)
+            }
+            val img = icon ?: return
+            Box(
+                modifier.size(size + ring * 2).clip(RoundedCornerShape(30)).background(colors.surfaceContainerLowest),
+                contentAlignment = Alignment.Center,
+            ) {
+                Image(img, null, Modifier.size(size).clip(RoundedCornerShape(30)))
+            }
+        }
+    }
+}
+
+private fun SystemFolder.glyph(): ImageVector = when (this) {
+    SystemFolder.DCIM -> Icons.Default.PhotoCamera
+    SystemFolder.DOWNLOAD -> Icons.Default.Download
+    SystemFolder.PICTURES -> Icons.Default.Image
+    SystemFolder.MOVIES -> Icons.Default.Movie
+    SystemFolder.MUSIC, SystemFolder.RINGTONES, SystemFolder.ALARMS, SystemFolder.NOTIFICATIONS -> Icons.Default.MusicNote
+    SystemFolder.PODCASTS -> Icons.Default.Podcasts
+    SystemFolder.AUDIOBOOKS -> Icons.AutoMirrored.Filled.MenuBook
+    SystemFolder.RECORDINGS -> Icons.Default.Mic
+    SystemFolder.DOCUMENTS -> Icons.Default.Description
+    SystemFolder.ANDROID -> Icons.Default.Android
 }
