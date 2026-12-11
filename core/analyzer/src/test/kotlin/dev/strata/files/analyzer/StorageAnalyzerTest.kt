@@ -142,6 +142,27 @@ class StorageAnalyzerTest {
         }
     }
 
+    @Test fun treeHoldsRecursiveSizesSortedBySize() = runTest {
+        file("DCIM/Camera/a.jpg", 5000); file("DCIM/b.jpg", 1000); file("Music/s.mp3", 2000); dir("Empty")
+        val t = analyzer.scan(root, ScanOptions(now = now)).tree
+        assertEquals(8000L, t.bytes); assertEquals(3, t.files); assertEquals(4, t.folders)
+        assertEquals(listOf("DCIM", "Music", "Empty"), t.children.map { it.name })
+        val dcim = t.children[0]
+        assertEquals(6000L, dcim.bytes); assertEquals(2, dcim.files); assertEquals(1, dcim.folders)
+        assertEquals("Camera", t.find(dcim.children[0].path)!!.name)
+    }
+
+    @Test fun withoutSubtractsFromAncestors() = runTest {
+        file("DCIM/Camera/a.jpg", 5000); file("DCIM/Camera/Old/x.jpg", 700); file("DCIM/b.jpg", 1000)
+        val t = analyzer.scan(root, ScanOptions(now = now)).tree
+        val old = t.children[0].children[0].children[0]
+        val b = VfsPath.local(File(tmp.root, "DCIM/b.jpg").absolutePath)
+        val pruned = t.without(listOf(old.path), mapOf(b to 1000L))
+        assertEquals(5000L, pruned.bytes); assertEquals(1, pruned.files); assertEquals(2, pruned.folders)
+        assertEquals(5000L, pruned.children[0].bytes)
+        assertTrue(pruned.children[0].children[0].children.isEmpty())
+    }
+
     @Test fun topNKeepsLargest() {
         val t = TopN<Int>(3, naturalOrder())
         listOf(5, 1, 9, 3, 7, 2).forEach(t::offer)

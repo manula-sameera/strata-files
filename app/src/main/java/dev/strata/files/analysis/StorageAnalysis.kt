@@ -10,7 +10,10 @@ import dev.strata.files.util.PathNames
 import dev.strata.files.vfs.OperationProgress
 import dev.strata.files.vfs.OperationResult
 import dev.strata.files.vfs.Vfs
+import dev.strata.files.vfs.VfsEntry
 import dev.strata.files.vfs.VfsPath
+import dev.strata.files.analyzer.find
+import dev.strata.files.analyzer.without
 import dev.strata.files.vfs.isAncestorOrSelfOf
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -69,11 +72,16 @@ class StorageAnalysis(vfs: Vfs, private val tasks: TaskManager) {
     private companion object { const val PENDING = -1L }
 
     /** Drops deleted paths (and anything below them) from the report so the lists stay accurate without a rescan. */
-    fun forget(paths: Collection<VfsPath>) = _state.update { s ->
+    fun forget(entries: Collection<VfsEntry>) = _state.update { s ->
+        val paths = entries.map { it.path }
         fun gone(p: VfsPath) = paths.any { it.isAncestorOrSelfOf(p) }
         val r = s.report ?: return@update s
+        // Folders are the entries that are nodes in the tree; the rest are files with their own size.
+        val folders = paths.filter { r.tree.find(it) != null }
+        val files = entries.filter { it.path !in folders }.associate { it.path to it.size }
         s.copy(
             report = r.copy(
+                tree = r.tree.without(folders, files),
                 largestFiles = r.largestFiles.filterNot { gone(it.path) },
                 junk = r.junk.filterNot { gone(it.entry.path) },
                 newFiles = r.newFiles.filterNot { gone(it.path) },

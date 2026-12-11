@@ -130,9 +130,9 @@ fun AnalyzerScreen(root: VfsPath, initial: AnalyzerView, onBack: () -> Unit, onO
                     items = itemsFor(context, state, view),
                     groupedPreselect = view == AnalyzerView.DUPLICATES || view == AnalyzerView.REVIEW,
                     useTrash = settings.useTrash && root.scheme == VfsPath.SCHEME_FILE,
-                    onDelete = { paths ->
-                        c.startDelete(paths, useTrash = settings.useTrash)
-                        c.analysis.forget(paths)
+                    onDelete = { entries ->
+                        c.startDelete(entries.map { it.path }, useTrash = settings.useTrash)
+                        c.analysis.forget(entries)
                     },
                     emptyText = if (view == AnalyzerView.DUPLICATES && state.duplicates == null) "Still comparing files…" else "Nothing here",
                 )
@@ -268,7 +268,7 @@ private fun itemsFor(context: android.content.Context, s: AnalysisState, view: A
 }
 
 @Composable
-private fun DetailList(items: List<Item>, groupedPreselect: Boolean, useTrash: Boolean, onDelete: (List<VfsPath>) -> Unit, emptyText: String) {
+private fun DetailList(items: List<Item>, groupedPreselect: Boolean, useTrash: Boolean, onDelete: (List<VfsEntry>) -> Unit, emptyText: String) {
     val context = LocalContext.current
     // Duplicates and the review list start with every copy but the oldest of each group selected.
     var selected by remember(items) {
@@ -335,7 +335,7 @@ private fun DetailList(items: List<Item>, groupedPreselect: Boolean, useTrash: B
             confirmButton = {
                 TextButton(onClick = {
                     confirm = false
-                    onDelete(chosen.map { it.entry.path })
+                    onDelete(chosen.map { it.entry })
                     selected = emptySet()
                 }) { Text("Delete") }
             },
