@@ -12,6 +12,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeFalse
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -21,6 +23,9 @@ import java.nio.file.Files
 /** Runs the root provider over plain `sh`, so every command is exercised against a real shell and coreutils. */
 class RootFileSystemTest {
     @get:Rule val tmp = TemporaryFolder()
+
+    // Needs a POSIX shell with find/stat on real Unix paths: runs on Linux and macOS (and in CI), skipped on Windows.
+    @Before fun posixOnly() = assumeFalse(System.getProperty("os.name").startsWith("Windows", ignoreCase = true))
 
     private var enabled = true
     private val fs = RootFileSystem { if (enabled) ProcessShell(listOf("sh")) else null }

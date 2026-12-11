@@ -30,7 +30,8 @@ class StorageAnalyzerTest {
 
     private fun dir(rel: String) = File(tmp.root, rel).apply { mkdirs() }
     private val root get() = VfsPath.local(tmp.root.absolutePath)
-    private fun rel(p: VfsPath) = p.path.removePrefix(tmp.root.absolutePath + "/")
+    // Compare against the normalised VfsPath form so this also holds on Windows (C:\x becomes /C:/x).
+    private fun rel(p: VfsPath) = p.path.removePrefix(root.path + "/")
 
     @Test fun totalsLargestAndNewFiles() = runTest {
         file("DCIM/Camera/a.jpg", 5000)
