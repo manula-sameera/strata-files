@@ -47,11 +47,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import dev.strata.files.app
 import dev.strata.files.net.FtpSecurity
 import dev.strata.files.net.Protocol
 import dev.strata.files.net.RemoteLocation
@@ -68,6 +70,7 @@ fun NetworkScreen(
     onHttpShare: () -> Unit,
     modifier: Modifier = Modifier,
     onTransfer: () -> Unit = {},
+    onCloud: () -> Unit = {},
     vm: NetworkViewModel = viewModel(),
 ) {
     val locations by vm.locations.collectAsStateWithLifecycle()
@@ -103,6 +106,21 @@ fun NetworkScreen(
                 ShareTile(Icons.Default.WifiTethering, "FTP server", Modifier.weight(1f), onFtpServer)
                 ShareTile(Icons.Default.Link, "Share link", Modifier.weight(1f), onHttpShare)
                 ShareTile(Icons.Default.PhonelinkRing, "Send files", Modifier.weight(1f), onTransfer)
+            }
+        }
+        item {
+            val cloudAccounts by LocalContext.current.app.cloud.accounts.collectAsStateWithLifecycle()
+            Surface(onClick = onCloud, shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
+                Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Icon(Icons.Default.Cloud, null, tint = MaterialTheme.colorScheme.primary)
+                    Column(Modifier.weight(1f)) {
+                        Text("Cloud storage", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            if (cloudAccounts.isEmpty()) "Google Drive, OneDrive, Dropbox, Box" else cloudAccounts.joinToString(", ") { it.label },
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
             }
         }
         item {

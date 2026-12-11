@@ -15,6 +15,17 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
+
+        // OAuth app registrations for cloud drives come from gradle properties (~/.gradle/gradle.properties or
+        // -P flags), never from the repository. A provider with no client id is shown as "not set up in this build".
+        // See docs/CLOUD.md.
+        fun prop(name: String) = providers.gradleProperty(name).orElse("").get()
+        buildConfigField("String", "GOOGLE_CLIENT_ID", "\"${prop("strata.oauth.google.clientId")}\"")
+        buildConfigField("String", "MICROSOFT_CLIENT_ID", "\"${prop("strata.oauth.microsoft.clientId")}\"")
+        buildConfigField("String", "DROPBOX_APP_KEY", "\"${prop("strata.oauth.dropbox.appKey")}\"")
+        buildConfigField("String", "BOX_CLIENT_ID", "\"${prop("strata.oauth.box.clientId")}\"")
+        buildConfigField("String", "BOX_CLIENT_SECRET", "\"${prop("strata.oauth.box.clientSecret")}\"")
+        manifestPlaceholders["appAuthRedirectScheme"] = "dev.strata.files"
     }
 
     buildTypes {
@@ -32,6 +43,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     packaging {
@@ -66,6 +78,8 @@ dependencies {
     implementation(project(":net:download"))
     implementation(project(":net:upnp"))
     implementation(project(":net:transfer"))
+    implementation(project(":net:cloud"))
+    implementation(libs.appauth)
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)

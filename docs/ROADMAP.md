@@ -128,10 +128,36 @@ Known gaps:
 - Gestures: single-stroke only, opened from the Browse menu (no system-wide edge gesture).
 - Hidden list hides items in the explorer and pickers but not from search results or other apps.
 
-## M4 — cloud, cast, transfer, media editing
+## M4 — cloud, cast, transfer, media editing (done, pending a test on a real device)
 
-- [ ] Cloud drives via official APIs: Google Drive, OneDrive, Dropbox, Box, plus generic WebDAV for others
-- [ ] DLNA/UPnP renderer discovery + cast; Chromecast (optional, needs Play Services)
-- [ ] Device-to-device Wi-Fi transfer (Nearby/Wi-Fi Direct or local HTTP with QR pairing)
-- [ ] Basic video tools: trim, rotate, speed (Media3 Transformer)
-- [ ] Download manager for URLs
+Screens follow the design canvas (row "Cloud, cast and media" plus "Send files + pairing").
+
+- [x] Cloud drives (`net:cloud`): Google Drive, OneDrive, Dropbox and Box as `cloud://<account id>/…` providers, so
+      browsing, copy/move, search and extraction work on them. Sign-in with AppAuth (code + PKCE in the browser),
+      tokens sealed with the Keystore key, one refresh-and-retry on 401, quota on the Cloud screen. OAuth client ids
+      come from Gradle properties (docs/CLOUD.md); other servers keep using WebDAV from M2
+- [x] DLNA/UPnP cast (`net:upnp`): SSDP discovery under a multicast lock, AVTransport play/pause/seek/stop with
+      position; the file is served by a one-file HTTP server with a random token on the Wi-Fi address, stopped when
+      casting ends
+- [x] Phone-to-phone Wi-Fi transfer (`net:transfer`): NSD discovery, X25519 + HKDF keys, a 4-digit pairing code
+      compared on both screens, AES-256-GCM frames; receiving only while the Receive tab is open
+- [x] Video tools (Media3 Transformer): trim with preview, rotate, speed 0.5×–4×, remove sound; saves a copy
+- [x] Download manager (`net:download`): resumable downloads (Range + If-Range) into any folder, pause/resume/retry,
+      kept across restarts
+
+Tests: JVM tests with MockWebServer for every cloud API (paging, id resolution, resumable/session uploads, token
+refresh), SOAP and device descriptions (DTDs refused), resumable downloads, and loopback transfers including a
+tampered byte stream.
+
+Known gaps:
+- Nothing in M4 has been run against real services or devices yet: Google/Microsoft/Dropbox/Box sign-in needs the
+  build owner's OAuth apps (docs/CLOUD.md); casting is untested against real TVs; transfer needs two phones.
+- Chromecast is not supported (it needs Google Play services and the Cast SDK); DLNA renderers only.
+- Cloud: Box uploads over 50 MB are refused (no chunked upload yet); Google Docs files can't be downloaded;
+  no shared drives / Team folders; files are downloaded copies, not streams.
+- Cast: the TV must reach the phone over Wi-Fi (some guest networks isolate clients); no subtitles; the file server
+  lives in the app process, so Android may stop it if the app is in the background for long.
+- Transfer: one sender at a time; no resume of an interrupted transfer; receiving phones show only on the same
+  Wi-Fi network (NSD), not over Wi-Fi Direct.
+- Video tools: one clip at a time, no crop, captions, music or intro/outro (the reference app's video editor
+  had these).

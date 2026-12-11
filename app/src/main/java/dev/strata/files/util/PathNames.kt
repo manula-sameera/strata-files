@@ -3,6 +3,7 @@ package dev.strata.files.util
 import android.content.Context
 import dev.strata.files.archive.ArchiveFileSystem
 import dev.strata.files.net.Protocol
+import dev.strata.files.net.cloud.CloudFileSystem
 import dev.strata.files.root.RootFileSystem
 import dev.strata.files.storage.StorageRoots
 import dev.strata.files.vfs.VfsPath
@@ -19,13 +20,17 @@ object PathNames {
     /** Display name of a saved network location by id; set by the application. */
     @Volatile var locationName: (String) -> String? = { null }
 
-    fun isRemote(path: VfsPath): Boolean = Protocol.ofScheme(path.scheme) != null
+    /** Display name of a connected cloud account by id; set by the application. */
+    @Volatile var cloudName: (String) -> String? = { null }
+
+    fun isRemote(path: VfsPath): Boolean = Protocol.ofScheme(path.scheme) != null || path.scheme == CloudFileSystem.SCHEME
 
     /** Network and root files can't be handed to viewers or other apps directly: they go through a cache copy. */
     fun needsLocalCopy(path: VfsPath): Boolean = isRemote(path) || path.scheme == RootFileSystem.SCHEME
 
     fun name(path: VfsPath): String = when {
         path.scheme == ArchiveFileSystem.SCHEME && path.isRoot -> ArchiveFileSystem.archiveFile(path).name
+        path.isRoot && path.scheme == CloudFileSystem.SCHEME -> cloudName(path.authority) ?: "Cloud drive"
         path.isRoot && isRemote(path) -> locationName(path.authority) ?: "Network location"
         path in volumes -> volumes.getValue(path)
         path.isRoot && path.scheme == VfsPath.SCHEME_FILE -> "/"

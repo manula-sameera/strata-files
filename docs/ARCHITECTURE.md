@@ -7,6 +7,8 @@ app ──> core:archive ──────────────> core:vfs
   ├──> core:analyzer, core:root, core:backup, core:crypto ──> core:vfs
   ├──> core:gesture              (no dependency on core:vfs)
   ├──> net:smb / net:ftp / net:sftp / net:webdav ──> net:common ──> core:vfs
+  ├──> net:cloud, net:download, net:transfer ──> core:vfs
+  ├──> net:upnp                  (no dependency on core:vfs)
   └──> server:ftp, server:http   (no dependency on core:vfs)
 ```
 
@@ -17,6 +19,7 @@ app ──> core:archive ──────────────> core:vfs
 - **net:smb, net:ftp, net:sftp, net:webdav** (Kotlin/JVM): one `VfsProvider` each.
 - **server:ftp, server:http** (Kotlin/JVM): the FTP server and the HTTP share that run on the phone.
 - **core:analyzer, core:root, core:backup, core:crypto, core:gesture** (Kotlin/JVM): the M3 tools, see "Tools" below.
+- **net:cloud, net:upnp, net:transfer, net:download** (Kotlin/JVM): the M4 engines, see "Cloud, cast, transfer" below.
 - **app** (Android): UI, services and Android-only parts (Keystore, NSD, connectivity, foreground services).
 
 Everything that does not need Android APIs lives in a JVM module so it can be tested without a device.
@@ -113,6 +116,24 @@ Everything that does not need Android APIs lives in a JVM module so it can be te
   APK/`.apks` backups to `Strata/App backups`, PackageInstaller sessions for split installs
   (`InstallResultReceiver` shows the confirmation).
 - **Hidden list**: `AppSettings.hiddenPaths` (VFS URIs) filtered out of the explorer and folder browser.
+
+## Cloud, cast, transfer (M4)
+
+- `net:cloud`: `CloudApi` per service (`GoogleDriveApi`, `OneDriveApi`, `DropboxApi`, `BoxApi`) over OkHttp with a
+  `TokenSource` (bearer token, one refresh-and-retry on 401). Drive and Box resolve paths to ids through a cache
+  (`IdCloudApi`). `CloudFileSystem` (scheme `cloud`, authority = account id) adapts them to `VfsProvider`; writes go
+  to a temp file uploaded on close. App side: `cloud/CloudAccounts` (AppAuth sign-in, sealed `AuthState`, quota),
+  `ui/cloud/CloudScreen`.
+- `net:upnp`: `Upnp.discover` (SSDP M-SEARCH), `parseDescription`, AVTransport/RenderingControl SOAP calls.
+  App side: `cast/CastManager` starts an `HttpShareServer` in single-file mode and drives the renderer;
+  `ui/cast/CastSheet`.
+- `net:transfer`: `TransferSender` / `TransferReceiver` over a socket: X25519 handshake, HKDF keys and pairing code,
+  `SecureChannel` (AES-GCM frames). App side: `transfer/TransferManager` (NSD `_stratafiles._tcp`, pairing prompts,
+  tasks), `ui/transfer/TransferScreen`.
+- `net:download`: `Downloader` (.part file, Range + If-Range resume). App side: `downloads/DownloadManager` (list kept
+  in `downloads.json`, one task per download), `ui/downloads/DownloadsScreen`.
+- Video tools: `media/VideoEdits` (Media3 Transformer on the main looper, progress polling) and
+  `ui/viewer/VideoEditScreen`.
 
 ## Archives (`core:archive`)
 

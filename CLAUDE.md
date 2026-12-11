@@ -8,7 +8,8 @@ Kotlin + Jetpack Compose Android file manager. Read `docs/ARCHITECTURE.md` first
 ```sh
 ./gradlew :core:vfs:test :core:archive:test :core:analyzer:test :core:root:test :core:backup:test \
   :core:crypto:test :core:gesture:test :net:common:test :net:ftp:test :net:sftp:test \
-  :net:smb:test :net:webdav:test :server:ftp:test :server:http:test   # JVM tests, no Android SDK needed
+  :net:smb:test :net:webdav:test :server:ftp:test :server:http:test \
+  :net:download:test :net:upnp:test :net:transfer:test :net:cloud:test   # JVM tests, no Android SDK needed
 ./gradlew :app:assembleRelease                 # R8; add keep/-dontwarn rules for new libraries
 ./gradlew :app:assembleDebug :app:lintDebug   # needs Android SDK platform android-37.1
 ```
@@ -17,7 +18,8 @@ Kotlin + Jetpack Compose Android file manager. Read `docs/ARCHITECTURE.md` first
   Compose BOM require 37.1.
 - AGP 9 compiles Kotlin itself: do not apply `org.jetbrains.kotlin.android` in `app`.
   JVM modules apply `kotlin.jvm` and target Java 17 bytecode (no toolchain: build on any JDK 17+).
-- Dependency versions live only in `gradle/libs.versions.toml`. JitPack is allowed only for libsu, through
+- Dependency versions live only in `gradle/libs.versions.toml`.
+- Cloud OAuth client ids come from Gradle properties `strata.oauth.*` (docs/CLOUD.md); never commit them. JitPack is allowed only for libsu, through
   `exclusiveContent` in `settings.gradle.kts`.
 
 ## Conventions

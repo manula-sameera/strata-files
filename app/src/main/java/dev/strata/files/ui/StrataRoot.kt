@@ -69,6 +69,7 @@ import dev.strata.files.ui.tasks.TasksSheet
 import dev.strata.files.ui.tools.ToolsScreen
 import dev.strata.files.ui.trash.TrashScreen
 import dev.strata.files.ui.cast.CastSheet
+import dev.strata.files.ui.cloud.CloudScreen
 import dev.strata.files.ui.downloads.DownloadsScreen
 import dev.strata.files.ui.transfer.TransferScreen
 import dev.strata.files.ui.viewer.AudioPlayerScreen
@@ -126,6 +127,7 @@ private sealed interface Overlay {
     data object Gestures : Overlay
     data class Analyzer(val root: VfsPath, val view: AnalyzerView) : Overlay
     data object Downloads : Overlay
+    data object Cloud : Overlay
     data class VideoEdit(val video: VfsEntry) : Overlay
     data class Transfer(val items: List<VfsPath>) : Overlay
 }
@@ -297,6 +299,7 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
             Overlay.Gestures -> GesturesScreen(onBack = { overlay = null }, onTry = { overlay = Overlay.DrawGesture })
             Overlay.Hidden -> HiddenListScreen(onBack = { overlay = null }, onOpenFolder = ::browse)
             is Overlay.Analyzer -> AnalyzerScreen(o.root, o.view, onBack = { overlay = null }, onOpenFolder = ::browse)
+            Overlay.Cloud -> CloudScreen(onBack = { overlay = null }, onOpen = ::browse)
             Overlay.Downloads -> DownloadsScreen(onBack = { overlay = null }, onOpen = { p -> openFile(VfsEntry(p, false, java.io.File(p.path).length(), System.currentTimeMillis())) })
             is Overlay.Transfer -> TransferScreen(
                 items = o.items,
@@ -340,6 +343,7 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
                         onHttpShare = { overlay = Overlay.HttpShare },
                         modifier = m,
                         onTransfer = { overlay = Overlay.Transfer(emptyList()) },
+                        onCloud = { overlay = Overlay.Cloud },
                     )
                     Section.TOOLS -> ToolsScreen(
                         onTrash = { overlay = Overlay.Trash },

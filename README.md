@@ -48,6 +48,16 @@ but everything here is written from scratch. Every feature is free: no ads, acco
 
 Next milestones (cloud, cast, transfer) are in [docs/ROADMAP.md](docs/ROADMAP.md).
 
+## Features (milestone M4: cloud, cast, transfer, media)
+
+- **Cloud drives:** Google Drive, OneDrive, Dropbox and Box, browsed like any folder. Sign-in in the browser; the
+  build needs its own OAuth app registrations ([docs/CLOUD.md](docs/CLOUD.md)).
+- **Play on TV** (DLNA): send a video, song or photo to a TV or speaker on the same Wi-Fi.
+- **Send files** to another phone running Strata Files on the same Wi-Fi, encrypted, after both screens show
+  the same pairing code.
+- **Edit video:** trim, rotate, change speed or remove sound, saved as a copy.
+- **Downloads:** paste a link; pause, resume and retry.
+
 ## Build
 
 Requirements:
@@ -88,6 +98,10 @@ adb shell appops set dev.strata.files MANAGE_EXTERNAL_STORAGE allow
 | `net/common` | Shared network code: saved-location model, credentials lookup, host key/certificate pinning, connection pool, LAN scan. |
 | `net/smb`, `net/ftp`, `net/sftp`, `net/webdav` | One storage provider per protocol (smbj, Commons Net, sshj, OkHttp). |
 | `server/ftp`, `server/http` | The FTP server and the read-only HTTP share that run on the phone. |
+| `net/cloud` | Google Drive, OneDrive, Dropbox and Box as storage providers. |
+| `net/upnp` | DLNA/UPnP renderer discovery and playback control. |
+| `net/transfer` | Encrypted phone-to-phone transfer protocol with pairing codes. |
+| `net/download` | Resumable HTTP(S) downloads into any folder. |
 | `app` | Android app: Compose UI, background task service, media playback, system integration. |
 | `docs/` | Architecture, roadmap, feature inventory, clean-room and security rules. |
 

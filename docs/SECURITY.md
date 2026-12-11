@@ -20,11 +20,25 @@ else is a plain 404), GET/HEAD only, no uploads, paths canonicalised and kept in
 included), dot-files hidden, `Content-Security-Policy` forbidding scripts. Neither server shows its secret in
 the notification.
 
+## Casting and phone-to-phone transfer
+
+- Cast: the TV gets a URL to a one-file HTTP server (`HttpShareServer` with `onlyFile`): random 128-bit token,
+  Wi-Fi address only, GET/HEAD only, nothing else in the folder is reachable, stopped when casting stops or the TV
+  stays idle. Device descriptions are fetched only from the host that answered SSDP, and parsed with DTDs refused.
+- Transfer: receiving is on only while the Receive tab is open and stops after 5 minutes without a sender. Each
+  connection does a fresh X25519 exchange; both screens show a 4-digit code derived from the transcript and the
+  person must confirm it matches before anything is sent, which defeats a machine in the middle. Data travels in
+  AES-256-GCM frames (key per direction, counter nonces), so changed, replayed or reordered data stops the
+  transfer. Received paths are sanitised and sizes enforced; failed files are deleted.
+
 ## Credentials
 
 - Saved passwords and tokens for network locations and cloud drives are encrypted with a key held in the
   Android Keystore. They are never written to logs, `VfsPath` strings, bookmarks or shortcuts.
-- OAuth uses the system browser or the provider's SDK, never a WebView that sees the password.
+- OAuth uses the system browser or the provider's SDK, never a WebView that sees the password. Cloud sign-in is
+  AppAuth with PKCE; each account's token state is sealed with the Keystore key (`SecretCipher`, bound to
+  `cloud:<account id>`). OAuth client ids come from Gradle properties, never the repository; Box's client secret
+  ships in the APK and must be treated as public (docs/CLOUD.md).
 - Network paths use the saved location's id as the authority, never `user:password@host`.
 - Unknown SSH host keys and untrusted TLS certificates are confirmed by the user and pinned; a changed one is refused.
   Certificate checking is never turned off.

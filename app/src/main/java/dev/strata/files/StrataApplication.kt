@@ -62,7 +62,9 @@ class AppContainer(private val context: Context) {
         SftpFileSystem(locations, trustPrompter),
         WebDavFileSystem(locations, trustPrompter),
     )
-    val vfs = Vfs(listOf(local, archives, rootFs) + remotes)
+    val cloud = dev.strata.files.cloud.CloudAccounts(context)
+    val cloudFs = dev.strata.files.net.cloud.CloudFileSystem({ id -> cloud.api(id) }, java.io.File(context.cacheDir, "cloud-upload"))
+    val vfs = Vfs(listOf(local, archives, rootFs, cloudFs) + remotes)
     val operations = FileOperations(vfs)
     val archiveOps = ArchiveOperations(vfs)
     val search = FileSearch(vfs)
@@ -105,6 +107,7 @@ class StrataApplication : Application(), SingletonImageLoader.Factory {
         RootAccess.init()
         container = AppContainer(this)
         dev.strata.files.util.PathNames.refresh(this)
+        dev.strata.files.util.PathNames.cloudName = { id -> container.cloud.label(id) }
         dev.strata.files.util.PathNames.locationName = { id -> container.locations.location(id)?.displayName }
     }
 
