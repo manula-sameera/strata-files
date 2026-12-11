@@ -22,6 +22,7 @@ import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Wallpaper
+import androidx.compose.material.icons.filled.Crop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -45,7 +46,7 @@ import java.io.File
 
 /** Full-screen image viewer: pinch/double-tap zoom, swipe between the folder's images. */
 @Composable
-fun ImageViewer(images: List<VfsEntry>, startIndex: Int, onBack: () -> Unit) {
+fun ImageViewer(images: List<VfsEntry>, startIndex: Int, onBack: () -> Unit, onEdit: ((VfsEntry) -> Unit)? = null) {
     val context = LocalContext.current
     val pager = rememberPagerState(initialPage = startIndex.coerceIn(0, (images.size - 1).coerceAtLeast(0))) { images.size }
     var chrome by remember { mutableStateOf(true) }
@@ -80,6 +81,7 @@ fun ImageViewer(images: List<VfsEntry>, startIndex: Int, onBack: () -> Unit) {
             ) {
                 val tint = Color.White
                 IconButton(onClick = { current?.let { FileOpener.share(context, listOf(it.path)) } }) { Icon(Icons.Default.Share, "Share", tint = tint) }
+                if (onEdit != null) IconButton(onClick = { current?.let(onEdit) }) { Icon(Icons.Default.Crop, "Crop and rotate", tint = tint) }
                 IconButton(onClick = {
                     current?.let { img ->
                         // Hands the image to the system "Set as" picker (wallpaper, contact photo…).

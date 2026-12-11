@@ -78,6 +78,7 @@ import dev.strata.files.ui.viewer.ImageViewer
 import dev.strata.files.ui.viewer.TextEditor
 import dev.strata.files.ui.viewer.VideoPlayer
 import dev.strata.files.ui.viewer.VideoEditScreen
+import dev.strata.files.ui.viewer.ImageEditScreen
 import dev.strata.files.media.MediaStreams
 import dev.strata.files.media.AudioTrack
 import dev.strata.files.vfs.Playlists
@@ -132,6 +133,7 @@ private sealed interface Overlay {
     data object Downloads : Overlay
     data object Cloud : Overlay
     data class VideoEdit(val video: VfsEntry) : Overlay
+    data class ImageEdit(val image: VfsEntry, val back: Overlay?) : Overlay
     data class Transfer(val items: List<VfsPath>) : Overlay
 }
 
@@ -310,7 +312,15 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
     ) {
         when (val o = overlay) {
             is Overlay.Search -> SearchScreen(o.root, onBack = { overlay = null }, onOpenFolder = ::browse, onOpenFile = { openFile(it) })
-            is Overlay.Images -> ImageViewer(o.items, o.index, onBack = { overlay = null })
+            is Overlay.Images -> ImageViewer(o.items, o.index, onBack = { overlay = null }, onEdit = { img ->
+                // A downloaded copy of a network image lives in the cache: an edit saved next to it would be lost.
+                if (img.path.scheme != VfsPath.SCHEME_FILE || img.path.path.startsWith(context.cacheDir.path)) {
+                    explorer.toast("Copy the image to this phone to edit it")
+                } else {
+                    overlay = Overlay.ImageEdit(img, o)
+                }
+            })
+            is Overlay.ImageEdit -> ImageEditScreen(o.image, onBack = { overlay = o.back })
             is Overlay.Video -> VideoPlayer(o.items, o.index, onBack = { overlay = null }, onCast = { castRequest = CastRequest(it) }, onEdit = { if (it.path.scheme == VfsPath.SCHEME_FILE) overlay = Overlay.VideoEdit(it) else explorer.toast("Copy the video to this phone to edit it") })
             is Overlay.VideoEdit -> VideoEditScreen(o.video, onBack = { overlay = null })
             is Overlay.Audio -> AudioPlayerScreen(o.queue, o.index, onBack = { overlay = null })
