@@ -230,7 +230,7 @@ fun ExplorerScreen(
                     onShare = { withLocal(state.selectedEntries) { FileOpener.share(context, it) } },
                     onBluetooth = { withLocal(state.selectedEntries) { FileOpener.sendViaBluetooth(context, it) } },
                     onCast = state.selectedEntries.singleOrNull()
-                        ?.takeIf { it.path.scheme == VfsPath.SCHEME_FILE && FileTypes.categoryOf(it.name) in castable }
+                        ?.takeIf { FileTypes.categoryOf(it.name) in castable }
                         ?.let { e -> { vm.clearSelection(); onCast(e) } },
                     onSendToDevice = if (state.selectedEntries.all { it.path.scheme == VfsPath.SCHEME_FILE }) {
                         { val paths = state.selectedEntries.map { it.path }; vm.clearSelection(); onSendToDevice(paths) }

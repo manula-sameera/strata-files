@@ -78,6 +78,7 @@ import dev.strata.files.ui.viewer.ImageViewer
 import dev.strata.files.ui.viewer.TextEditor
 import dev.strata.files.ui.viewer.VideoPlayer
 import dev.strata.files.ui.viewer.VideoEditScreen
+import dev.strata.files.media.MediaStreams
 import dev.strata.files.util.FileOpener
 import dev.strata.files.util.PathNames
 import dev.strata.files.vfs.FileCategory
@@ -190,6 +191,15 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
      * Network files are downloaded to the cache first and opened as read-only copies.
      */
     fun openFile(e: VfsEntry, how: OpenAs = OpenAs.DEFAULT, snapshot: Boolean = false) {
+        val media = FileTypes.categoryOf(e.name).takeIf { it == FileCategory.VIDEO || it == FileCategory.AUDIO }
+        if (how == OpenAs.DEFAULT && media != null && MediaStreams.canStream(e.path)) {
+            // Streamed from where it is (network, cloud, root, archive): no download first.
+            val inFolder = if (e.path.parent == explorerState.tab.dir) explorerState.visible.filter { FileTypes.category(it) == media } else emptyList()
+            val list = inFolder.ifEmpty { listOf(e) }
+            val index = list.indexOfFirst { it.path == e.path }.coerceAtLeast(0)
+            overlay = if (media == FileCategory.VIDEO) Overlay.Video(list, index) else Overlay.Audio(list, index)
+            return
+        }
         if (PathNames.needsLocalCopy(e.path)) {
             explorer.fetchToCache(listOf(e)) { local ->
                 openFile(VfsEntry(local.single(), false, e.size, e.lastModified), how, snapshot = true)
@@ -283,7 +293,7 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
         when (val o = overlay) {
             is Overlay.Search -> SearchScreen(o.root, onBack = { overlay = null }, onOpenFolder = ::browse, onOpenFile = { openFile(it) })
             is Overlay.Images -> ImageViewer(o.items, o.index, onBack = { overlay = null })
-            is Overlay.Video -> VideoPlayer(o.items, o.index, onBack = { overlay = null }, onCast = { castRequest = CastRequest(it) }, onEdit = { overlay = Overlay.VideoEdit(it) })
+            is Overlay.Video -> VideoPlayer(o.items, o.index, onBack = { overlay = null }, onCast = { castRequest = CastRequest(it) }, onEdit = { if (it.path.scheme == VfsPath.SCHEME_FILE) overlay = Overlay.VideoEdit(it) else explorer.toast("Copy the video to this phone to edit it") })
             is Overlay.VideoEdit -> VideoEditScreen(o.video, onBack = { overlay = null })
             is Overlay.Audio -> AudioPlayerScreen(o.queue, o.index, onBack = { overlay = null })
             is Overlay.Editor -> TextEditor(o.path, o.readOnly, onBack = { overlay = null }, onOpenHex = { overlay = Overlay.Hex(o.path) })

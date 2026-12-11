@@ -138,8 +138,8 @@ class HttpShareServerTest {
     fun safeConstruction() {
         assertThrows(IllegalArgumentException::class.java) { HttpShareServer(InetAddress.getByName("0.0.0.0"), root) }
         assertThrows(IllegalArgumentException::class.java) { HttpShareServer(loopback, root, token = "short") }
-        assertNotEquals(HttpShareServer.newToken(), HttpShareServer.newToken())
-        assertEquals(22, HttpShareServer.newToken().length)
+        assertNotEquals(TokenHttpServer.newToken(), TokenHttpServer.newToken())
+        assertEquals(22, TokenHttpServer.newToken().length)
         server.stop()
         assertFalse(server.isRunning)
     }

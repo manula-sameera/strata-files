@@ -80,7 +80,8 @@ class AppContainer(private val context: Context) {
     val gestures = dev.strata.files.gestures.GestureStore(context)
     val servers = ServerManager(context, appScope)
     val downloads = dev.strata.files.downloads.DownloadManager(context, vfs, tasks, appScope)
-    val cast = dev.strata.files.cast.CastManager(context, appScope)
+    val streams = dev.strata.files.media.MediaStreams(vfs)
+    val cast = dev.strata.files.cast.CastManager(context, vfs, appScope)
     val transfer = dev.strata.files.transfer.TransferManager(context, vfs, tasks, appScope)
 
     fun remote(protocol: Protocol): RemoteFileSystem = remotes.first { it.protocol == protocol }

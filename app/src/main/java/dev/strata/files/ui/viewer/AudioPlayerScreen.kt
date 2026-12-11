@@ -2,7 +2,6 @@ package dev.strata.files.ui.viewer
 
 import android.content.ComponentName
 import android.graphics.BitmapFactory
-import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -58,12 +57,12 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import dev.strata.files.app
 import dev.strata.files.media.PlaybackService
 import dev.strata.files.ui.theme.LocalTypeTints
 import dev.strata.files.vfs.FileCategory
 import dev.strata.files.vfs.VfsEntry
 import kotlinx.coroutines.delay
-import java.io.File
 
 /**
  * Now-playing screen. [queue] replaces the current queue when non-null; null just shows
@@ -100,7 +99,7 @@ fun AudioPlayerScreen(queue: List<VfsEntry>?, startIndex: Int, onBack: () -> Uni
                 c.setMediaItems(
                     queue.map {
                         MediaItem.Builder()
-                            .setUri(Uri.fromFile(File(it.path.path)))
+                            .setUri(context.app.streams.uriFor(it))
                             .setMediaId(it.path.toString())
                             .setMediaMetadata(MediaMetadata.Builder().setTitle(it.name.substringBeforeLast('.')).build())
                             .build()

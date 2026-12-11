@@ -7,9 +7,10 @@ import dev.strata.files.net.upnp.Renderer
 import dev.strata.files.net.upnp.TransportState
 import dev.strata.files.net.upnp.Upnp
 import dev.strata.files.server.ShareNetwork
-import dev.strata.files.server.http.HttpShareServer
+import dev.strata.files.server.http.StreamServer
 import dev.strata.files.util.FileOpener
-import dev.strata.files.vfs.VfsPath
+import dev.strata.files.vfs.Vfs
+import dev.strata.files.vfs.VfsEntry
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -19,7 +20,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import java.io.File
 
 data class CastSession(
     val renderer: Renderer,
@@ -30,10 +30,11 @@ data class CastSession(
 )
 
 /**
- * Plays local files on DLNA renderers. The file is served to the TV by a one-file HTTP server with a random
- * token, bound to the Wi-Fi address only, and stopped as soon as casting stops (docs/SECURITY.md).
+ * Plays files on DLNA renderers. The file is served to the TV by a [StreamServer] that publishes only that one
+ * file under a random URL, bound to the Wi-Fi address only, and stopped as soon as casting stops
+ * (docs/SECURITY.md). Files on servers and cloud drives are streamed through the phone.
  */
-class CastManager(private val context: Context, private val scope: CoroutineScope) {
+class CastManager(private val context: Context, private val vfs: Vfs, private val scope: CoroutineScope) {
     private val upnp = Upnp()
 
     private val _renderers = MutableStateFlow<List<Renderer>>(emptyList())
@@ -43,7 +44,7 @@ class CastManager(private val context: Context, private val scope: CoroutineScop
     private val _session = MutableStateFlow<CastSession?>(null)
     val session: StateFlow<CastSession?> = _session.asStateFlow()
 
-    private var server: HttpShareServer? = null
+    private var server: StreamServer? = null
     private var poll: Job? = null
     private var discovery: Job? = null
 
@@ -70,20 +71,18 @@ class CastManager(private val context: Context, private val scope: CoroutineScop
         }
     }
 
-    fun cast(file: VfsPath, renderer: Renderer) {
-        require(file.scheme == VfsPath.SCHEME_FILE) { "only local files can be cast" }
+    fun cast(file: VfsEntry, renderer: Renderer) {
         scope.launch(Dispatchers.IO) {
             stopInternal(tellRenderer = _session.value?.renderer?.id != renderer.id)
-            val local = File(file.path)
-            val title = local.nameWithoutExtension
+            val title = file.name.substringBeforeLast('.')
             _session.value = CastSession(renderer, title)
             try {
                 val address = ShareNetwork.find(context)?.address ?: throw IllegalStateException("Connect to Wi-Fi to cast")
-                val s = HttpShareServer(address, local.parentFile!!, onlyFile = local.name)
+                val s = StreamServer(address, vfs, maxClients = 4)
                 s.start()
                 server = s
-                val url = s.url + HttpShareServer.encode(local.name)
-                upnp.setUri(renderer, url, title, FileOpener.mimeFor(local.name))
+                val mime = FileOpener.mimeFor(file.name)
+                upnp.setUri(renderer, s.publish(file, mime), title, mime)
                 upnp.play(renderer)
                 startPolling()
             } catch (e: Exception) {

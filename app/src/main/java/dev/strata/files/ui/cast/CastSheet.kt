@@ -79,7 +79,7 @@ fun CastSheet(entry: VfsEntry?, onDismiss: () -> Unit) {
                         renderers.forEach { r ->
                             val active = session?.renderer?.id == r.id
                             Row(
-                                Modifier.fillMaxWidth().clickable { cast.cast(entry.path, r) }.padding(horizontal = 16.dp, vertical = 10.dp),
+                                Modifier.fillMaxWidth().clickable { cast.cast(entry, r) }.padding(horizontal = 16.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {

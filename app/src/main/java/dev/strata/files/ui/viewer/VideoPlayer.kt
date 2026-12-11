@@ -1,6 +1,5 @@
 package dev.strata.files.ui.viewer
 
-import android.net.Uri
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -25,8 +24,8 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
+import dev.strata.files.app
 import dev.strata.files.vfs.VfsEntry
-import java.io.File
 
 /** Plays the tapped video and continues through the other videos of its folder. */
 @OptIn(UnstableApi::class)
@@ -35,7 +34,7 @@ fun VideoPlayer(videos: List<VfsEntry>, startIndex: Int, onBack: () -> Unit, onC
     val context = LocalContext.current
     val player = remember {
         ExoPlayer.Builder(context).build().apply {
-            setMediaItems(videos.map { MediaItem.fromUri(Uri.fromFile(File(it.path.path))) }, startIndex.coerceAtLeast(0), 0L)
+            setMediaItems(videos.map { MediaItem.fromUri(context.app.streams.uriFor(it)) }, startIndex.coerceAtLeast(0), 0L)
             prepare()
             playWhenReady = true
         }

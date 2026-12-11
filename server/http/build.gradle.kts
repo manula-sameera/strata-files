@@ -15,6 +15,8 @@ kotlin {
 }
 
 dependencies {
+    api(project(":core:vfs"))
+
     testImplementation(libs.okhttp)
 
     testImplementation(libs.junit)
