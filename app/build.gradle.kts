@@ -63,6 +63,7 @@ android {
 dependencies {
     implementation(project(":core:vfs"))
     implementation(project(":core:archive"))
+    implementation(project(":core:syntax"))
     implementation(project(":core:analyzer"))
     implementation(project(":core:root"))
     implementation(project(":core:backup"))

@@ -53,8 +53,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.strata.files.app
+import dev.strata.files.syntax.Languages
+import dev.strata.files.syntax.Token
 import dev.strata.files.vfs.VfsPath
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.nio.ByteBuffer
@@ -79,6 +82,20 @@ fun TextEditor(path: VfsPath, readOnly: Boolean, onBack: () -> Unit, onOpenHex: 
     var query by remember { mutableStateOf("") }
     var confirmDiscard by remember { mutableStateOf(false) }
     val dirty = loaded?.readOnlyReason == null && value.text != saved
+    val language = remember(path) { Languages.forFileName(path.name) }
+    var tokens by remember { mutableStateOf<List<Token>>(emptyList()) }
+    val styles = syntaxStyles()
+
+    // Re-colour in the background shortly after typing stops; a new keystroke cancels the pass.
+    LaunchedEffect(value.text, language) {
+        val text = value.text
+        if (language == null || text.length > MAX_HIGHLIGHT_CHARS) {
+            tokens = emptyList()
+            return@LaunchedEffect
+        }
+        if (tokens.isNotEmpty()) delay(250)
+        tokens = withContext(Dispatchers.Default) { language.lexer.tokenize(text) }
+    }
 
     LaunchedEffect(path) {
         loaded = withContext(Dispatchers.IO) {
@@ -119,7 +136,7 @@ fun TextEditor(path: VfsPath, readOnly: Boolean, onBack: () -> Unit, onOpenHex: 
                 title = {
                     Column {
                         Text((if (dirty) "• " else "") + path.name, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
-                        Text("${value.text.count { it == '\n' } + 1} lines", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(listOfNotNull("${value.text.count { it == '\n' } + 1} lines", language?.name).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 },
                 actions = {
@@ -154,6 +171,7 @@ fun TextEditor(path: VfsPath, readOnly: Boolean, onBack: () -> Unit, onOpenHex: 
                             value = value,
                             onValueChange = { value = it },
                             readOnly = l.readOnlyReason != null,
+                            visualTransformation = remember(tokens, styles) { SyntaxTransformation(tokens, styles) },
                             textStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface, lineHeight = 20.sp),
                             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                             modifier = if (wrap) Modifier.fillMaxWidth() else Modifier.widthIn(min = 2000.dp),
