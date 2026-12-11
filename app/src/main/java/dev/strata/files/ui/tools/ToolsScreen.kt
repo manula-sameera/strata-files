@@ -37,6 +37,7 @@ import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -57,6 +58,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.strata.files.storage.StorageRoot
 import dev.strata.files.storage.StorageRoots
+import dev.strata.files.ui.analyzer.AnalyzerView
 import dev.strata.files.ui.components.size
 import dev.strata.files.ui.theme.LocalTypeTints
 import dev.strata.files.vfs.FileCategory
@@ -74,6 +76,7 @@ fun ToolsScreen(
     onSettings: () -> Unit,
     onFtpServer: () -> Unit,
     onHttpShare: () -> Unit,
+    onAnalyze: (AnalyzerView) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -91,8 +94,8 @@ fun ToolsScreen(
         Tool("Tasks", Icons.AutoMirrored.Filled.PlaylistPlay, FileCategory.DOCUMENT, onTasks),
         Tool("Music", Icons.Default.MusicNote, FileCategory.AUDIO, onPlayer),
         Tool("Apps", Icons.Default.Apps, FileCategory.APK, null),
-        Tool("Cleaner", Icons.Default.CleaningServices, FileCategory.FOLDER, null),
-        Tool("Duplicates", Icons.Default.ContentCopy, FileCategory.DOCUMENT, null),
+        Tool("Cleaner", Icons.Default.CleaningServices, FileCategory.FOLDER) { onAnalyze(AnalyzerView.JUNK) },
+        Tool("Duplicates", Icons.Default.ContentCopy, FileCategory.DOCUMENT) { onAnalyze(AnalyzerView.DUPLICATES) },
         Tool("FTP server", Icons.Default.Dns, FileCategory.ARCHIVE, onFtpServer),
         Tool("Share link", Icons.AutoMirrored.Filled.Send, FileCategory.IMAGE, onHttpShare),
         Tool("Cast", Icons.Default.Cast, FileCategory.VIDEO, null),
@@ -112,14 +115,14 @@ fun ToolsScreen(
         item(span = { GridItemSpan(maxLineSpan) }) {
             Text("Tools", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 4.dp))
         }
-        item(span = { GridItemSpan(maxLineSpan) }) { root?.let { StorageCard(it, usage) } }
+        item(span = { GridItemSpan(maxLineSpan) }) { root?.let { StorageCard(it, usage, onAnalyze = { onAnalyze(AnalyzerView.SUMMARY) }) } }
         items(tools) { t -> ToolCell(t) }
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun StorageCard(root: StorageRoot, usage: Map<FileCategory, Long>) {
+private fun StorageCard(root: StorageRoot, usage: Map<FileCategory, Long>, onAnalyze: () -> Unit) {
     val context = LocalContext.current
     val tints = LocalTypeTints.current
     val used = root.totalBytes - root.freeBytes
@@ -148,6 +151,7 @@ private fun StorageCard(root: StorageRoot, usage: Map<FileCategory, Long>) {
                     }
                 }
             }
+            Button(onClick = onAnalyze) { Text("Analyse storage") }
         }
     }
 }

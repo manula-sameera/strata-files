@@ -44,6 +44,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.strata.files.R
 import dev.strata.files.app
 import dev.strata.files.storage.StorageAccess
+import dev.strata.files.ui.analyzer.AnalyzerScreen
+import dev.strata.files.ui.analyzer.AnalyzerView
 import dev.strata.files.ui.drawer.StrataDrawer
 import dev.strata.files.ui.explorer.ExplorerScreen
 import dev.strata.files.ui.explorer.ExplorerViewModel
@@ -103,6 +105,7 @@ private sealed interface Overlay {
     data class Hex(val path: VfsPath) : Overlay
     data object FtpServer : Overlay
     data object HttpShare : Overlay
+    data class Analyzer(val root: VfsPath, val view: AnalyzerView) : Overlay
 }
 
 @Composable
@@ -238,6 +241,7 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
             Overlay.Settings -> SettingsScreen(onBack = { overlay = null })
             Overlay.FtpServer -> FtpServerScreen(onBack = { overlay = null })
             Overlay.HttpShare -> HttpShareScreen(onBack = { overlay = null })
+            is Overlay.Analyzer -> AnalyzerScreen(o.root, o.view, onBack = { overlay = null }, onOpenFolder = ::browse)
             null -> Scaffold(
                 bottomBar = {
                     NavigationBar {
@@ -261,6 +265,7 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
                         onOpenSearch = { overlay = Overlay.Search(it) },
                         onShowTasks = { showTasks = true },
                         onOpenFile = { e, how -> openFile(e, how) },
+                        onAnalyze = { overlay = Overlay.Analyzer(it, AnalyzerView.SUMMARY) },
                         modifier = m,
                     )
                     Section.RECENT -> RecentScreen(onOpenFolder = ::browse, onOpenFile = { openFile(it) }, modifier = m)
@@ -278,6 +283,7 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
                         onSettings = { overlay = Overlay.Settings },
                         onFtpServer = { overlay = Overlay.FtpServer },
                         onHttpShare = { overlay = Overlay.HttpShare },
+                        onAnalyze = { view -> overlay = Overlay.Analyzer(VfsPath.local(StorageAccess.primaryStoragePath()), view) },
                         modifier = m,
                     )
                 }

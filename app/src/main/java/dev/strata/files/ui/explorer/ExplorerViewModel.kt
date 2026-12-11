@@ -14,6 +14,7 @@ import dev.strata.files.data.AppSettings
 import dev.strata.files.data.ViewMode
 import dev.strata.files.storage.StorageAccess
 import dev.strata.files.tasks.TaskKind
+import dev.strata.files.tasks.startDelete
 import dev.strata.files.vfs.ConflictResolver
 import dev.strata.files.vfs.OperationResult
 import dev.strata.files.vfs.SortOrder
@@ -296,34 +297,7 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
         clearSelection()
         // Network locations have no recycle bin: deleting there is always permanent (the dialog says so).
         val useTrash = !permanent && _state.value.settings.useTrash && targets.none { PathNames.isRemote(it) }
-        val n = targets.size
-        if (useTrash) {
-            c.tasks.start(TaskKind.TRASH, "Moving $n item${if (n == 1) "" else "s"} to trash") { ctx ->
-                val trashed = mutableListOf<Pair<dev.strata.files.vfs.RecycleBin, dev.strata.files.vfs.TrashItem>>()
-                val failures = mutableListOf<Pair<VfsPath, String>>()
-                targets.forEachIndexed { i, p ->
-                    ctx.progress(dev.strata.files.vfs.OperationProgress(p.name, i, n))
-                    val bin = c.recycleBinFor(p)
-                    // Never fall back to a permanent delete silently: report it so the user can choose.
-                    val item = runCatching { bin?.trash(p) }.getOrElse { failures += p to (it.message ?: "error"); null }
-                    when {
-                        item != null && bin != null -> trashed += bin to item
-                        failures.none { it.first == p } -> failures += p to "can't use the recycle bin here; use Delete permanently"
-                    }
-                }
-                if (trashed.isNotEmpty()) {
-                    ctx.setUndo {
-                        trashed.forEach { (bin, item) -> try { bin.restore(item) } catch (_: Exception) { } }
-                        refreshAll()
-                    }
-                }
-                OperationResult(n - failures.size, 0, failures)
-            }
-        } else {
-            c.tasks.start(TaskKind.DELETE, "Deleting $n item${if (n == 1) "" else "s"}") { ctx ->
-                c.operations.delete(targets, ctx::progress)
-            }
-        }
+        c.startDelete(targets, useTrash, onUndo = ::refreshAll)
     }
 
     fun createFolder(name: String) = quick("New folder") { val d = _state.value.tab.dir; c.vfs.provider(d).createDirectory(d.child(name)) }

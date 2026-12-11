@@ -51,6 +51,7 @@ android {
 dependencies {
     implementation(project(":core:vfs"))
     implementation(project(":core:archive"))
+    implementation(project(":core:analyzer"))
     implementation(project(":net:common"))
     implementation(project(":net:ftp"))
     implementation(project(":net:sftp"))

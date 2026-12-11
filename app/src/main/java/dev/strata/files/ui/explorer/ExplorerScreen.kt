@@ -42,6 +42,7 @@ import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.automirrored.filled.NoteAdd
+import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.SwapVert
@@ -115,6 +116,7 @@ fun ExplorerScreen(
     onOpenSearch: (VfsPath) -> Unit,
     onShowTasks: () -> Unit,
     onOpenFile: (VfsEntry, OpenAs) -> Unit,
+    onAnalyze: (VfsPath) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
@@ -165,7 +167,7 @@ fun ExplorerScreen(
                         onToggleView = vm::toggleViewMode,
                         onTasks = onShowTasks,
                         overflow = { dismiss ->
-                            OverflowItems(state, vm, onNew = { nameDialog = it }, dismiss = dismiss)
+                            OverflowItems(state, vm, onNew = { nameDialog = it }, onAnalyze = { onAnalyze(state.tab.dir) }, dismiss = dismiss)
                         },
                     )
                     TabChips(state, onSwitch = vm::switchTab, onClose = vm::closeTab, onNew = { vm.openInNewTab(state.tab.dir) })
@@ -359,7 +361,7 @@ private fun SearchPill(
 }
 
 @Composable
-private fun OverflowItems(state: ExplorerState, vm: ExplorerViewModel, onNew: (NameDialog) -> Unit, dismiss: () -> Unit) {
+private fun OverflowItems(state: ExplorerState, vm: ExplorerViewModel, onNew: (NameDialog) -> Unit, onAnalyze: () -> Unit, dismiss: () -> Unit) {
     var sortOpen by remember { mutableStateOf(false) }
     if (!sortOpen) {
         DropdownMenuItem(text = { Text(stringResource(R.string.sort)) }, leadingIcon = { Icon(Icons.AutoMirrored.Filled.Sort, null) }, onClick = { sortOpen = true })
@@ -375,6 +377,7 @@ private fun OverflowItems(state: ExplorerState, vm: ExplorerViewModel, onNew: (N
             onClick = { vm.toggleBookmark(); dismiss() },
         )
         DropdownMenuItem(text = { Text(stringResource(R.string.new_file)) }, leadingIcon = { Icon(Icons.AutoMirrored.Filled.NoteAdd, null) }, onClick = { onNew(NameDialog.NewFile); dismiss() })
+        if (!insideArchive(state)) DropdownMenuItem(text = { Text("Analyse this folder") }, leadingIcon = { Icon(Icons.Default.PieChart, null) }, onClick = { onAnalyze(); dismiss() })
         DropdownMenuItem(text = { Text("Refresh") }, leadingIcon = { Icon(Icons.Default.Refresh, null) }, onClick = { vm.refresh(); dismiss() })
     } else {
         SortKey.entries.forEach { key ->
@@ -562,3 +565,5 @@ private fun NameInputDialog(title: String, initial: String, onDismiss: () -> Uni
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }
+
+private fun insideArchive(state: ExplorerState) = state.tab.dir.scheme == ArchiveFileSystem.SCHEME

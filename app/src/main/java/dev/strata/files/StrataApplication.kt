@@ -10,6 +10,7 @@ import coil3.gif.AnimatedImageDecoder
 import coil3.gif.GifDecoder
 import coil3.svg.SvgDecoder
 import coil3.video.VideoFrameDecoder
+import dev.strata.files.analysis.StorageAnalysis
 import dev.strata.files.archive.ArchiveFileSystem
 import dev.strata.files.archive.ArchiveOperations
 import dev.strata.files.data.SettingsRepository
@@ -58,6 +59,7 @@ class AppContainer(private val context: Context) {
     val settings = SettingsRepository(context)
     val tasks = TaskManager(context, appScope)
     val lan = LanDiscovery(context)
+    val analysis = StorageAnalysis(vfs, tasks)
     val servers = ServerManager(context, appScope)
 
     fun remote(protocol: Protocol): RemoteFileSystem = remotes.first { it.protocol == protocol }
