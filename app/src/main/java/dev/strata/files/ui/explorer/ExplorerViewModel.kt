@@ -27,6 +27,11 @@ import dev.strata.files.vfs.PlaylistItem
 import dev.strata.files.vfs.Playlists
 import dev.strata.files.vfs.VfsException
 import dev.strata.files.templates.OfficeTemplate
+import dev.strata.files.ui.main.Tab
+import dev.strata.files.ui.main.TabKind
+import dev.strata.files.ui.main.closing
+import dev.strata.files.ui.main.focusOrAdd
+import dev.strata.files.ui.main.initialTabs
 import dev.strata.files.vfs.sortedBy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,14 +45,6 @@ data class Clipboard(val items: List<VfsPath>, val cut: Boolean)
 
 class PasswordPrompt(val archive: File, val retry: () -> Unit)
 
-data class Tab(
-    val id: Long,
-    val dir: VfsPath,
-    val entries: List<VfsEntry> = emptyList(),
-    val loading: Boolean = true,
-    val error: String? = null,
-)
-
 data class ExplorerState(
     val tabs: List<Tab>,
     val activeId: Long,
@@ -59,11 +56,12 @@ data class ExplorerState(
     val passwordPrompt: PasswordPrompt? = null,
 ) {
     val tab: Tab get() = tabs.first { it.id == activeId }
-    val visible: List<VfsEntry>
-        get() {
-            val hidden = settings.hiddenPaths.toSet()
-            return tab.entries.filter { (settings.showHidden || !it.isHidden) && it.path.toString() !in hidden }.sortedBy(sort)
-        }
+    val visible: List<VfsEntry> get() = visibleOf(tab)
+
+    fun visibleOf(tab: Tab): List<VfsEntry> {
+        val hidden = settings.hiddenPaths.toSet()
+        return tab.entries.filter { (settings.showHidden || !it.isHidden) && it.path.toString() !in hidden }.sortedBy(sort)
+    }
     /** The current folder's own sort and layout, else the app-wide ones. */
     val sort: SortOrder get() = settings.sortFor(tab.dir.toString())
     val viewMode: ViewMode get() = settings.viewModeFor(tab.dir.toString())
@@ -74,21 +72,26 @@ data class ExplorerState(
 
 class ExplorerViewModel(application: Application) : AndroidViewModel(application) {
     private val c = application.app
-    private var nextTabId = 1L
+    private var nextTabId = 2L
     private val home = VfsPath.local(StorageAccess.primaryStoragePath())
 
-    private val _state = MutableStateFlow(ExplorerState(tabs = listOf(Tab(0, home)), activeId = 0))
+    private val _state = MutableStateFlow(ExplorerState(
+        tabs = initialTabs(home),
+        // The FOLDER tab starts active for now; the Home tab (id 0) becomes the start tab once the tab pager exists.
+        activeId = 1,
+    ))
     val state: StateFlow<ExplorerState> = _state.asStateFlow()
 
     init {
         viewModelScope.launch { c.settings.settings.collect { s -> _state.update { it.copy(settings = s) } } }
         viewModelScope.launch { c.tasks.finished.collect { refreshAll() } }
-        load(0, home)
+        load(1, home)
     }
 
     // ---- navigation ----
 
     fun open(dir: VfsPath) {
+        if (_state.value.tab.kind != TabKind.FOLDER) { openInNewTab(dir); return }
         val id = _state.value.activeId
         _state.update { s -> s.copy(selection = emptySet(), tabs = s.tabs.map { if (it.id == id) it.copy(dir = dir, loading = true, error = null) else it }) }
         load(id, dir)
@@ -97,17 +100,24 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
 
     fun openInNewTab(dir: VfsPath) {
         val id = nextTabId++
-        _state.update { it.copy(tabs = it.tabs + Tab(id, dir), activeId = id, selection = emptySet()) }
+        _state.update { it.copy(tabs = it.tabs + Tab(id, TabKind.FOLDER, dir), activeId = id, selection = emptySet()) }
         load(id, dir)
+    }
+
+    /** Focuses the single tab of [kind] (adding it if missing); FOLDER always adds a new tab. */
+    fun openTab(kind: TabKind, dir: VfsPath = home) {
+        if (kind == TabKind.FOLDER) { openInNewTab(dir); return }
+        _state.update { s ->
+            val (tabs, active) = s.tabs.focusOrAdd(kind, nextTabId, dir)
+            if (tabs.size > s.tabs.size) nextTabId++
+            s.copy(tabs = tabs, activeId = active, selection = emptySet())
+        }
     }
 
     fun switchTab(id: Long) = _state.update { it.copy(activeId = id, selection = emptySet()) }
 
     fun closeTab(id: Long) = _state.update { s ->
-        if (s.tabs.size == 1) return@update s
-        val idx = s.tabs.indexOfFirst { it.id == id }
-        val rest = s.tabs.filterNot { it.id == id }
-        val active = if (s.activeId == id) rest[(idx - 1).coerceAtLeast(0)].id else s.activeId
+        val (rest, active) = s.tabs.closing(id, s.activeId) ?: return@update s
         s.copy(tabs = rest, activeId = active, selection = emptySet())
     }
 
@@ -125,6 +135,7 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
     private fun refreshAll() = _state.value.tabs.forEach { load(it.id, it.dir) }
 
     private fun load(tabId: Long, dir: VfsPath) {
+        if (_state.value.tabs.firstOrNull { it.id == tabId }?.kind != TabKind.FOLDER) return
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) { runCatching { c.vfs.list(dir) } }
             _state.update { s ->
