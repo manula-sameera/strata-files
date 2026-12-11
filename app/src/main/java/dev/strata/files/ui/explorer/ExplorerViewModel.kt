@@ -27,6 +27,10 @@ import dev.strata.files.vfs.PlaylistItem
 import dev.strata.files.vfs.Playlists
 import dev.strata.files.vfs.VfsException
 import dev.strata.files.templates.OfficeTemplate
+import dev.strata.files.ui.clipboard.Clip
+import dev.strata.files.ui.clipboard.adding
+import dev.strata.files.ui.clipboard.afterPaste
+import dev.strata.files.ui.clipboard.pasteTarget
 import dev.strata.files.ui.main.Tab
 import dev.strata.files.ui.main.TabKind
 import dev.strata.files.ui.main.closing
@@ -41,8 +45,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-data class Clipboard(val items: List<VfsPath>, val cut: Boolean)
-
 class PasswordPrompt(val archive: File, val retry: () -> Unit)
 
 data class ExplorerState(
@@ -50,7 +52,7 @@ data class ExplorerState(
     val activeId: Long,
     val settings: AppSettings = AppSettings(),
     val selection: Set<VfsPath> = emptySet(),
-    val clipboard: Clipboard? = null,
+    val clips: List<Clip> = emptyList(),
     val message: String? = null,
     /** Archive waiting for a password, and what to do once it is given. */
     val passwordPrompt: PasswordPrompt? = null,
@@ -73,6 +75,7 @@ data class ExplorerState(
 class ExplorerViewModel(application: Application) : AndroidViewModel(application) {
     private val c = application.app
     private var nextTabId = 2L
+    private var nextClipId = 1L
     private val home = VfsPath.local(StorageAccess.primaryStoragePath())
 
     private val _state = MutableStateFlow(ExplorerState(
@@ -323,22 +326,35 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
 
     // ---- operations ----
 
-    fun copySelection(cut: Boolean) = _state.update {
-        it.copy(clipboard = Clipboard(it.selection.toList(), cut), selection = emptySet())
+    fun copySelection(cut: Boolean) {
+        val id = nextClipId++
+        _state.update {
+            if (it.selection.isEmpty()) it
+            else it.copy(clips = it.clips.adding(Clip(id, it.selection.toList(), cut, it.tab.dir)), selection = emptySet())
+        }
     }
 
-    fun clearClipboard() = _state.update { it.copy(clipboard = null) }
+    fun removeClip(id: Long) = _state.update { it.copy(clips = it.clips.afterPaste(setOf(id))) }
 
-    fun paste() {
+    fun clearClips() = _state.update { it.copy(clips = emptyList()) }
+
+    fun paste(clipId: Long) = pasteClips { it.id == clipId }
+
+    fun pasteAll() = pasteClips { true }
+
+    private fun pasteClips(which: (Clip) -> Boolean) {
         val s = _state.value
-        val clip = s.clipboard ?: return
-        val target = s.tab.dir
-        val n = clip.items.size
-        val title = "${if (clip.cut) "Moving" else "Copying"} $n item${if (n == 1) "" else "s"} to ${target.name}"
-        c.tasks.start(if (clip.cut) TaskKind.MOVE else TaskKind.COPY, title) { ctx ->
-            c.operations.copy(clip.items, target, clip.cut, ctx.resolver, ctx::progress)
+        val target = pasteTarget(s.tab) ?: return
+        val chosen = s.clips.filter(which)
+        for (clip in chosen) {
+            val n = clip.items.size
+            val title = "${if (clip.cut) "Moving" else "Copying"} $n item${if (n == 1) "" else "s"} to ${target.name}"
+            c.tasks.start(if (clip.cut) TaskKind.MOVE else TaskKind.COPY, title) { ctx ->
+                c.operations.copy(clip.items, target, clip.cut, ctx.resolver, ctx::progress)
+            }
         }
-        if (clip.cut) clearClipboard()
+        val ids = chosen.map { it.id }.toSet()
+        _state.update { it.copy(clips = it.clips.afterPaste(ids)) }
     }
 
     /** Trash when enabled and possible, otherwise permanent delete. */

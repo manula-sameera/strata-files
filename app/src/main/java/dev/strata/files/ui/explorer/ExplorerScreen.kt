@@ -101,6 +101,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.strata.files.R
 import dev.strata.files.data.ViewMode
+import dev.strata.files.ui.clipboard.itemCount
+import dev.strata.files.ui.clipboard.pasteTarget
 import dev.strata.files.ui.components.FileTile
 import dev.strata.files.ui.components.entryMeta
 import dev.strata.files.ui.components.size
@@ -277,19 +279,18 @@ fun ExplorerScreen(
                     },
                     onOpenAs = if (insideArchive) null else ({ how -> state.selectedEntries.singleOrNull()?.let { vm.clearSelection(); onOpenFile(it, how) } }),
                 )
-                state.clipboard != null -> Row(
+                state.clips.isNotEmpty() && pasteTarget(state.tab) != null -> Row(
                     Modifier.align(Alignment.BottomEnd),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Surface(onClick = vm::clearClipboard, shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                    Surface(onClick = vm::clearClips, shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                         Icon(Icons.Default.Close, stringResource(R.string.cancel), Modifier.padding(12.dp))
                     }
-                    val n = state.clipboard!!.items.size
-                    ExtendedFloatingActionButton(
-                        onClick = vm::paste,
+                                        ExtendedFloatingActionButton(
+                        onClick = vm::pasteAll,
                         icon = { Icon(Icons.Default.ContentPaste, null) },
-                        text = { Text("${if (state.clipboard!!.cut) "Move" else "Paste"} $n here") },
+                        text = { Text("Paste ${state.clips.itemCount} here") },
                     )
                 }
                 else -> NewFab(Modifier.align(Alignment.BottomEnd), onNew = { nameDialog = it })
