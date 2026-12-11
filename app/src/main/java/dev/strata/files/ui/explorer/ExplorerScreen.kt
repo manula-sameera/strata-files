@@ -77,6 +77,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.strata.files.R
 import dev.strata.files.data.ViewMode
+import dev.strata.files.ui.clipboard.ClipboardHandle
+import dev.strata.files.ui.clipboard.ClipboardSheet
 import dev.strata.files.ui.clipboard.itemCount
 import dev.strata.files.ui.clipboard.pasteTarget
 import dev.strata.files.ui.main.Tab
@@ -156,6 +158,8 @@ fun ExplorerScreen(
         }
     }
     val selecting = state.selection.isNotEmpty()
+    var clipboardOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(state.clips.isEmpty()) { if (state.clips.isEmpty()) clipboardOpen = false }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         InstalledApps.invalidate()
@@ -246,7 +250,7 @@ fun ExplorerScreen(
                 state = pager,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 beyondViewportPageCount = 0,
-                userScrollEnabled = swipeAllowed(state.selection.isEmpty(), false),
+                userScrollEnabled = swipeAllowed(state.selection.isEmpty(), false) && !clipboardOpen,
                 key = { tabs[it].id },
                 verticalAlignment = Alignment.Top,
             ) { page ->
@@ -345,6 +349,24 @@ fun ExplorerScreen(
             }
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 88.dp))
+        if (state.clips.isNotEmpty() && !clipboardOpen) {
+            ClipboardHandle(state.clips.itemCount, onOpen = { clipboardOpen = true }, modifier = Modifier.align(Alignment.CenterEnd))
+        }
+        if (clipboardOpen && state.clips.isNotEmpty()) {
+            // Sizes only from listings already loaded in tabs; never stat on the main thread.
+            val known = remember(state.tabs) { state.tabs.flatMap { it.entries }.associateBy { it.path } }
+            ClipboardSheet(
+                clips = state.clips,
+                target = pasteTarget(state.tab),
+                onPaste = { vm.paste(it) },
+                onRemove = vm::removeClip,
+                onPasteAll = { vm.pasteAll(); clipboardOpen = false },
+                onClearAll = { vm.clearClips(); clipboardOpen = false },
+                onDismiss = { clipboardOpen = false },
+                sizeOf = { p -> known[p]?.let { e -> if (e.isDirectory) null else e.size } },
+                isFolder = { p -> known[p]?.isDirectory },
+            )
+        }
     }
 
     ringtoneFor?.let { e ->

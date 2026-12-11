@@ -64,4 +64,20 @@
     <string name="home_tool_send">Send</string>
     <string name="home_tool_downloads">Downloads</string>
     <string name="home_tool_all">All tools</string>
+    <string name="clipboard_title">Clipboard</string>
+    <string name="clipboard_subtitle">%1$s · paste into %2$s</string>
+    <string name="clipboard_no_target">Open a folder to paste</string>
+    <plurals name="clipboard_clips"><item quantity="one">%d clip</item><item quantity="other">%d clips</item></plurals>
+    <plurals name="clipboard_items"><item quantity="one">%d item</item><item quantity="other">%d items</item></plurals>
+    <string name="clipboard_and_more">%1$s and %2$d more</string>
+    <string name="clipboard_copy_tag">Copy</string>
+    <string name="clipboard_cut_tag">Cut</string>
+    <string name="clipboard_from">From %1$s</string>
+    <string name="clipboard_remove">Remove</string>
+    <string name="clipboard_paste_here">Paste here</string>
+    <string name="clipboard_move_here">Move here</string>
+    <string name="clipboard_note">Clips stay here until you paste or remove them.</string>
+    <string name="clipboard_clear_all">Clear all</string>
+    <string name="clipboard_paste_all">Paste all here</string>
+    <string name="clipboard_handle">Clipboard, %1$d items</string>
 </resources>
