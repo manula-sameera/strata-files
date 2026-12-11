@@ -154,6 +154,12 @@
             </intent-filter>
         </service>
 
+        <!-- Auto backup: WorkManager runs long backups in its foreground service -->
+        <service
+            android:name="androidx.work.impl.foreground.SystemForegroundService"
+            android:foregroundServiceType="dataSync"
+            tools:node="merge" />
+
         <!-- Results of installing a split-APK backup through PackageInstaller -->
         <receiver
             android:name=".apps.InstallResultReceiver"

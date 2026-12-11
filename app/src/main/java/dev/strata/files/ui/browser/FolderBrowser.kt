@@ -79,6 +79,7 @@ fun FolderBrowser(
     title: String,
     mode: BrowseMode,
     confirmLabel: String,
+    start: VfsPath = VfsPath.local(StorageAccess.primaryStoragePath()),
     onCancel: () -> Unit,
     onConfirm: (folder: VfsPath, files: List<VfsEntry>) -> Unit,
 ) {
@@ -86,7 +87,7 @@ fun FolderBrowser(
     val c = context.app
     val scope = rememberCoroutineScope()
     var settings by remember { mutableStateOf(AppSettings()) }
-    var dir by remember { mutableStateOf(VfsPath.local(StorageAccess.primaryStoragePath())) }
+    var dir by remember { mutableStateOf(start) }
     var entries by remember { mutableStateOf<List<VfsEntry>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var selected by remember { mutableStateOf(setOf<VfsPath>()) }

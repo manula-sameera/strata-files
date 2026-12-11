@@ -23,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -160,7 +161,7 @@ private fun RootPermissions(entry: VfsEntry) {
     var info by remember { mutableStateOf<RootStat?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf(false) }
-    var reload by remember { mutableStateOf(0) }
+    var reload by remember { mutableIntStateOf(0) }
     LaunchedEffect(entry, reload) {
         withContext(Dispatchers.IO) { runCatching { fs.info(entry.path) } }.fold({ info = it; error = null }, { error = it.message })
     }

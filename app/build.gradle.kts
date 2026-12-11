@@ -53,6 +53,7 @@ dependencies {
     implementation(project(":core:archive"))
     implementation(project(":core:analyzer"))
     implementation(project(":core:root"))
+    implementation(project(":core:backup"))
     implementation(project(":net:common"))
     implementation(project(":net:ftp"))
     implementation(project(":net:sftp"))
@@ -75,6 +76,7 @@ dependencies {
     implementation(libs.media3.ui)
     implementation(libs.media3.session)
     implementation(libs.kotlinx.coroutines.core)
+    implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.libsu.core)
     implementation(libs.libsu.io)
 
