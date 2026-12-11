@@ -37,6 +37,8 @@ data class AppSettings(
     val hiddenPaths: List<String> = emptyList(),
     /** Folders (VFS URIs) with their own sort and layout. */
     val folderViews: Map<String, FolderView> = emptyMap(),
+    /** Folders (paths) the user linked to an installed app: path to package name. */
+    val folderApps: Map<String, String> = emptyMap(),
 ) {
     fun sortFor(dir: String): SortOrder = folderViews[dir]?.sort ?: sort
     fun viewModeFor(dir: String): ViewMode = folderViews[dir]?.viewMode ?: viewMode
@@ -66,6 +68,7 @@ class SettingsRepository(private val context: Context) {
         val rootEnabled = booleanPreferencesKey("root_enabled")
         val hiddenPaths = stringPreferencesKey("hidden_paths")
         val folderViews = stringPreferencesKey("folder_views")
+        val folderApps = stringPreferencesKey("folder_apps")
     }
 
     val settings: Flow<AppSettings> = context.store.data.map { it.toSettings() }
@@ -91,7 +94,14 @@ class SettingsRepository(private val context: Context) {
             prefs[K.folderViews] = next.folderViews.entries.toList().takeLast(AppSettings.MAX_FOLDER_VIEWS).joinToString("\n") { (dir, v) ->
                 listOf(dir, v.sort.key.name, v.sort.descending, v.sort.foldersFirst, v.viewMode.name).joinToString("\t")
             }
+            // One folder per line: path, package name (tab-separated).
+            prefs[K.folderApps] = next.folderApps.entries.toList().takeLast(AppSettings.MAX_FOLDER_VIEWS).joinToString("\n") { (dir, pkg) -> "$dir\t$pkg" }
         }
+    }
+
+    /** Links [dir] to an installed app, or clears the link when [pkg] is null. */
+    suspend fun setFolderApp(dir: String, pkg: String?) = update { s ->
+        s.copy(folderApps = if (pkg == null) s.folderApps - dir else s.folderApps - dir + (dir to pkg))
     }
 
     private fun Preferences.toSettings() = AppSettings(
@@ -117,6 +127,10 @@ class SettingsRepository(private val context: Context) {
             val key = runCatching { SortKey.valueOf(f[1]) }.getOrNull() ?: return@mapNotNull null
             val mode = runCatching { ViewMode.valueOf(f[4]) }.getOrNull() ?: return@mapNotNull null
             f[0] to FolderView(SortOrder(key, f[2].toBoolean(), f[3].toBoolean()), mode)
+        }.toMap(LinkedHashMap()),
+        folderApps = this[K.folderApps].splitLines().mapNotNull { line ->
+            val f = line.split('\t')
+            if (f.size != 2 || f[0].isEmpty() || f[1].isEmpty()) null else f[0] to f[1]
         }.toMap(LinkedHashMap()),
     )
 
