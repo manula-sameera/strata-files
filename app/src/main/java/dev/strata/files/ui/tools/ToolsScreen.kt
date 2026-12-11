@@ -37,6 +37,7 @@ import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Gesture
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -82,6 +83,7 @@ fun ToolsScreen(
     onBackup: () -> Unit,
     onEncrypt: () -> Unit,
     onHidden: () -> Unit,
+    onGestures: () -> Unit,
     onAnalyze: (AnalyzerView) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -109,6 +111,7 @@ fun ToolsScreen(
         Tool("Encrypt", Icons.Default.Lock, FileCategory.AUDIO, onEncrypt),
         Tool("Root", Icons.Default.Security, FileCategory.PDF, onRoot),
         Tool("Hidden", Icons.Default.VisibilityOff, FileCategory.DOCUMENT, onHidden),
+        Tool("Gestures", Icons.Default.Gesture, FileCategory.IMAGE, onGestures),
         Tool("Settings", Icons.Default.Settings, FileCategory.OTHER, onSettings),
     )
 

@@ -75,6 +75,7 @@ class AppContainer(private val context: Context) {
     val lan = LanDiscovery(context)
     val analysis = StorageAnalysis(vfs, tasks)
     val backups = dev.strata.files.backup.BackupStore(context)
+    val gestures = dev.strata.files.gestures.GestureStore(context)
     val servers = ServerManager(context, appScope)
 
     fun remote(protocol: Protocol): RemoteFileSystem = remotes.first { it.protocol == protocol }

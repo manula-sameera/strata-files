@@ -48,6 +48,10 @@ import dev.strata.files.ui.analyzer.AnalyzerScreen
 import dev.strata.files.ui.apps.AppManagerScreen
 import dev.strata.files.ui.backup.AutoBackupScreen
 import dev.strata.files.ui.hidden.HiddenListScreen
+import dev.strata.files.ui.gestures.DrawGestureScreen
+import dev.strata.files.ui.gestures.GesturesScreen
+import dev.strata.files.gestures.GestureAction
+import dev.strata.files.gestures.GestureTool
 import dev.strata.files.ui.tools.EncryptTool
 import dev.strata.files.root.RootFileSystem
 import dev.strata.files.ui.analyzer.AnalyzerView
@@ -114,6 +118,8 @@ private sealed interface Overlay {
     data object Backup : Overlay
     data object Encrypt : Overlay
     data object Hidden : Overlay
+    data object DrawGesture : Overlay
+    data object Gestures : Overlay
     data class Analyzer(val root: VfsPath, val view: AnalyzerView) : Overlay
 }
 
@@ -197,6 +203,27 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
         }
     }
 
+    fun runGesture(action: GestureAction) {
+        when (action) {
+            is GestureAction.OpenFolder -> browse(action.path)
+            is GestureAction.OpenTool -> {
+                overlay = null
+                when (action.tool) {
+                    GestureTool.RECENT -> section = Section.RECENT
+                    GestureTool.NETWORK -> section = Section.NETWORK
+                    GestureTool.TOOLS -> section = Section.TOOLS
+                    GestureTool.SEARCH -> overlay = Overlay.Search(explorerState.tab.dir)
+                    GestureTool.RECYCLE_BIN -> overlay = Overlay.Trash
+                    GestureTool.APPS -> overlay = Overlay.Apps
+                    GestureTool.ANALYZER -> overlay = Overlay.Analyzer(VfsPath.local(StorageAccess.primaryStoragePath()), AnalyzerView.SUMMARY)
+                    GestureTool.BACKUP -> overlay = Overlay.Backup
+                    GestureTool.HIDDEN -> overlay = Overlay.Hidden
+                    GestureTool.SETTINGS -> overlay = Overlay.Settings
+                }
+            }
+        }
+    }
+
     LaunchedEffect(request) {
         when (val r = request) {
             LaunchRequest.Tasks -> showTasks = true
@@ -254,6 +281,8 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
             Overlay.Apps -> AppManagerScreen(onBack = { overlay = null })
             Overlay.Backup -> AutoBackupScreen(onBack = { overlay = null })
             Overlay.Encrypt -> EncryptTool(onDone = { overlay = null })
+            Overlay.DrawGesture -> DrawGestureScreen(onBack = { overlay = null }, onAction = ::runGesture, onManage = { overlay = Overlay.Gestures })
+            Overlay.Gestures -> GesturesScreen(onBack = { overlay = null }, onTry = { overlay = Overlay.DrawGesture })
             Overlay.Hidden -> HiddenListScreen(onBack = { overlay = null }, onOpenFolder = ::browse)
             is Overlay.Analyzer -> AnalyzerScreen(o.root, o.view, onBack = { overlay = null }, onOpenFolder = ::browse)
             null -> Scaffold(
@@ -280,6 +309,7 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
                         onShowTasks = { showTasks = true },
                         onOpenFile = { e, how -> openFile(e, how) },
                         onAnalyze = { overlay = Overlay.Analyzer(it, AnalyzerView.SUMMARY) },
+                        onGesture = { overlay = Overlay.DrawGesture },
                         modifier = m,
                     )
                     Section.RECENT -> RecentScreen(onOpenFolder = ::browse, onOpenFile = { openFile(it) }, modifier = m)
@@ -301,6 +331,7 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
                         onBackup = { overlay = Overlay.Backup },
                         onEncrypt = { overlay = Overlay.Encrypt },
                         onHidden = { overlay = Overlay.Hidden },
+                        onGestures = { overlay = Overlay.Gestures },
                         onRoot = {
                             if (explorerState.settings.rootEnabled) browse(RootFileSystem.ROOT)
                             else { overlay = Overlay.Settings; android.widget.Toast.makeText(context, "Turn on Root access under Advanced first", android.widget.Toast.LENGTH_LONG).show() }

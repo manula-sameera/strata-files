@@ -55,6 +55,7 @@ dependencies {
     implementation(project(":core:root"))
     implementation(project(":core:backup"))
     implementation(project(":core:crypto"))
+    implementation(project(":core:gesture"))
     implementation(project(":net:common"))
     implementation(project(":net:ftp"))
     implementation(project(":net:sftp"))
