@@ -169,6 +169,7 @@ fun AnalyzerScreen(
     }
 }
 
+@Composable
 private fun AnalyzerView.title() = when (this) {
     AnalyzerView.SUMMARY -> "Storage analysis"
     AnalyzerView.LARGE -> "Large files"
@@ -176,7 +177,7 @@ private fun AnalyzerView.title() = when (this) {
     AnalyzerView.JUNK -> "Junk"
     AnalyzerView.NEW -> "New this week"
     AnalyzerView.REVIEW -> "Review"
-    AnalyzerView.ALL_FILES -> "All files"
+    AnalyzerView.ALL_FILES -> stringResource(R.string.analyzer_all_files)
 }
 
 private fun subtitle(context: android.content.Context, s: AnalysisState, root: VfsPath): String {

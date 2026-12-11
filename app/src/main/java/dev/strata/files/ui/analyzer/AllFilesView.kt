@@ -36,6 +36,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.strata.files.tasks.TaskState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -109,25 +112,37 @@ fun AllFilesView(
     var current by remember { mutableStateOf(tree.path) }
     var selected by remember { mutableStateOf(emptySet<VfsPath>()) }
     var confirm by remember { mutableStateOf(false) }
-    // Deleted files stay in the disk listing until the task has run; hide them straight away.
+    // Files being deleted stay hidden while their task runs; they come back if it fails or is cancelled.
     var gone by remember { mutableStateOf(emptySet<VfsPath>()) }
+    var pending by remember { mutableStateOf(emptyMap<Long, List<VfsEntry>>()) }
+    val tasks by c.tasks.tasks.collectAsStateWithLifecycle()
+    LaunchedEffect(tasks) {
+        pending.forEach { (id, entries) ->
+            when (tasks.firstOrNull { it.id == id }?.state) {
+                TaskState.DONE -> { onDeleted(entries); pending = pending - id }
+                TaskState.FAILED, TaskState.CANCELLED -> { gone = gone - entries.map { it.path }.toSet(); pending = pending - id }
+                else -> Unit
+            }
+        }
+    }
     // One list state per level so going back up lands where the user left.
     val scrollStates = remember { HashMap<VfsPath, LazyListState>() }
 
     // A folder that vanished (deleted or pruned) falls back to its closest surviving ancestor.
-    var node = tree.find(current)
-    if (node == null) {
-        var p: VfsPath? = current.parent
-        while (p != null && tree.find(p) == null) p = p.parent
-        current = p ?: tree.path
-        node = tree.find(current) ?: tree
+    fun survivor(): FolderNode {
+        var p: VfsPath? = current
+        while (p != null) { tree.find(p)?.let { return it }; p = p.parent }
+        return tree
     }
-    val open: FolderNode = node
+    val found = tree.find(current)
+    val open: FolderNode = found ?: survivor()
+    fun go(p: VfsPath) { current = p; selected = emptySet() }
+    LaunchedEffect(found == null, current) { if (found == null) go(open.path) }
     val atRoot = open.path == tree.path
 
     BackHandler(enabled = selected.isNotEmpty() || !atRoot) {
         if (selected.isNotEmpty()) selected = emptySet()
-        else open.path.parent?.let { current = it }
+        else open.path.parent?.let(::go)
     }
 
     val files by produceState(emptyList<VfsEntry>(), open.path, open.files, open.bytes) {
@@ -145,7 +160,7 @@ fun AllFilesView(
 
     Box(modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            Crumbs(tree, open, onPick = { current = it })
+            Crumbs(tree, open, onPick = ::go)
             SpaceBar(open.bytes, volumeUsed, volumeFree)
             Surface(
                 shape = RoundedCornerShape(20.dp),
@@ -169,7 +184,7 @@ fun AllFilesView(
                                 onClick = {
                                     when {
                                         selected.isNotEmpty() -> toggle()
-                                        line.entry.isDirectory -> current = line.entry.path
+                                        line.entry.isDirectory -> go(line.entry.path)
                                         else -> onOpenFile(line.entry)
                                     }
                                 },
@@ -208,19 +223,19 @@ fun AllFilesView(
     if (confirm) {
         AlertDialog(
             onDismissRequest = { confirm = false },
-            title = { Text("Delete ${chosen.size} item${if (chosen.size == 1) "" else "s"}?") },
-            text = { Text(if (useTrash) "They go to the recycle bin, where you can restore them." else "This can't be undone.") },
+            title = { Text(pluralStringResource(R.plurals.analyzer_delete_title, chosen.size, chosen.size)) },
+            text = { Text(stringResource(if (useTrash) R.string.analyzer_delete_trash else R.string.analyzer_delete_permanent)) },
             confirmButton = {
                 TextButton(onClick = {
                     confirm = false
                     val entries = chosen.map { it.entry }
-                    c.startDelete(entries.map { it.path }, useTrash = useTrash)
+                    val id = c.startDelete(entries.map { it.path }, useTrash = useTrash)
                     gone = gone + entries.map { it.path }
-                    onDeleted(entries)
+                    pending = pending + (id to entries)
                     selected = emptySet()
                 }) { Text(stringResource(R.string.analyzer_delete)) }
             },
-            dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { confirm = false }) { Text(stringResource(R.string.analyzer_cancel)) } },
         )
     }
 }

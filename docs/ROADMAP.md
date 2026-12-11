@@ -213,8 +213,9 @@ no bottom bar, plus the screens below.
 - [x] Analyser "All files": drill down through the scan's folder sizes, share bars behind rows, breadcrumb, folder vs
       used vs free bar, multi-select Move (puts a cut clip on the clipboard) and Delete (recycle bin task; sizes
       update without a rescan)
-- [x] Memory check: 21 tabs open and swiped through, `dumpsys meminfo` TOTAL PSS 211 MB (Java heap 28 MB, native
-      heap 54 MB) on the emulator, against about 205 MB for the reference app
+- [x] Memory check: 20 folder tabs (20 different folders) open and swiped through, `dumpsys meminfo` TOTAL PSS
+      186 MB (Java heap 26 MB, native heap 31 MB) on the emulator, against about 205 MB for the reference app.
+      Measured on a debug build (debuggable, no R8); a release build uses less.
 
 Known gaps:
 - Folder badges resolve per row and are not cached by path, so they pop in when scrolling a large folder.
@@ -224,7 +225,6 @@ Known gaps:
   position are not kept).
 - All files: the open folder's files are listed from disk when it opens and are not re-read if they change outside the
   app; percentages are relative to the current scan root, so they rise after a delete.
-- The memory run used 21 tabs that all showed the same folder (Internal root), not 20 different folders.
 - Not run on a device yet: everything above is checked on the emulator only.
 - The design canvas has not been updated: the build differs from the "Analyser: All files" artboard in using the
   top bar's back arrow (to the summary) instead of a second one in the breadcrumb row.

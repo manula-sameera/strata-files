@@ -111,4 +111,11 @@
     <string name="file_kind_archive">Archive</string>
     <string name="file_kind_apk">Installer (APK)</string>
     <string name="file_kind_other">File</string>
+    <plurals name="analyzer_delete_title">
+        <item quantity="one">Delete %d item?</item>
+        <item quantity="other">Delete %d items?</item>
+    </plurals>
+    <string name="analyzer_delete_trash">They go to the recycle bin, where you can restore them.</string>
+    <string name="analyzer_delete_permanent">This can\'t be undone.</string>
+    <string name="analyzer_cancel">Cancel</string>
 </resources>
