@@ -80,4 +80,35 @@
     <string name="clipboard_clear_all">Clear all</string>
     <string name="clipboard_paste_all">Paste all here</string>
     <string name="clipboard_handle">Clipboard, %1$d items</string>
+    <string name="analyzer_all_files">All files</string>
+    <string name="analyzer_all_files_meta">Folders by size, largest first</string>
+    <string name="analyzer_this_folder">This folder %1$s</string>
+    <string name="analyzer_used">Used %1$s</string>
+    <string name="analyzer_free">Free %1$s</string>
+    <string name="analyzer_contents">%1$s · %2$s</string>
+    <plurals name="analyzer_files">
+        <item quantity="one">%d file</item>
+        <item quantity="other">%d files</item>
+    </plurals>
+    <plurals name="analyzer_folders">
+        <item quantity="one">%d folder</item>
+        <item quantity="other">%d folders</item>
+    </plurals>
+    <string name="analyzer_selected">%1$d selected</string>
+    <string name="analyzer_to_free">%1$s to free</string>
+    <string name="analyzer_move">Move</string>
+    <string name="analyzer_delete">Delete</string>
+    <string name="analyzer_moved_to_clipboard">On the clipboard: open a folder and paste</string>
+    <string name="analyzer_select_row">Select %1$s</string>
+    <string name="analyzer_empty_folder">Nothing in this folder</string>
+    <string name="file_kind_image">Image file</string>
+    <string name="file_kind_audio">Audio file</string>
+    <string name="file_kind_video">Video file</string>
+    <string name="file_kind_text">Text file</string>
+    <string name="file_kind_code">Code file</string>
+    <string name="file_kind_document">Document</string>
+    <string name="file_kind_pdf">PDF document</string>
+    <string name="file_kind_archive">Archive</string>
+    <string name="file_kind_apk">Installer (APK)</string>
+    <string name="file_kind_other">File</string>
 </resources>

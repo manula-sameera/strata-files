@@ -200,3 +200,31 @@ Known gaps:
   existing one.
 - Still open from earlier milestones: tablet two-pane layout (designed on the canvas, not built), the ringtone
   picker role for other apps, Chromecast, and the remaining items listed under M1–M4.
+
+## M6 — redesign (done, pending a test on a real device)
+
+New navigation and look from the design canvas (Material You): every section is a tab with swipe between tabs and
+no bottom bar, plus the screens below.
+
+- [x] Tabs for every section (Home, folders, Recent, Network, Tools, Analyser), swipe between them
+- [x] Home tab: storage cards, categories, recent files, tools grid
+- [x] Folder badges: system folders and the app that owns a folder (Android/data and similar, with per-folder override)
+- [x] Clipboard: right-edge handle and sheet; several clips, paste each or all
+- [x] Analyser "All files": drill down through the scan's folder sizes, share bars behind rows, breadcrumb, folder vs
+      used vs free bar, multi-select Move (puts a cut clip on the clipboard) and Delete (recycle bin task; sizes
+      update without a rescan)
+- [x] Memory check: 21 tabs open and swiped through, `dumpsys meminfo` TOTAL PSS 211 MB (Java heap 28 MB, native
+      heap 54 MB) on the emulator, against about 205 MB for the reference app
+
+Known gaps:
+- Folder badges resolve per row and are not cached by path, so they pop in when scrolling a large folder.
+- Home data refreshes only when the Home page recomposes, not while it stays on screen.
+- The clipboard handle is 30 dp wide, below the 48 dp touch target.
+- The analyser opens on the summary again after swiping away from its tab (the open detail view and drill-down
+  position are not kept).
+- All files: the open folder's files are listed from disk when it opens and are not re-read if they change outside the
+  app; percentages are relative to the current scan root, so they rise after a delete.
+- The memory run used 21 tabs that all showed the same folder (Internal root), not 20 different folders.
+- Not run on a device yet: everything above is checked on the emulator only.
+- The design canvas has not been updated: the build differs from the "Analyser: All files" artboard in using the
+  top bar's back arrow (to the summary) instead of a second one in the breadcrumb row.

@@ -364,6 +364,13 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    /** Puts [paths] (listed in [from]) on the clipboard as a cut clip, for screens that select outside the explorer. */
+    fun cutPaths(paths: List<VfsPath>, from: VfsPath) {
+        if (paths.isEmpty()) return
+        val id = nextClipId++
+        _state.update { it.copy(clips = it.clips.adding(Clip(id, paths, cut = true, from = from))) }
+    }
+
     fun removeClip(id: Long) = _state.update { it.copy(clips = it.clips.afterPaste(setOf(id))) }
 
     fun clearClips() = _state.update { it.copy(clips = emptyList()) }

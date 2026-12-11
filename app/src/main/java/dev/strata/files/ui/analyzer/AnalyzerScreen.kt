@@ -21,6 +21,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.AlertDialog
@@ -47,14 +48,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import android.os.StatFs
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.strata.files.analysis.AnalysisState
 import dev.strata.files.analyzer.JunkKind
+import dev.strata.files.R
 import dev.strata.files.app
+import dev.strata.files.storage.StorageRoots
 import dev.strata.files.data.AppSettings
 import dev.strata.files.tasks.startDelete
 import dev.strata.files.ui.components.SimpleEntryRow
@@ -66,14 +71,21 @@ import dev.strata.files.vfs.FileCategory
 import dev.strata.files.vfs.VfsEntry
 import dev.strata.files.vfs.VfsPath
 
-enum class AnalyzerView { SUMMARY, LARGE, DUPLICATES, JUNK, NEW, REVIEW }
+enum class AnalyzerView { SUMMARY, LARGE, DUPLICATES, JUNK, NEW, REVIEW, ALL_FILES }
 
 /** One deletable line in a detail list. */
 private data class Item(val entry: VfsEntry, val bytes: Long, val note: String, val group: String? = null)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AnalyzerScreen(root: VfsPath, initial: AnalyzerView, onBack: () -> Unit, onOpenFolder: (VfsPath) -> Unit) {
+fun AnalyzerScreen(
+    root: VfsPath,
+    initial: AnalyzerView,
+    onBack: () -> Unit,
+    onOpenFolder: (VfsPath) -> Unit,
+    onOpenFile: (VfsEntry) -> Unit = {},
+    onMove: (List<VfsPath>, VfsPath) -> Unit = { _, _ -> },
+) {
     val context = LocalContext.current
     val c = context.app
     val state by c.analysis.state.collectAsStateWithLifecycle()
@@ -125,6 +137,22 @@ fun AnalyzerScreen(root: VfsPath, initial: AnalyzerView, onBack: () -> Unit, onO
             when {
                 report == null && state.error != null -> Message(state.error!!, onRetry = { c.analysis.scan(root) })
                 report == null -> Unit
+                view == AnalyzerView.ALL_FILES -> {
+                    val volume = remember(root) {
+                        if (root.scheme != VfsPath.SCHEME_FILE) null
+                        else runCatching { StorageRoots.rootOf(context, root)?.path?.path?.let { StatFs(it) } }.getOrNull()
+                    }
+                    AllFilesView(
+                        tree = report.tree,
+                        volumeUsed = volume?.let { it.totalBytes - it.availableBytes } ?: 0L,
+                        volumeFree = volume?.availableBytes ?: 0L,
+                        onOpenFile = onOpenFile,
+                        onDeleted = c.analysis::forget,
+                        useTrash = settings.useTrash && root.scheme == VfsPath.SCHEME_FILE,
+                        folderApps = settings.folderApps,
+                        onMove = onMove,
+                    )
+                }
                 view == AnalyzerView.SUMMARY -> Summary(state, onView = { view = it }, onOpenFolder = onOpenFolder)
                 else -> DetailList(
                     items = itemsFor(context, state, view),
@@ -148,6 +176,7 @@ private fun AnalyzerView.title() = when (this) {
     AnalyzerView.JUNK -> "Junk"
     AnalyzerView.NEW -> "New this week"
     AnalyzerView.REVIEW -> "Review"
+    AnalyzerView.ALL_FILES -> "All files"
 }
 
 private fun subtitle(context: android.content.Context, s: AnalysisState, root: VfsPath): String {
@@ -198,6 +227,9 @@ private fun Summary(s: AnalysisState, onView: (AnalyzerView) -> Unit, onOpenFold
                     Card("New this week", "${r.newFiles.size} files", context.size(r.newFileBytes), Icons.Default.Schedule, FileCategory.AUDIO, Modifier.weight(1f)) { onView(AnalyzerView.NEW) }
                 }
             }
+        }
+        item {
+            Card(stringResource(R.string.analyzer_all_files), stringResource(R.string.analyzer_all_files_meta), context.size(r.tree.bytes), Icons.Default.Folder, FileCategory.FOLDER, Modifier.fillMaxWidth()) { onView(AnalyzerView.ALL_FILES) }
         }
         if (r.biggestFolders.isNotEmpty()) item {
             val max = r.biggestFolders.first().bytes.coerceAtLeast(1)
@@ -263,7 +295,7 @@ private fun itemsFor(context: android.content.Context, s: AnalysisState, view: A
         AnalyzerView.JUNK -> junk
         AnalyzerView.DUPLICATES -> dups
         AnalyzerView.REVIEW -> junk.map { it.copy(group = "Junk#j") } + dups
-        AnalyzerView.SUMMARY -> emptyList()
+        AnalyzerView.SUMMARY, AnalyzerView.ALL_FILES -> emptyList()
     }
 }
 

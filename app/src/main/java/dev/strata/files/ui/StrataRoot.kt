@@ -404,7 +404,7 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
                             )
                             TabKind.ANALYZER -> Box(m) {
                                 // The tab's back arrow on the summary closes the tab.
-                                AnalyzerScreen(root = tab.dir, initial = analyzerStart, onBack = { explorer.closeTab(tab.id) }, onOpenFolder = ::browse)
+                                AnalyzerScreen(root = tab.dir, initial = analyzerStart, onBack = { explorer.closeTab(tab.id) }, onOpenFolder = ::browse, onOpenFile = { openFile(it) }, onMove = explorer::cutPaths)
                                 // A detail view asked for from Tools opens once; later visits start on the summary.
                                 LaunchedEffect(Unit) { analyzerStart = AnalyzerView.SUMMARY }
                             }
