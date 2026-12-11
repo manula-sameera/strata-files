@@ -1,0 +1,54 @@
+name: Release APK
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Android SDK packages
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" "build-tools;37.0.0" > /dev/null
+      - uses: ./.github/actions/release-signing
+        with:
+          keystore-base64: ${{ secrets.KEYSTORE_BASE64 }}
+          keystore-password: ${{ secrets.KEYSTORE_PASSWORD }}
+          key-alias: ${{ secrets.KEY_ALIAS }}
+          key-password: ${{ secrets.KEY_PASSWORD }}
+      - name: Build signed release APK (R8)
+        run: ./gradlew :app:assembleRelease --no-configuration-cache
+      - name: Check signature and name the APK
+        id: apk
+        run: |
+          src=$(ls app/build/outputs/apk/release/*.apk | grep -v unsigned | head -n1)
+          if [ -z "$src" ]; then echo "::error::No signed release APK was built"; exit 1; fi
+          "$ANDROID_HOME"/build-tools/37.0.0/apksigner verify --print-certs "$src" | grep -i "certificate DN"
+          name="strata-files-${GITHUB_REF_NAME//\//-}.apk"
+          cp "$src" "$name"
+          echo "path=$name" >> "$GITHUB_OUTPUT"
+      - name: Remove signing material
+        if: always()
+        run: rm -f local.properties "$RUNNER_TEMP/release.keystore"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-apk
+          path: ${{ steps.apk.outputs.path }}
+      - name: Attach APK to the GitHub release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 \
+            || gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --generate-notes
+          gh release upload "$GITHUB_REF_NAME" "${{ steps.apk.outputs.path }}" --clobber

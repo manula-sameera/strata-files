@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -28,8 +30,25 @@ android {
         manifestPlaceholders["appAuthRedirectScheme"] = "dev.strata.files"
     }
 
+    // Release signing comes from local.properties (RELEASE_STORE_FILE, RELEASE_STORE_PASSWORD, RELEASE_KEY_ALIAS,
+    // RELEASE_KEY_PASSWORD), written by the release-signing action in CI. Without them the release APK is unsigned.
+    val localProps = Properties().apply {
+        val file = rootProject.file("local.properties")
+        if (file.isFile) file.inputStream().use { load(it) }
+    }
+    val releaseStoreFile = localProps.getProperty("RELEASE_STORE_FILE")?.takeIf { it.isNotBlank() }
+    val releaseSigning = releaseStoreFile?.let {
+        signingConfigs.create("release") {
+            storeFile = file(it)
+            storePassword = localProps.getProperty("RELEASE_STORE_PASSWORD")
+            keyAlias = localProps.getProperty("RELEASE_KEY_ALIAS")
+            keyPassword = localProps.getProperty("RELEASE_KEY_PASSWORD")
+        }
+    }
+
     buildTypes {
         release {
+            releaseSigning?.let { signingConfig = it }
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
