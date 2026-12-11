@@ -1,0 +1,118 @@
+package dev.strata.files.net.transfer
+
+import dev.strata.files.vfs.Vfs
+import dev.strata.files.vfs.VfsPath
+import dev.strata.files.vfs.local.LocalFileSystem
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+import java.io.InputStream
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
+import kotlin.random.Random
+
+class TransferTest {
+    @get:Rule val tmp = TemporaryFolder()
+    private val vfs = Vfs(listOf(LocalFileSystem()))
+
+    private fun local(f: File) = VfsPath.local(f.absolutePath)
+
+    /** Runs a receiver and a sender against each other on localhost. */
+    private fun run(
+        items: List<File>,
+        accept: Boolean = true,
+        senderConfirms: Boolean = true,
+        wrapSenderSocket: (Socket) -> Socket = { it },
+    ): Triple<Result<Int>, Result<List<VfsPath>>, Pair<String?, String?>> = runBlocking(Dispatchers.IO) {
+        val inbox = tmp.newFolder("inbox-${Random.nextInt(1_000_000)}")
+        ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { server ->
+            var senderCode: String? = null
+            var receiverCode: String? = null
+            val recv = async {
+                runCatching {
+                    TransferReceiver(vfs).receive(server.accept(), "Tablet", local(inbox), { code, _ -> receiverCode = code; accept })
+                }
+            }
+            val sent = runCatching {
+                TransferSender(vfs).send(
+                    wrapSenderSocket(Socket(InetAddress.getLoopbackAddress(), server.localPort)), "Phone", items.map { local(it) },
+                    { code, peer -> senderCode = code; assertEquals("Tablet", peer); senderConfirms },
+                )
+            }
+            Triple(sent, recv.await(), senderCode to receiverCode)
+        }
+    }
+
+    @Test fun sendsFilesAndFoldersWithMatchingCodes() {
+        val src = tmp.newFolder("src")
+        val big = Random(1).nextBytes(300_000)
+        File(src, "big.bin").writeBytes(big)
+        File(src, "album/sub").mkdirs()
+        File(src, "album/sub/a.txt").writeText("hello")
+        File(src, "album/b.txt").writeText("")
+
+        val (sent, received, codes) = run(listOf(File(src, "big.bin"), File(src, "album")))
+        assertEquals(3, sent.getOrThrow())
+        val paths = received.getOrThrow()
+        assertEquals(3, paths.size)
+        assertEquals(codes.first, codes.second)
+        assertTrue(codes.first!!.matches(Regex("\\d{4}")))
+        val inbox = File(paths.first().path).parentFile
+        assertArrayEquals(big, File(inbox, "big.bin").readBytes())
+        assertEquals("hello", File(inbox, "album/sub/a.txt").readText())
+        assertEquals(0L, File(inbox, "album/b.txt").length())
+    }
+
+    @Test fun declineStopsSender() {
+        val f = tmp.newFile("x.txt").apply { writeText("x") }
+        val (sent, received, _) = run(listOf(f), accept = false)
+        assertTrue(sent.exceptionOrNull() is TransferException)
+        assertEquals(emptyList<VfsPath>(), received.getOrThrow())
+    }
+
+    @Test fun senderCancellingPairingSendsNothing() {
+        val f = tmp.newFile("y.txt").apply { writeText("y") }
+        val (sent, received, _) = run(listOf(f), senderConfirms = false)
+        assertTrue(sent.isFailure)
+        assertTrue(received.isFailure) // connection closed before the offer
+    }
+
+    @Test fun tamperedDataIsDetected() {
+        val f = tmp.newFile("z.bin").apply { writeBytes(Random(2).nextBytes(200_000)) }
+        // Flip one byte the sender writes well after the handshake.
+        val (_, received, _) = run(listOf(f)) { s -> CorruptingSocket(s, flipAt = 150_000) }
+        assertTrue(received.exceptionOrNull()?.message?.contains("changed") == true)
+    }
+
+    @Test fun offerPathsAreSanitised() {
+        assertEquals("etc/passwd", TransferPaths.sanitize("../../etc/passwd"))
+        assertEquals("a/b", TransferPaths.sanitize("/a\\b"))
+        assertEquals("file", TransferPaths.sanitize(".."))
+        val decoded = decodeOffer(encodeOffer(Offer("p", listOf(OfferedFile("../evil.sh", 3)))))
+        assertEquals("evil.sh", decoded.files.single().path)
+    }
+}
+
+/** Socket whose output stream flips one byte at [flipAt], to simulate tampering on the network. */
+private class CorruptingSocket(private val inner: Socket, private val flipAt: Long) : Socket() {
+    override fun getInputStream(): InputStream = inner.getInputStream()
+    override fun getOutputStream(): java.io.OutputStream = object : java.io.FilterOutputStream(inner.getOutputStream()) {
+        var pos = 0L
+        override fun write(b: Int) {
+            out.write(if (pos++ == flipAt) b xor 0x01 else b)
+        }
+        override fun write(b: ByteArray, off: Int, len: Int) {
+            for (i in off until off + len) write(b[i].toInt())
+        }
+    }
+    override fun close() = inner.close()
+}
+

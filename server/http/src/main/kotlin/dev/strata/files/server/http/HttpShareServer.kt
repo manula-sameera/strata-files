@@ -37,6 +37,11 @@ class HttpShareServer(
     val token: String = newToken(),
     private val port: Int = 0,
     private val showHidden: Boolean = false,
+    /**
+     * When set, only this one file directly inside [root] is served and folder listings are refused.
+     * Used for casting, so a TV gets exactly the file it plays and nothing else.
+     */
+    private val onlyFile: String? = null,
 ) {
     init {
         require(!bindAddress.isAnyLocalAddress) { "bind to one interface, not all of them" }
@@ -173,6 +178,10 @@ class HttpShareServer(
         val trailingSlash = pathPart.endsWith("/")
         val names = rest.filter { it.isNotEmpty() }.map { decode(it) ?: return respondText(out, 400, "Bad request", head) }
         if (names.any { it == "." || it == ".." || '/' in it || '\\' in it || '\u0000' in it || (!showHidden && it.startsWith(".")) }) {
+            respondText(out, 404, "Not found", head)
+            return
+        }
+        if (onlyFile != null && names != listOf(onlyFile)) {
             respondText(out, 404, "Not found", head)
             return
         }

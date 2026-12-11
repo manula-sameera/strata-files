@@ -63,6 +63,9 @@ dependencies {
     implementation(project(":net:webdav"))
     implementation(project(":server:ftp"))
     implementation(project(":server:http"))
+    implementation(project(":net:download"))
+    implementation(project(":net:upnp"))
+    implementation(project(":net:transfer"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
@@ -77,6 +80,8 @@ dependencies {
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.ui)
     implementation(libs.media3.session)
+    implementation(libs.media3.transformer)
+    implementation(libs.media3.effect)
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.libsu.core)
