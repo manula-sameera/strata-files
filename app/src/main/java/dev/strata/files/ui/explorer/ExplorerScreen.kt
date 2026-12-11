@@ -103,9 +103,13 @@ import dev.strata.files.ui.OpenAs
 import dev.strata.files.util.FileOpener
 import dev.strata.files.util.PathNames
 import dev.strata.files.util.Shortcuts
+import dev.strata.files.vfs.FileTypes
+import dev.strata.files.vfs.FileCategory
 import dev.strata.files.vfs.SortKey
 import dev.strata.files.vfs.VfsEntry
 import dev.strata.files.vfs.VfsPath
+
+private val castable = setOf(FileCategory.VIDEO, FileCategory.AUDIO, FileCategory.IMAGE)
 
 private sealed interface NameDialog {
     data object NewFolder : NameDialog
@@ -124,6 +128,8 @@ fun ExplorerScreen(
     onAnalyze: (VfsPath) -> Unit,
     onGesture: () -> Unit,
     modifier: Modifier = Modifier,
+    onCast: (VfsEntry) -> Unit = {},
+    onSendToDevice: (List<VfsPath>) -> Unit = {},
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -223,6 +229,12 @@ fun ExplorerScreen(
                     onMove = { vm.copySelection(cut = true) },
                     onShare = { withLocal(state.selectedEntries) { FileOpener.share(context, it) } },
                     onBluetooth = { withLocal(state.selectedEntries) { FileOpener.sendViaBluetooth(context, it) } },
+                    onCast = state.selectedEntries.singleOrNull()
+                        ?.takeIf { it.path.scheme == VfsPath.SCHEME_FILE && FileTypes.categoryOf(it.name) in castable }
+                        ?.let { e -> { vm.clearSelection(); onCast(e) } },
+                    onSendToDevice = if (state.selectedEntries.all { it.path.scheme == VfsPath.SCHEME_FILE }) {
+                        { val paths = state.selectedEntries.map { it.path }; vm.clearSelection(); onSendToDevice(paths) }
+                    } else null,
                     // No recycle bin on a server: confirm a permanent delete instead.
                     onTrash = { confirmDelete = remoteDir },
                     onDeleteForever = { confirmDelete = true },

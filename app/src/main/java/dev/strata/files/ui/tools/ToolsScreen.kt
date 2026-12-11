@@ -26,6 +26,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Cast
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.PhonelinkRing
 import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -86,6 +88,9 @@ fun ToolsScreen(
     onGestures: () -> Unit,
     onAnalyze: (AnalyzerView) -> Unit,
     modifier: Modifier = Modifier,
+    onDownloads: () -> Unit = {},
+    onCast: () -> Unit = {},
+    onTransfer: () -> Unit = {},
 ) {
     val context = LocalContext.current
     var root by remember { mutableStateOf<StorageRoot?>(null) }
@@ -106,7 +111,9 @@ fun ToolsScreen(
         Tool("Duplicates", Icons.Default.ContentCopy, FileCategory.DOCUMENT) { onAnalyze(AnalyzerView.DUPLICATES) },
         Tool("FTP server", Icons.Default.Dns, FileCategory.ARCHIVE, onFtpServer),
         Tool("Share link", Icons.AutoMirrored.Filled.Send, FileCategory.IMAGE, onHttpShare),
-        Tool("Cast", Icons.Default.Cast, FileCategory.VIDEO, null),
+        Tool("Cast", Icons.Default.Cast, FileCategory.VIDEO, onCast),
+        Tool("Send files", Icons.Default.PhonelinkRing, FileCategory.IMAGE, onTransfer),
+        Tool("Downloads", Icons.Default.Download, FileCategory.FOLDER, onDownloads),
         Tool("Backup", Icons.Default.Backup, FileCategory.APK, onBackup),
         Tool("Encrypt", Icons.Default.Lock, FileCategory.AUDIO, onEncrypt),
         Tool("Root", Icons.Default.Security, FileCategory.PDF, onRoot),

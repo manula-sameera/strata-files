@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.PhonelinkRing
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Stop
@@ -66,6 +67,7 @@ fun NetworkScreen(
     onFtpServer: () -> Unit,
     onHttpShare: () -> Unit,
     modifier: Modifier = Modifier,
+    onTransfer: () -> Unit = {},
     vm: NetworkViewModel = viewModel(),
 ) {
     val locations by vm.locations.collectAsStateWithLifecycle()
@@ -100,6 +102,7 @@ fun NetworkScreen(
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 ShareTile(Icons.Default.WifiTethering, "FTP server", Modifier.weight(1f), onFtpServer)
                 ShareTile(Icons.Default.Link, "Share link", Modifier.weight(1f), onHttpShare)
+                ShareTile(Icons.Default.PhonelinkRing, "Send files", Modifier.weight(1f), onTransfer)
             }
         }
         item {

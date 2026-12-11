@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
@@ -28,7 +29,7 @@ import java.io.File
 /** Plays the tapped video and continues through the other videos of its folder. */
 @OptIn(UnstableApi::class)
 @Composable
-fun VideoPlayer(videos: List<VfsEntry>, startIndex: Int, onBack: () -> Unit) {
+fun VideoPlayer(videos: List<VfsEntry>, startIndex: Int, onBack: () -> Unit, onCast: ((VfsEntry) -> Unit)? = null) {
     val context = LocalContext.current
     val player = remember {
         ExoPlayer.Builder(context).build().apply {
@@ -54,6 +55,12 @@ fun VideoPlayer(videos: List<VfsEntry>, startIndex: Int, onBack: () -> Unit) {
         )
         IconButton(onClick = onBack, modifier = Modifier.align(Alignment.TopStart).statusBarsPadding()) {
             Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White)
+        }
+        if (onCast != null) {
+            IconButton(
+                onClick = { player.pause(); videos.getOrNull(player.currentMediaItemIndex)?.let(onCast) },
+                modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding(),
+            ) { Icon(Icons.Default.Cast, "Play on TV", tint = Color.White) }
         }
     }
 }

@@ -68,6 +68,9 @@ import dev.strata.files.ui.settings.SettingsScreen
 import dev.strata.files.ui.tasks.TasksSheet
 import dev.strata.files.ui.tools.ToolsScreen
 import dev.strata.files.ui.trash.TrashScreen
+import dev.strata.files.ui.cast.CastSheet
+import dev.strata.files.ui.downloads.DownloadsScreen
+import dev.strata.files.ui.transfer.TransferScreen
 import dev.strata.files.ui.viewer.AudioPlayerScreen
 import dev.strata.files.ui.viewer.HexViewer
 import dev.strata.files.ui.viewer.ImageViewer
@@ -121,7 +124,12 @@ private sealed interface Overlay {
     data object DrawGesture : Overlay
     data object Gestures : Overlay
     data class Analyzer(val root: VfsPath, val view: AnalyzerView) : Overlay
+    data object Downloads : Overlay
+    data class Transfer(val items: List<VfsPath>) : Overlay
 }
+
+/** The cast sheet: [entry] is the file to play, or null to show only the running session's controls. */
+private data class CastRequest(val entry: VfsEntry?)
 
 @Composable
 fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
@@ -158,6 +166,7 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
     var section by rememberSaveable { mutableStateOf(Section.BROWSE) }
     var overlay by remember { mutableStateOf<Overlay?>(null) }
     var showTasks by rememberSaveable { mutableStateOf(false) }
+    var castRequest by remember { mutableStateOf<CastRequest?>(null) }
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
 
@@ -270,7 +279,7 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
         when (val o = overlay) {
             is Overlay.Search -> SearchScreen(o.root, onBack = { overlay = null }, onOpenFolder = ::browse, onOpenFile = { openFile(it) })
             is Overlay.Images -> ImageViewer(o.items, o.index, onBack = { overlay = null })
-            is Overlay.Video -> VideoPlayer(o.items, o.index, onBack = { overlay = null })
+            is Overlay.Video -> VideoPlayer(o.items, o.index, onBack = { overlay = null }, onCast = { castRequest = CastRequest(it) })
             is Overlay.Audio -> AudioPlayerScreen(o.queue, o.index, onBack = { overlay = null })
             is Overlay.Editor -> TextEditor(o.path, o.readOnly, onBack = { overlay = null }, onOpenHex = { overlay = Overlay.Hex(o.path) })
             is Overlay.Hex -> HexViewer(o.path, onBack = { overlay = null })
@@ -285,6 +294,13 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
             Overlay.Gestures -> GesturesScreen(onBack = { overlay = null }, onTry = { overlay = Overlay.DrawGesture })
             Overlay.Hidden -> HiddenListScreen(onBack = { overlay = null }, onOpenFolder = ::browse)
             is Overlay.Analyzer -> AnalyzerScreen(o.root, o.view, onBack = { overlay = null }, onOpenFolder = ::browse)
+            Overlay.Downloads -> DownloadsScreen(onBack = { overlay = null }, onOpen = { p -> openFile(VfsEntry(p, false, java.io.File(p.path).length(), System.currentTimeMillis())) })
+            is Overlay.Transfer -> TransferScreen(
+                items = o.items,
+                onBack = { overlay = null },
+                onPickFiles = { overlay = null; section = Section.BROWSE; explorer.toast("Select files, then More › Send to device") },
+                onMakeLink = { overlay = Overlay.HttpShare },
+            )
             null -> Scaffold(
                 bottomBar = {
                     NavigationBar {
@@ -310,6 +326,8 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
                         onOpenFile = { e, how -> openFile(e, how) },
                         onAnalyze = { overlay = Overlay.Analyzer(it, AnalyzerView.SUMMARY) },
                         onGesture = { overlay = Overlay.DrawGesture },
+                        onCast = { castRequest = CastRequest(it) },
+                        onSendToDevice = { overlay = Overlay.Transfer(it) },
                         modifier = m,
                     )
                     Section.RECENT -> RecentScreen(onOpenFolder = ::browse, onOpenFile = { openFile(it) }, modifier = m)
@@ -318,6 +336,7 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
                         onFtpServer = { overlay = Overlay.FtpServer },
                         onHttpShare = { overlay = Overlay.HttpShare },
                         modifier = m,
+                        onTransfer = { overlay = Overlay.Transfer(emptyList()) },
                     )
                     Section.TOOLS -> ToolsScreen(
                         onTrash = { overlay = Overlay.Trash },
@@ -337,6 +356,9 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
                             else { overlay = Overlay.Settings; android.widget.Toast.makeText(context, "Turn on Root access under Advanced first", android.widget.Toast.LENGTH_LONG).show() }
                         },
                         onAnalyze = { view -> overlay = Overlay.Analyzer(VfsPath.local(StorageAccess.primaryStoragePath()), view) },
+                        onDownloads = { overlay = Overlay.Downloads },
+                        onCast = { castRequest = CastRequest(null) },
+                        onTransfer = { overlay = Overlay.Transfer(emptyList()) },
                         modifier = m,
                     )
                 }
@@ -345,6 +367,7 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
     }
 
     if (showTasks) TasksSheet(onDismiss = { showTasks = false })
+    castRequest?.let { req -> CastSheet(req.entry, onDismiss = { castRequest = null }) }
     // Host key / certificate questions can come from any screen that touches a server.
     TrustDialog()
 }

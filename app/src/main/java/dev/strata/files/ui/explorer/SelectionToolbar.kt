@@ -48,6 +48,8 @@ import androidx.compose.material.icons.filled.DataObject
 import androidx.compose.material.icons.filled.AddToHomeScreen
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Bluetooth
+import androidx.compose.material.icons.filled.Cast
+import androidx.compose.material.icons.filled.PhonelinkRing
 import dev.strata.files.vfs.VfsEntry
 
 /** Dark floating toolbar shown while items are selected (design canvas: "Selection + paste"). */
@@ -75,6 +77,8 @@ fun SelectionToolbar(
     onEncrypt: (() -> Unit)? = null,
     onDecrypt: (() -> Unit)? = null,
     onHide: (() -> Unit)? = null,
+    onCast: (() -> Unit)? = null,
+    onSendToDevice: (() -> Unit)? = null,
     /** Inside an archive: only copy-out, share, extract and properties make sense. */
     readOnly: Boolean = false,
 ) {
@@ -104,6 +108,12 @@ fun SelectionToolbar(
                                 DropdownMenuItem(text = { Text("Open as hex") }, leadingIcon = { Icon(Icons.Default.DataObject, null) }, onClick = { more = false; onOpenAs(OpenAs.HEX) })
                             }
                         }
+                    }
+                    if (onCast != null && !readOnly) {
+                        DropdownMenuItem(text = { Text("Play on TV") }, leadingIcon = { Icon(Icons.Default.Cast, null) }, onClick = { more = false; onCast() })
+                    }
+                    if (onSendToDevice != null && !readOnly) {
+                        DropdownMenuItem(text = { Text("Send to device") }, leadingIcon = { Icon(Icons.Default.PhonelinkRing, null) }, onClick = { more = false; onSendToDevice() })
                     }
                     if (onBluetooth != null && !readOnly) {
                         DropdownMenuItem(text = { Text("Send via Bluetooth") }, leadingIcon = { Icon(Icons.Default.Bluetooth, null) }, onClick = { more = false; onBluetooth() })
