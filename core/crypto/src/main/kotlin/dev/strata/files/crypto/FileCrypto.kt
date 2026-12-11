@@ -21,6 +21,7 @@ import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.PBEKeySpec
 import javax.crypto.spec.SecretKeySpec
+import dev.strata.files.vfs.bestEffort
 
 /** Thrown when decryption fails on the first chunk: almost always a wrong password. */
 class WrongPasswordException : IOException("Wrong password, or the file is damaged")
@@ -276,7 +277,7 @@ object FileCrypto {
             if (dst.stat(target) == null) dst.openOutput(target).close()
             ok = true
         } finally {
-            if (!ok) runCatching { dst.delete(target, recursive = false) }
+            if (!ok) bestEffort { dst.delete(target, recursive = false) }
         }
     }
 

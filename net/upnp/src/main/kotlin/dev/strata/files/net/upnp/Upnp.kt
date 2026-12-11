@@ -16,9 +16,10 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.MulticastSocket
 import java.net.SocketTimeoutException
-import java.net.URL
+import java.net.URI
 import java.util.concurrent.TimeUnit
 import javax.xml.parsers.DocumentBuilderFactory
+import javax.xml.parsers.ParserConfigurationException
 
 /** A DLNA/UPnP media renderer (TV, speaker) found on the network. */
 data class Renderer(
@@ -74,7 +75,7 @@ class Upnp(
                     val headers = parseSsdp(String(packet.data, 0, packet.length, Charsets.UTF_8)) ?: continue
                     val location = headers["location"] ?: continue
                     // Only follow description URLs on the host that answered (no redirect elsewhere).
-                    val locHost = runCatching { URL(location).host }.getOrNull() ?: continue
+                    val locHost = runCatching { URI(location).host }.getOrNull() ?: continue
                     if (InetAddress.getByName(locHost) != packet.address) continue
                     if (!seenLocations.add(location)) continue
                     val r = runCatching { describe(location) }.getOrNull() ?: continue
@@ -178,8 +179,8 @@ class Upnp(
             val factory = DocumentBuilderFactory.newInstance().apply {
                 isNamespaceAware = false
                 // No external entities or DTDs from devices on the network.
-                runCatching { setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
-                runCatching { setFeature("http://xml.org/sax/features/external-general-entities", false) }
+                trySetFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+                trySetFeature("http://xml.org/sax/features/external-general-entities", false)
                 isExpandEntityReferences = false
             }
             val doc = factory.newDocumentBuilder().parse(xml.byteInputStream())
@@ -204,7 +205,12 @@ class Upnp(
             return null
         }
 
-        fun resolve(base: String, path: String): String = URL(URL(base), path).toString()
+        fun resolve(base: String, path: String): String {
+            val b = URI(base)
+            // URI.resolve would glue a relative path straight onto the authority when the base has no path.
+            val root = if (b.rawPath.isNullOrEmpty()) URI(b.scheme, b.rawAuthority, "/", null, null) else b
+            return root.resolve(path).toString()
+        }
 
         /** Minimal DIDL-Lite so renderers know the title and type of what they play. */
         fun didl(uri: String, title: String, mime: String): String {
@@ -261,5 +267,14 @@ class Upnp(
             }
             return out
         }
+    }
+}
+
+/** Sets a parser feature; parsers that don't know it reject it, and then the other hardening settings still apply. */
+private fun DocumentBuilderFactory.trySetFeature(name: String, value: Boolean) {
+    try {
+        setFeature(name, value)
+    } catch (_: ParserConfigurationException) {
+        // feature not supported by this parser
     }
 }

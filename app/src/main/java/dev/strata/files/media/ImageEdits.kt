@@ -162,9 +162,9 @@ object ImageEdits {
             @Suppress("DEPRECATION") BitmapRegionDecoder.newInstance(file.path, false)
         }
         try {
-            decoder?.decodeRegion(region, opts)
+            decoder.decodeRegion(region, opts)
         } finally {
-            decoder?.recycle()
+            decoder.recycle()
         }
     } catch (_: IOException) {
         null

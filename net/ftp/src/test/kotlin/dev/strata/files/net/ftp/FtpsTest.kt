@@ -47,8 +47,8 @@ class FtpsTest {
             keytool, "-genkeypair", "-alias", "ftp", "-keyalg", "RSA", "-keysize", "2048", "-validity", "2",
             "-dname", "CN=strata-test", "-keystore", ks.absolutePath, "-storetype", "PKCS12", "-storepass", "changeit",
         ).redirectErrorStream(true).start()
-        proc.inputStream.readBytes()
-        check(proc.waitFor() == 0) { "keytool failed" }
+        val output = proc.inputStream.readBytes().decodeToString()
+        check(proc.waitFor() == 0) { "keytool failed: $output" }
 
         port = ServerSocket(0).use { it.localPort }
         val ssl = SslConfigurationFactory().apply {

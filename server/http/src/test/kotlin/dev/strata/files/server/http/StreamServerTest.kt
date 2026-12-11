@@ -15,7 +15,7 @@ import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.InetAddress
-import java.net.URL
+import java.net.URI
 
 class StreamServerTest {
     @get:Rule val tmp = TemporaryFolder()
@@ -39,7 +39,7 @@ class StreamServerTest {
     private class Reply(val status: Int, val headers: Map<String, String>, val body: ByteArray)
 
     private fun get(url: String, method: String = "GET", range: String? = null): Reply {
-        val c = URL(url).openConnection() as HttpURLConnection
+        val c = URI(url).toURL().openConnection() as HttpURLConnection
         c.requestMethod = method
         if (range != null) c.setRequestProperty("Range", range)
         val status = c.responseCode

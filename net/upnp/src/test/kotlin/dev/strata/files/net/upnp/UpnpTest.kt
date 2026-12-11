@@ -94,4 +94,11 @@ class UpnpTest {
         assertEquals("1:02:03", Upnp.formatTime(3_723_000))
         assertEquals(0L, Upnp.parseTime("NOT_IMPLEMENTED"))
     }
+
+    @Test fun resolvesControlUrlsLikeABrowser() {
+        assertEquals("http://10.0.0.5:8080/rc/control", Upnp.resolve("http://10.0.0.5:8080/desc.xml", "/rc/control"))
+        assertEquals("http://10.0.0.5:8080/dev/rc", Upnp.resolve("http://10.0.0.5:8080/dev/desc.xml", "rc"))
+        assertEquals("http://10.0.0.5:8080/rc", Upnp.resolve("http://10.0.0.5:8080", "rc"))
+        assertEquals("http://other:1/x", Upnp.resolve("http://10.0.0.5:8080/desc.xml", "http://other:1/x"))
+    }
 }

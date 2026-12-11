@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
+import dev.strata.files.vfs.bestEffort
 
 enum class ServerKind(val label: String) { FTP("FTP server"), HTTP("Share link") }
 
@@ -154,7 +155,7 @@ class ServerManager(private val context: Context, private val scope: CoroutineSc
                 }
             }
         }
-        runCatching {
+        bestEffort {
             cm?.registerNetworkCallback(NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(), cb)
             callback = cb
         }
@@ -167,7 +168,7 @@ class ServerManager(private val context: Context, private val scope: CoroutineSc
     }
 
     private fun unwatch() {
-        callback?.let { cb -> runCatching { context.getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(cb) } }
+        callback?.let { cb -> bestEffort { context.getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(cb) } }
         callback = null
         monitor?.cancel()
         monitor = null

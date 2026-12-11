@@ -47,9 +47,9 @@ object Archives {
     internal fun decompressor(format: ArchiveFormat, raw: InputStream): InputStream {
         val b = BufferedInputStream(raw)
         return when (format) {
-            ArchiveFormat.TAR_GZ, ArchiveFormat.GZ -> GzipCompressorInputStream(b, true)
+            ArchiveFormat.TAR_GZ, ArchiveFormat.GZ -> GzipCompressorInputStream.builder().setInputStream(b).setDecompressConcatenated(true).get()
             ArchiveFormat.TAR_BZ2, ArchiveFormat.BZ2 -> BZip2CompressorInputStream(b, true)
-            ArchiveFormat.TAR_XZ, ArchiveFormat.XZ -> XZCompressorInputStream(b, true)
+            ArchiveFormat.TAR_XZ, ArchiveFormat.XZ -> XZCompressorInputStream.builder().setInputStream(b).setDecompressConcatenated(true).get()
             else -> b
         }
     }

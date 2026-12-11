@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -41,6 +42,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
@@ -48,7 +50,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -58,6 +59,7 @@ import dev.strata.files.syntax.Token
 import dev.strata.files.vfs.VfsPath
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.nio.ByteBuffer
@@ -75,26 +77,27 @@ fun TextEditor(path: VfsPath, readOnly: Boolean, onBack: () -> Unit, onOpenHex: 
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     var loaded by remember { mutableStateOf<Loaded?>(null) }
-    var value by remember { mutableStateOf(TextFieldValue("")) }
+    val editor = remember { TextFieldState() }
     var saved by remember { mutableStateOf("") }
     var wrap by remember { mutableStateOf(true) }
     var findOpen by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var confirmDiscard by remember { mutableStateOf(false) }
-    val dirty = loaded?.readOnlyReason == null && value.text != saved
+    val dirty = loaded?.readOnlyReason == null && !editor.text.contentEquals(saved)
     val language = remember(path) { Languages.forFileName(path.name) }
     var tokens by remember { mutableStateOf<List<Token>>(emptyList()) }
     val styles = syntaxStyles()
 
     // Re-colour in the background shortly after typing stops; a new keystroke cancels the pass.
-    LaunchedEffect(value.text, language) {
-        val text = value.text
-        if (language == null || text.length > MAX_HIGHLIGHT_CHARS) {
-            tokens = emptyList()
-            return@LaunchedEffect
+    LaunchedEffect(editor, language) {
+        snapshotFlow { editor.text.toString() }.collectLatest { text ->
+            if (language == null || text.length > MAX_HIGHLIGHT_CHARS) {
+                tokens = emptyList()
+                return@collectLatest
+            }
+            if (tokens.isNotEmpty()) delay(250)
+            tokens = withContext(Dispatchers.Default) { language.lexer.tokenize(text) }
         }
-        if (tokens.isNotEmpty()) delay(250)
-        tokens = withContext(Dispatchers.Default) { language.lexer.tokenize(text) }
     }
 
     LaunchedEffect(path) {
@@ -110,20 +113,27 @@ fun TextEditor(path: VfsPath, readOnly: Boolean, onBack: () -> Unit, onOpenHex: 
                 }
             }.getOrElse { Loaded("", it.message ?: "Cannot read file") }
         }
-        loaded?.let { saved = it.text; value = TextFieldValue(it.text) }
+        loaded?.let { l ->
+            saved = l.text
+            editor.edit {
+                replace(0, length, l.text)
+                selection = TextRange(0)
+            }
+            editor.undoState.clearHistory() // loading the file is not an edit to undo
+        }
     }
 
     fun save() = scope.launch {
-        val text = value.text
+        val text = editor.text.toString()
         val r = withContext(Dispatchers.IO) { runCatching { c.vfs.provider(path).openOutput(path).use { it.write(text.toByteArray()) } } }
         r.onSuccess { saved = text; snackbar.showSnackbar("Saved") }.onFailure { snackbar.showSnackbar("Save failed: ${it.message}") }
     }
 
     fun findNext() {
         if (query.isEmpty()) return
-        val from = value.selection.end
-        val idx = value.text.indexOf(query, from, ignoreCase = true).takeIf { it >= 0 } ?: value.text.indexOf(query, 0, ignoreCase = true)
-        if (idx >= 0) value = value.copy(selection = TextRange(idx, idx + query.length))
+        val text = editor.text
+        val idx = text.indexOf(query, editor.selection.end, ignoreCase = true).takeIf { it >= 0 } ?: text.indexOf(query, 0, ignoreCase = true)
+        if (idx >= 0) editor.edit { selection = TextRange(idx, idx + query.length) }
         else scope.launch { snackbar.showSnackbar("“$query” not found") }
     }
 
@@ -136,7 +146,7 @@ fun TextEditor(path: VfsPath, readOnly: Boolean, onBack: () -> Unit, onOpenHex: 
                 title = {
                     Column {
                         Text((if (dirty) "• " else "") + path.name, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
-                        Text(listOfNotNull("${value.text.count { it == '\n' } + 1} lines", language?.name).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(listOfNotNull("${editor.text.count { it == '\n' } + 1} lines", language?.name).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 },
                 actions = {
@@ -168,10 +178,9 @@ fun TextEditor(path: VfsPath, readOnly: Boolean, onBack: () -> Unit, onOpenHex: 
                     val scroll = Modifier.verticalScroll(rememberScrollState()).let { if (wrap) it else it.horizontalScroll(rememberScrollState()) }
                     Box(Modifier.fillMaxSize().then(scroll).padding(12.dp)) {
                         BasicTextField(
-                            value = value,
-                            onValueChange = { value = it },
+                            state = editor,
                             readOnly = l.readOnlyReason != null,
-                            visualTransformation = remember(tokens, styles) { SyntaxTransformation(tokens, styles) },
+                            outputTransformation = remember(tokens, styles) { SyntaxTransformation(tokens, styles) },
                             textStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface, lineHeight = 20.sp),
                             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                             modifier = if (wrap) Modifier.fillMaxWidth() else Modifier.widthIn(min = 2000.dp),

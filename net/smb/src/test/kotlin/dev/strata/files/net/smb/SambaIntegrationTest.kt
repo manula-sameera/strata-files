@@ -86,8 +86,8 @@ class SambaIntegrationTest {
         )
         val pw = ProcessBuilder("smbpasswd", "-c", conf.absolutePath, "-s", "-a", "root").redirectErrorStream(true).start()
         pw.outputStream.use { it.write("pw\npw\n".toByteArray()) }
-        pw.inputStream.readBytes()
-        assumeTrue("smbpasswd failed", pw.waitFor(20, TimeUnit.SECONDS) && pw.exitValue() == 0)
+        val pwOutput = pw.inputStream.readBytes().decodeToString()
+        assumeTrue("smbpasswd failed: $pwOutput", pw.waitFor(20, TimeUnit.SECONDS) && pw.exitValue() == 0)
         // setsid gives smbd its own process group: on shutdown it signals the whole group, which must not
         // include the test JVM. --no-process-group stops it from calling setsid() itself, which would then fail.
         smbd = ProcessBuilder("setsid", smbdBin!!.absolutePath, "--foreground", "--no-process-group", "--configfile=${conf.absolutePath}")

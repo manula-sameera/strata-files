@@ -31,12 +31,12 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -79,7 +79,11 @@ fun AudioPlayerScreen(queue: List<AudioTrack>?, startIndex: Int, onBack: () -> U
     var duration by remember { mutableLongStateOf(0L) }
     var repeat by remember { mutableIntStateOf(Player.REPEAT_MODE_OFF) }
     var shuffle by remember { mutableStateOf(false) }
-    var dragging by remember { mutableFloatStateOf(-1f) }
+    val seek = remember { SliderState() }
+    var dragging by remember { mutableStateOf(false) }
+    LaunchedEffect(position, duration, dragging) {
+        if (!dragging) seek.value = if (duration > 0) position.toFloat() / duration else 0f
+    }
 
     DisposableEffect(Unit) {
         val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
@@ -149,9 +153,9 @@ fun AudioPlayerScreen(queue: List<AudioTrack>?, startIndex: Int, onBack: () -> U
         )
         Column(Modifier.fillMaxWidth()) {
             Slider(
-                value = if (dragging >= 0) dragging else if (duration > 0) position.toFloat() / duration else 0f,
-                onValueChange = { dragging = it },
-                onValueChangeFinished = { controller?.seekTo((dragging * duration).toLong()); dragging = -1f },
+                state = seek,
+                onValueChange = { dragging = true; seek.value = it },
+                onValueChangeFinished = { controller?.seekTo((seek.value * duration).toLong()); dragging = false },
             )
             Row(Modifier.fillMaxWidth()) {
                 Text(fmt(position), style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f))

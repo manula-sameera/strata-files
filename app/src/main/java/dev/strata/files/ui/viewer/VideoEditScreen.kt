@@ -25,6 +25,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RangeSlider
+import androidx.compose.material3.RangeSliderState
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -71,7 +72,8 @@ fun VideoEditScreen(video: VfsEntry, onBack: () -> Unit) {
     val context = LocalContext.current
     val input = remember(video) { File(video.path.path) }
     var durationMs by remember { mutableLongStateOf(0L) }
-    var range by remember { mutableStateOf(0f..1f) }
+    val rangeState = remember { RangeSliderState(0f, 1f) }
+    val range = rangeState.startValue..rangeState.endValue
     var rotation by remember { mutableIntStateOf(0) }
     var speed by remember { mutableFloatStateOf(1f) }
     var mute by remember { mutableStateOf(false) }
@@ -144,7 +146,11 @@ fun VideoEditScreen(video: VfsEntry, onBack: () -> Unit) {
                 Text("Length ${fmt(endMs - startMs)}", style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
                 Text("End ${fmt(endMs)}", style = MaterialTheme.typography.labelMedium)
             }
-            RangeSlider(value = range, onValueChange = { range = it }, enabled = durationMs > 0)
+            RangeSlider(
+                state = rangeState,
+                onValueChange = { rangeState.startValue = it.start; rangeState.endValue = it.endInclusive },
+                enabled = durationMs > 0,
+            )
 
             Text("Rotate", style = MaterialTheme.typography.labelLarge)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

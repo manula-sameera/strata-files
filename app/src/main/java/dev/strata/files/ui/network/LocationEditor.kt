@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
@@ -33,6 +35,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -54,8 +57,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -111,11 +112,13 @@ fun LocationEditor(existing: RemoteLocation?, discovered: LanHost?, onDismiss: (
     var domain by rememberSaveable { mutableStateOf(existing?.domain ?: "") }
     var auth by rememberSaveable { mutableStateOf(if (existing != null && existing.username.isBlank()) Auth.ANONYMOUS else Auth.PASSWORD) }
     // Secrets stay out of saved instance state.
-    var password by remember { mutableStateOf("") }
+    val passwordState = remember { TextFieldState() }
+    val password = passwordState.text.toString()
     var showPassword by remember { mutableStateOf(false) }
     var keyText by remember { mutableStateOf<String?>(null) }
     var keyName by remember { mutableStateOf<String?>(null) }
-    var passphrase by remember { mutableStateOf("") }
+    val passphraseState = remember { TextFieldState() }
+    val passphrase = passphraseState.text.toString()
     var implicitTls by rememberSaveable { mutableStateOf(existing?.ftpSecurity == FtpSecurity.IMPLICIT) }
     var passive by rememberSaveable { mutableStateOf(existing?.ftpPassive ?: true) }
     var encoding by rememberSaveable { mutableStateOf(existing?.ftpEncoding ?: "UTF-8") }
@@ -299,11 +302,10 @@ fun LocationEditor(existing: RemoteLocation?, discovered: LanHost?, onDismiss: (
                         OutlinedTextField(user, { user = it }, label = { Text("User name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     }
                     if (auth == Auth.PASSWORD) {
-                        OutlinedTextField(
-                            password, { password = it }, label = { Text("Password") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                        OutlinedSecureTextField(
+                            passwordState, label = { Text("Password") }, modifier = Modifier.fillMaxWidth(),
                             placeholder = { if (hasSavedSecret) Text("Saved · leave blank to keep") },
-                            visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
+                            textObfuscationMode = if (showPassword) TextObfuscationMode.Visible else TextObfuscationMode.RevealLastTyped,
                             trailingIcon = {
                                 IconButton(onClick = { showPassword = !showPassword }) {
                                     Icon(if (showPassword) Icons.Default.VisibilityOff else Icons.Default.Visibility, if (showPassword) "Hide password" else "Show password")
@@ -323,8 +325,7 @@ fun LocationEditor(existing: RemoteLocation?, discovered: LanHost?, onDismiss: (
                                 TextButton(onClick = { keyPicker.launch(arrayOf("*/*")) }) { Text(if (keyName == null && !hasSavedSecret) "Choose" else "Change") }
                             }
                         }
-                        OutlinedTextField(passphrase, { passphrase = it }, label = { Text("Key passphrase (if any)") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-                            visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+                        OutlinedSecureTextField(passphraseState, label = { Text("Key passphrase (if any)") }, modifier = Modifier.fillMaxWidth())
                     }
                     if (kind == Kind.WEBDAV && !https && auth == Auth.PASSWORD) {
                         Text("Without HTTPS the password is sent unencrypted.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)

@@ -27,6 +27,7 @@ import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
+import dev.strata.files.vfs.bestEffort
 
 /** One file in an offer. [path] is relative, `/`-separated and already sanitised. */
 data class OfferedFile(val path: String, val size: Long)
@@ -263,7 +264,7 @@ class TransferReceiver(private val vfs: Vfs) {
                     }
                     if (written != f.size) throw TransferException("${f.path} arrived incomplete")
                 } catch (e: Exception) {
-                    runCatching { provider.delete(target, recursive = false) } // no half files left behind
+                    bestEffort { provider.delete(target, recursive = false) } // no half files left behind
                     throw e
                 }
                 saved += target

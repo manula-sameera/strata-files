@@ -3,11 +3,12 @@ package dev.strata.files.ui.explorer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -16,8 +17,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 
 /**
@@ -26,8 +25,11 @@ import androidx.compose.ui.unit.dp
  */
 @Composable
 fun CryptoPasswordDialog(encrypt: Boolean, count: Int, onDismiss: () -> Unit, onConfirm: (CharArray, Boolean) -> Unit) {
-    var pw by remember { mutableStateOf("") }
-    var again by remember { mutableStateOf("") }
+    // Not saveable: passwords stay out of saved instance state.
+    val pwState = remember { TextFieldState() }
+    val againState = remember { TextFieldState() }
+    val pw = pwState.text.toString()
+    val again = againState.text.toString()
     var deleteOriginal by remember { mutableStateOf(false) }
     val tooShort = encrypt && pw.length in 1 until MIN_LENGTH
     val mismatch = encrypt && again.isNotEmpty() && again != pw
@@ -44,18 +46,14 @@ fun CryptoPasswordDialog(encrypt: Boolean, count: Int, onDismiss: () -> Unit, on
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
-                OutlinedTextField(
-                    pw, { pw = it }, label = { Text("Password") }, singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                OutlinedSecureTextField(
+                    pwState, label = { Text("Password") },
                     isError = tooShort,
                     supportingText = if (tooShort) ({ Text("At least $MIN_LENGTH characters") }) else null,
                 )
                 if (encrypt) {
-                    OutlinedTextField(
-                        again, { again = it }, label = { Text("Repeat password") }, singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    OutlinedSecureTextField(
+                        againState, label = { Text("Repeat password") },
                         isError = mismatch,
                         supportingText = if (mismatch) ({ Text("Passwords don't match") }) else null,
                     )
@@ -69,8 +67,8 @@ fun CryptoPasswordDialog(encrypt: Boolean, count: Int, onDismiss: () -> Unit, on
         confirmButton = {
             TextButton(enabled = ok, onClick = {
                 val chars = pw.toCharArray()
-                pw = ""
-                again = ""
+                pwState.clearText()
+                againState.clearText()
                 onConfirm(chars, deleteOriginal)
             }) { Text(if (encrypt) "Encrypt" else "Decrypt") }
         },

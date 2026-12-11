@@ -21,6 +21,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.util.UUID
+import dev.strata.files.vfs.bestEffort
 
 enum class DownloadStatus { QUEUED, RUNNING, PAUSED, DONE, FAILED }
 
@@ -73,7 +74,7 @@ class DownloadManager(context: Context, private val vfs: Vfs, private val tasks:
     fun remove(id: String) {
         val item = get(id) ?: return
         item.taskId?.let { tasks.cancel(it) }
-        if (item.status != DownloadStatus.DONE) item.file?.let { p -> runCatching { vfs.provider(p).delete(p, recursive = false) } }
+        if (item.status != DownloadStatus.DONE) item.file?.let { p -> bestEffort { vfs.provider(p).delete(p, recursive = false) } }
         _items.update { list -> list.filterNot { it.id == id } }
         save()
     }
@@ -140,7 +141,7 @@ class DownloadManager(context: Context, private val vfs: Vfs, private val tasks:
                     .put("error", d.error).put("file", d.file?.toString()).put("validator", d.validator),
             )
         }
-        runCatching { file.writeText(arr.toString()) }
+        bestEffort { file.writeText(arr.toString()) }
     }
 
     private fun load(): List<DownloadItem> = runCatching {

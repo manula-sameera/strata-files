@@ -66,7 +66,6 @@ fun HiddenListScreen(onBack: () -> Unit, onOpenFolder: (VfsPath) -> Unit) {
             items(s.hiddenPaths, key = { it }) { key ->
                 val p = runCatching { VfsPath.parse(key) }.getOrNull()
                 ListItem(
-                    headlineContent = { Text(p?.name ?: key, maxLines = 1, overflow = TextOverflow.MiddleEllipsis) },
                     supportingContent = {
                         Text(p?.parent?.let { PathNames.lineage(it).joinToString(" › ") { x -> PathNames.name(x) } } ?: "", maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
                     },
@@ -74,7 +73,7 @@ fun HiddenListScreen(onBack: () -> Unit, onOpenFolder: (VfsPath) -> Unit) {
                         IconButton(onClick = { p?.parent?.let(onOpenFolder) }, enabled = p?.parent != null) { Icon(Icons.Default.Folder, "Open containing folder") }
                     },
                     trailingContent = { IconButton(onClick = { unhide(listOf(key)) }) { Icon(Icons.Default.Visibility, "Unhide") } },
-                )
+                ) { Text(p?.name ?: key, maxLines = 1, overflow = TextOverflow.MiddleEllipsis) }
             }
         }
     }

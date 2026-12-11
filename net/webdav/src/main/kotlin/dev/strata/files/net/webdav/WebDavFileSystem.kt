@@ -43,6 +43,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 import javax.net.ssl.SSLException
 import javax.xml.parsers.DocumentBuilderFactory
+import javax.xml.parsers.ParserConfigurationException
 
 /**
  * WebDAV (RFC 4918 subset: PROPFIND, GET, PUT, MKCOL, DELETE, MOVE) over OkHttp. Scheme `webdav`.
@@ -387,8 +388,8 @@ class WebDavFileSystem(
                 isNamespaceAware = true
                 isExpandEntityReferences = false
                 // No DTDs or external entities (XXE).
-                runCatching { setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
-                runCatching { setFeature("http://xml.org/sax/features/external-general-entities", false) }
+                trySetFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+                trySetFeature("http://xml.org/sax/features/external-general-entities", false)
             }
             val doc = try {
                 factory.newDocumentBuilder().parse(input)
@@ -435,5 +436,14 @@ class WebDavFileSystem(
         fun parseDate(text: String): Long = runCatching {
             ZonedDateTime.parse(text, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant().toEpochMilli()
         }.getOrDefault(0L)
+    }
+}
+
+/** Sets a parser feature; parsers that don't know it reject it, and then the other hardening settings still apply. */
+private fun DocumentBuilderFactory.trySetFeature(name: String, value: Boolean) {
+    try {
+        setFeature(name, value)
+    } catch (_: ParserConfigurationException) {
+        // feature not supported by this parser
     }
 }

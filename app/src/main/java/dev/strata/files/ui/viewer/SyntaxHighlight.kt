@@ -1,15 +1,13 @@
 package dev.strata.files.ui.viewer
 
+import androidx.compose.foundation.text.input.OutputTransformation
+import androidx.compose.foundation.text.input.TextFieldBuffer
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.OffsetMapping
-import androidx.compose.ui.text.input.TransformedText
-import androidx.compose.ui.text.input.VisualTransformation
 import dev.strata.files.syntax.Token
 import dev.strata.files.syntax.TokenKind
 import dev.strata.files.ui.theme.LocalTypeTints
@@ -48,17 +46,14 @@ fun syntaxStyles(): SyntaxStyles {
  * Colours the editor text with [tokens]. Tokens come from a background pass over a slightly older text while the
  * user types, so spans past the end are clipped rather than trusted.
  */
-class SyntaxTransformation(private val tokens: List<Token>, private val styles: SyntaxStyles) : VisualTransformation {
-    override fun filter(text: AnnotatedString): TransformedText {
-        if (tokens.isEmpty()) return TransformedText(text, OffsetMapping.Identity)
-        val b = AnnotatedString.Builder(text)
-        val n = text.length
+class SyntaxTransformation(private val tokens: List<Token>, private val styles: SyntaxStyles) : OutputTransformation {
+    override fun TextFieldBuffer.transformOutput() {
+        val n = length
         for (t in tokens) {
             if (t.start >= n) break
             val style = styles[t.kind] ?: continue
-            b.addStyle(style, t.start, minOf(t.end, n))
+            addStyle(style, t.start, minOf(t.end, n))
         }
-        return TransformedText(b.toAnnotatedString(), OffsetMapping.Identity)
     }
 
     override fun equals(other: Any?) = other is SyntaxTransformation && other.tokens === tokens && other.styles == styles

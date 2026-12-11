@@ -55,7 +55,7 @@ class HttpShareServer(
         val file = names.fold(canonicalRoot) { dir, n -> File(dir, n) }
         val canonical = runCatching { file.canonicalFile }.getOrNull()
         val inside = canonical != null && (canonical == canonicalRoot || canonical.path.startsWith(canonicalRoot.path + File.separator))
-        if (!inside || !canonical!!.exists()) {
+        if (!inside || !canonical.exists()) {
             respondText(out, 404, "Not found", head)
             return
         }

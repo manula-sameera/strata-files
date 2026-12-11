@@ -29,6 +29,7 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
+import dev.strata.files.vfs.bestEffort
 
 data class Peer(val name: String, val host: InetAddress, val port: Int)
 
@@ -110,7 +111,7 @@ class TransferManager(
     }
 
     fun stopDiscovery() {
-        discoveryListener?.let { runCatching { nsd.stopServiceDiscovery(it) } }
+        discoveryListener?.let { bestEffort { nsd.stopServiceDiscovery(it) } }
         discoveryListener = null
     }
 
@@ -178,9 +179,9 @@ class TransferManager(
 
     fun stopReceiving(reason: String? = null) {
         _receiving.value = false
-        registration?.let { runCatching { nsd.unregisterService(it) } }
+        registration?.let { bestEffort { nsd.unregisterService(it) } }
         registration = null
-        runCatching { serverSocket?.close() }
+        bestEffort { serverSocket?.close() }
         serverSocket = null
         receiveJob?.cancel()
         receiveJob = null
@@ -200,7 +201,7 @@ class TransferManager(
             override fun onUnregistrationFailed(i: NsdServiceInfo, errorCode: Int) {}
         }
         registration = listener
-        runCatching { nsd.registerService(info, NsdManager.PROTOCOL_DNS_SD, listener) }
+        bestEffort { nsd.registerService(info, NsdManager.PROTOCOL_DNS_SD, listener) }
     }
 
     companion object {

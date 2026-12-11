@@ -65,7 +65,7 @@ class FileCryptoTest {
     @Test fun wrongPassword() {
         val enc = FileCrypto.encryptBytes(data(5000), pw, iter)
         assertThrows(WrongPasswordException::class.java) {
-            FileCrypto.decrypt(ByteArrayInputStream(enc), "wrong".toCharArray()).readBytes()
+            val _ = FileCrypto.decrypt(ByteArrayInputStream(enc), "wrong".toCharArray()).readBytes()
         }
     }
 
@@ -79,7 +79,7 @@ class FileCryptoTest {
         assertTrue(fails(enc.copyOf().also { it[33] = (it[33].toInt() xor 1).toByte() }))
         // Truncated at a chunk boundary: the new last chunk was not written as final.
         val cut = enc.copyOf(FileCrypto.HEADER_SIZE + 2 * (chunk + 16))
-        assertThrows(DamagedFileException::class.java) { FileCrypto.decrypt(ByteArrayInputStream(cut), pw).readBytes() }
+        assertThrows(DamagedFileException::class.java) { val _ = FileCrypto.decrypt(ByteArrayInputStream(cut), pw).readBytes() }
         // Cut inside a chunk.
         assertTrue(fails(enc.copyOf(enc.size - 5)))
         // Extra bytes appended.

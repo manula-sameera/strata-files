@@ -32,6 +32,7 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.util.EnumSet
 import java.util.concurrent.TimeUnit
+import dev.strata.files.vfs.bestEffort
 
 /** Where a VFS path lands on an SMB server: a share (null = the list of shares) and a `\`-separated path in it. */
 internal data class SmbTarget(val share: String?, val path: String)
@@ -109,7 +110,7 @@ class SmbFileSystem(
     private val pool = ConnectionPool<Conn>(
         isAlive = { c -> c.session.connection.isConnected },
         closeConnection = { c ->
-            runCatching { c.session.close() }
+            bestEffort { c.session.close() }
             c.client.close()
         },
     )
@@ -150,7 +151,7 @@ class SmbFileSystem(
             }
             return Conn(client, session)
         } catch (e: Exception) {
-            runCatching { client.close() }
+            bestEffort { client.close() }
             throw when (e) {
                 is VfsException -> e
                 is IOException -> NetErrors.connect(loc.host, e)
@@ -350,8 +351,8 @@ class SmbFileSystem(
             val t = SmbPaths.resolve(location.path, location.root)
             if (t.share == null) listShares(c, location.root) else smb(t.share) { c.share(t.share).list(t.path) }
         } finally {
-            runCatching { c.session.close() }
-            runCatching { c.client.close() }
+            bestEffort { c.session.close() }
+            bestEffort { c.client.close() }
         }
         return location
     }

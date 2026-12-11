@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import dev.strata.files.vfs.bestEffort
 
 data class CastSession(
     val renderer: Renderer,
@@ -57,7 +58,7 @@ class CastManager(private val context: Context, private val vfs: Vfs, private va
             // Android drops multicast replies unless a lock is held.
             val lock = context.applicationContext.getSystemService(WifiManager::class.java)?.createMulticastLock("strata-cast")
             lock?.setReferenceCounted(false)
-            runCatching { lock?.acquire() }
+            bestEffort { lock?.acquire() }
             try {
                 upnp.discover(address, timeoutMs = 5000) { r ->
                     _renderers.value = (_renderers.value.filterNot { it.id == r.id } + r).sortedBy { it.name.lowercase() }
@@ -65,7 +66,7 @@ class CastManager(private val context: Context, private val vfs: Vfs, private va
             } catch (_: Exception) {
                 // Multicast blocked or Wi-Fi gone: keep whatever was found.
             } finally {
-                runCatching { lock?.release() }
+                bestEffort { lock?.release() }
                 _searching.value = false
             }
         }
@@ -131,7 +132,7 @@ class CastManager(private val context: Context, private val vfs: Vfs, private va
         poll?.cancel()
         poll = null
         val s = _session.value
-        if (tellRenderer && s != null) runCatching { upnp.stop(s.renderer) }
+        if (tellRenderer && s != null) bestEffort { upnp.stop(s.renderer) }
         server?.stop()
         server = null
         _session.value = null

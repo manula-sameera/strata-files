@@ -32,6 +32,8 @@ import java.io.FileOutputStream
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.Date
+import dev.strata.files.vfs.bestEffort
+import org.tukaani.xz.LZMA2Options
 
 class ArchiveOperations(private val vfs: Vfs) {
 
@@ -105,7 +107,7 @@ class ArchiveOperations(private val vfs: Vfs) {
                     throw ex
                 } catch (ex: Exception) {
                     failures += out to (ex.message ?: ex.javaClass.simpleName)
-                    runCatching { dst.delete(out, recursive = false) }
+                    bestEffort { dst.delete(out, recursive = false) }
                 }
                 progress = progress.copy(filesDone = progress.filesDone + 1)
                 onProgress(progress)
@@ -208,7 +210,10 @@ class ArchiveOperations(private val vfs: Vfs) {
                     val compressed: OutputStream = when (format) {
                         ArchiveFormat.TAR_GZ -> GzipCompressorOutputStream(raw)
                         ArchiveFormat.TAR_BZ2 -> BZip2CompressorOutputStream(raw)
-                        ArchiveFormat.TAR_XZ -> XZCompressorOutputStream(raw, level.coerceIn(0, 9))
+                        ArchiveFormat.TAR_XZ -> XZCompressorOutputStream.builder()
+                            .setOutputStream(raw)
+                            .setLzma2Options(LZMA2Options(level.coerceIn(0, 9)))
+                            .get()
                         else -> raw
                     }
                     TarArchiveOutputStream(compressed).use { tar ->

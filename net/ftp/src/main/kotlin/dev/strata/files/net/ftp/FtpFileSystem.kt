@@ -26,6 +26,7 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.time.Duration
+import dev.strata.files.vfs.bestEffort
 
 /** FTP and FTPS (explicit or implicit TLS) through Apache Commons Net. Scheme `ftp`. */
 class FtpFileSystem(
@@ -41,7 +42,7 @@ class FtpFileSystem(
     private val pool = ConnectionPool<Conn>(
         isAlive = { it.client.isConnected && it.client.sendNoOp() },
         closeConnection = { c ->
-            runCatching { c.client.logout() }
+            bestEffort { c.client.logout() }
             c.client.disconnect()
         },
     )
@@ -87,7 +88,7 @@ class FtpFileSystem(
             val root = loc.path.trim().ifEmpty { client.printWorkingDirectory() ?: "/" }
             return Conn(client, root, mlst)
         } catch (e: Exception) {
-            runCatching { client.disconnect() }
+            bestEffort { client.disconnect() }
             throw if (e is IOException) NetErrors.connect(loc.host, e) else e
         } finally {
             secret.clear()
@@ -261,8 +262,8 @@ class FtpFileSystem(
         } catch (e: IOException) {
             throw NetErrors.io(location.host, e)
         } finally {
-            runCatching { c.client.logout() }
-            runCatching { c.client.disconnect() }
+            bestEffort { c.client.logout() }
+            bestEffort { c.client.disconnect() }
         }
         return result
     }

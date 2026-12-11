@@ -20,6 +20,7 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import dev.strata.files.vfs.bestEffort
 
 /**
  * Small read-only HTTP/1.1 server shared by the folder share and the media stream server: binds one address,
@@ -88,7 +89,7 @@ abstract class TokenHttpServer(
 
     @Synchronized
     fun stop() {
-        runCatching { socket?.close() }
+        bestEffort { socket?.close() }
         socket = null
         pool?.shutdownNow()
         pool = null

@@ -92,7 +92,7 @@ class CloudTest {
         assertEquals(0, api.download("/a.txt", 99).use { it.readBytes().size })
         take()
         server.enqueue(MockResponse.Builder().code(200).body("hello").build())
-        api.download("/a.txt").use { it.readBytes() }
+        assertEquals("hello", api.download("/a.txt").use { it.readBytes().decodeToString() })
         assertNull(take().headers["Range"])
     }
 

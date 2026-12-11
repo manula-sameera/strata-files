@@ -17,7 +17,7 @@ kotlin {
 dependencies {
     api(project(":core:vfs"))
     implementation(libs.kotlinx.coroutines.core)
-    implementation(libs.okhttp)
+    api(libs.okhttp) // OkHttpClient is part of the public constructors
     testImplementation(libs.okhttp.mockwebserver)
 
     testImplementation(libs.junit)

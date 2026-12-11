@@ -278,20 +278,18 @@ private fun JobEditor(job: BackupJob, isNew: Boolean, onDismiss: () -> Unit, onS
                 Section("Folders to back up")
                 j.sources.forEach { s ->
                     ListItem(
-                        headlineContent = { Text(PathNames.name(s)) },
                         supportingContent = { Text(s.path, maxLines = 1, overflow = TextOverflow.MiddleEllipsis) },
                         leadingContent = { Icon(Icons.Default.Folder, null) },
                         trailingContent = { IconButton(onClick = { j = j.copy(sources = j.sources - s) }) { Icon(Icons.Default.Close, "Remove") } },
-                    )
+                    ) { Text(PathNames.name(s)) }
                 }
                 OutlinedButton(onClick = { picking = Picking.Source }) { Icon(Icons.Default.Add, null); Text("Add folder", Modifier.padding(start = 6.dp)) }
 
                 Section("Back up to")
                 ListItem(
-                    headlineContent = { Text(targetLabel(j.target)) },
                     supportingContent = { Text("Each folder goes into its own subfolder here") },
                     leadingContent = { Icon(targetIcon(j.target), null) },
-                )
+                ) { Text(targetLabel(j.target)) }
                 if (overlap) Text("The target can't be inside a folder being backed up.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(selected = j.target.scheme == VfsPath.SCHEME_FILE, onClick = { picking = Picking.Target(VfsPath.local(StorageAccess.primaryStoragePath())) }, label = { Text("This phone") }, leadingIcon = { Icon(Icons.Default.PhoneAndroid, null, Modifier.size(18.dp)) })
@@ -385,10 +383,9 @@ private fun Section(text: String) {
 @Composable
 private fun Toggle(title: String, body: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
     ListItem(
-        headlineContent = { Text(title) },
         supportingContent = body?.let { { Text(it) } },
         trailingContent = { Switch(checked = checked, onCheckedChange = onChange) },
-    )
+    ) { Text(title) }
 }
 
 @Composable
@@ -418,9 +415,6 @@ private fun HistorySheet(job: BackupJob, runs: List<BackupRun>, onDismiss: () ->
                             tint = if (ok) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error,
                         )
                     },
-                    headlineContent = {
-                        Text(DateUtils.formatDateTime(context, r.startedAt, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_SHOW_YEAR))
-                    },
                     supportingContent = {
                         val secs = ((r.finishedAt - r.startedAt) / 1000).coerceAtLeast(0)
                         Text(
@@ -430,7 +424,9 @@ private fun HistorySheet(job: BackupJob, runs: List<BackupRun>, onDismiss: () ->
                             },
                         )
                     },
-                )
+                ) {
+                    Text(DateUtils.formatDateTime(context, r.startedAt, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_SHOW_YEAR))
+                }
             }
         }
     }

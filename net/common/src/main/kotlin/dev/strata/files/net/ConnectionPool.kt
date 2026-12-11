@@ -4,6 +4,7 @@ import java.io.Closeable
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
+import dev.strata.files.vfs.bestEffort
 
 /**
  * Keeps open connections per location so browsing does not log in for every listing.
@@ -121,7 +122,7 @@ class ConnectionPool<C : Any>(
     }
 
     private fun quietClose(conn: C) {
-        runCatching { closeConnection(conn) }
+        bestEffort { closeConnection(conn) }
     }
 
     private companion object {

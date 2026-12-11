@@ -16,6 +16,7 @@ import okhttp3.RequestBody.Companion.asRequestBody
 import java.io.File
 import java.io.InputStream
 import java.util.concurrent.ConcurrentHashMap
+import dev.strata.files.vfs.bestEffort
 
 /**
  * Services that address items by id. Paths are resolved folder by folder and cached; listings refresh the cache.
@@ -143,7 +144,7 @@ class GoogleDriveApi(
         execute(Request.Builder().url(session).put(content.asRequestBody(OCTET)).build()).use { r ->
             val text = r.body.string()
             if (!r.isSuccessful) throw error(r.code, text)
-            runCatching { remember(toItem(json.parseToJsonElement(text).jsonObject, parent(path))) }
+            bestEffort { remember(toItem(json.parseToJsonElement(text).jsonObject, parent(path))) }
         }
     }
 

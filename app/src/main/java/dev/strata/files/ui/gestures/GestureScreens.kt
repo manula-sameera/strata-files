@@ -184,9 +184,8 @@ fun GesturesScreen(onBack: () -> Unit, onTry: () -> Unit) {
                             GestureThumb(g.points, MaterialTheme.colorScheme.onSecondaryContainer, Modifier.size(48.dp).padding(4.dp))
                         }
                     },
-                    headlineContent = { Text(g.action.label()) },
                     trailingContent = { IconButton(onClick = { store.delete(g.id) }) { Icon(Icons.Default.DeleteOutline, "Delete gesture") } },
-                )
+                ) { Text(g.action.label()) }
             }
         }
     }
@@ -227,16 +226,14 @@ private fun AddGestureDialog(onDismiss: () -> Unit) {
                 ListItem(
                     modifier = Modifier.selectable(selected = folder != null, onClick = { pickFolder = true }),
                     leadingContent = { RadioButton(selected = folder != null, onClick = { pickFolder = true }) },
-                    headlineContent = { Text(folder?.let { "Folder: ${PathNames.name(it.path)}" } ?: "A folder…") },
                     trailingContent = { Icon(Icons.Default.Folder, null) },
-                )
+                ) { Text(folder?.let { "Folder: ${PathNames.name(it.path)}" } ?: "A folder…") }
                 GestureTool.entries.forEach { t ->
                     val on = (action as? GestureAction.OpenTool)?.tool == t
                     ListItem(
                         modifier = Modifier.selectable(selected = on, onClick = { action = GestureAction.OpenTool(t) }),
                         leadingContent = { RadioButton(selected = on, onClick = { action = GestureAction.OpenTool(t) }) },
-                        headlineContent = { Text(t.label) },
-                    )
+                    ) { Text(t.label) }
                 }
             }
         }

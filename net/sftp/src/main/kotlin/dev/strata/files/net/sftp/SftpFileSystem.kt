@@ -44,6 +44,7 @@ import java.security.Security
 import org.bouncycastle.jce.provider.BouncyCastleProvider
 import java.util.Base64
 import java.util.EnumSet
+import dev.strata.files.vfs.bestEffort
 
 /**
  * SFTP over sshj. Scheme `sftp`. Password, keyboard-interactive and private-key logins.
@@ -62,7 +63,7 @@ class SftpFileSystem(
     private val pool = ConnectionPool<Conn>(
         isAlive = { it.ssh.isConnected && it.ssh.isAuthenticated },
         closeConnection = { c ->
-            runCatching { c.sftp.close() }
+            bestEffort { c.sftp.close() }
             c.ssh.disconnect()
         },
     )
@@ -121,7 +122,7 @@ class SftpFileSystem(
             val root = loc.path.trim().ifEmpty { sftp.canonicalize(".") }
             return Conn(ssh, sftp, root)
         } catch (e: Exception) {
-            runCatching { ssh.disconnect() }
+            bestEffort { ssh.disconnect() }
             throw when (e) {
                 is VfsException -> e
                 is IOException -> NetErrors.connect(loc.host, e)
@@ -298,8 +299,8 @@ class SftpFileSystem(
         } catch (e: IOException) {
             throw NetErrors.io(location.host, e)
         } finally {
-            runCatching { c.sftp.close() }
-            runCatching { c.ssh.disconnect() }
+            bestEffort { c.sftp.close() }
+            bestEffort { c.ssh.disconnect() }
         }
         return result
     }

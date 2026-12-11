@@ -24,6 +24,7 @@ import dev.strata.files.vfs.VfsPath
 import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.cancellation.CancellationException
+import dev.strata.files.vfs.bestEffort
 
 /**
  * Runs one [BackupJob]. Its input is only the job id: sources, target and credentials are looked up when it runs.
@@ -35,7 +36,7 @@ class BackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         val id = inputData.getString(KEY_JOB) ?: return Result.failure()
         val job = c.backups.job(id) ?: return Result.failure()
         if (!job.enabled && !inputData.getBoolean(KEY_MANUAL, false)) return Result.success()
-        runCatching { setForeground(foregroundInfo(job, null)) }
+        bestEffort { setForeground(foregroundInfo(job, null)) }
 
         return c.backups.lockFor(id).withLock {
             val started = System.currentTimeMillis()
@@ -46,7 +47,7 @@ class BackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                     val now = System.nanoTime()
                     if (now - last > 1_000_000_000L) {
                         last = now
-                        runCatching { setForegroundAsync(foregroundInfo(job, p.fraction.takeIf { p.bytesTotal > 0 })) }
+                        bestEffort { setForegroundAsync(foregroundInfo(job, p.fraction.takeIf { p.bytesTotal > 0 })) }
                     }
                 }
                 c.backups.saveState(id, state)
@@ -99,7 +100,7 @@ class BackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker
             .setContentText(msg ?: "See the backup log")
             .setAutoCancel(true)
             .build()
-        runCatching { applicationContext.getSystemService(NotificationManager::class.java).notify(NOTIFICATION_BASE - 1 - (job.id.hashCode() and 0xFFFF), n) }
+        bestEffort { applicationContext.getSystemService(NotificationManager::class.java).notify(NOTIFICATION_BASE - 1 - (job.id.hashCode() and 0xFFFF), n) }
     }
 
     companion object {

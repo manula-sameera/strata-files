@@ -84,6 +84,7 @@ import dev.strata.files.vfs.VfsPath
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import dev.strata.files.vfs.bestEffort
 
 private enum class AppSort(val label: String) { SIZE("Size"), NAME("Name"), UPDATED("Updated"), USED("Last used") }
 
@@ -196,7 +197,7 @@ fun AppManagerScreen(onBack: () -> Unit) {
                 Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp)) {
                     Row(Modifier.padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("Sizes count APK files only. Allow usage access for full sizes and last-used dates.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-                        TextButton(onClick = { runCatching { context.startActivity(Apps.usageAccessIntent()) } }) { Text("Allow") }
+                        TextButton(onClick = { bestEffort { context.startActivity(Apps.usageAccessIntent()) } }) { Text("Allow") }
                     }
                 }
             }

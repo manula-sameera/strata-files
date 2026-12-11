@@ -18,6 +18,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.net.Inet4Address
 import java.net.InetAddress
+import dev.strata.files.vfs.bestEffort
 
 /** An SMB server seen on the local network. */
 data class LanHost(val address: String, val name: String?, val source: String)
@@ -63,7 +64,7 @@ class LanDiscovery(private val context: Context) {
                 resolve(nsd, serviceInfo) { address -> emit(LanHost(address, serviceInfo.serviceName, "mDNS")) }
             }
         }
-        runCatching { nsd?.discoverServices("_smb._tcp", NsdManager.PROTOCOL_DNS_SD, listener) }
+        bestEffort { nsd?.discoverServices("_smb._tcp", NsdManager.PROTOCOL_DNS_SD, listener) }
 
         val scan = launch(Dispatchers.IO) {
             val (address, prefix) = localSubnet() ?: return@launch
@@ -75,7 +76,7 @@ class LanDiscovery(private val context: Context) {
         scan.invokeOnCompletion { if (it == null) trySend(DONE) }
 
         awaitClose {
-            runCatching { nsd?.stopServiceDiscovery(listener) }
+            bestEffort { nsd?.stopServiceDiscovery(listener) }
             multicast?.release()
         }
     }
@@ -83,7 +84,7 @@ class LanDiscovery(private val context: Context) {
     @Suppress("DEPRECATION")
     private fun resolve(nsd: NsdManager?, info: NsdServiceInfo, onResolved: (String) -> Unit) {
         nsd ?: return
-        runCatching {
+        bestEffort {
             nsd.resolveService(info, object : NsdManager.ResolveListener {
                 override fun onResolveFailed(serviceInfo: NsdServiceInfo, errorCode: Int) {}
                 override fun onServiceResolved(serviceInfo: NsdServiceInfo) {

@@ -9,6 +9,7 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.net.URLDecoder
 import java.net.URLEncoder
+import dev.strata.files.vfs.bestEffort
 
 /**
  * Read-only view of a local archive as a folder tree.
@@ -24,7 +25,7 @@ class ArchiveFileSystem : VfsProvider {
     private val passwords = mutableMapOf<String, CharArray>()
     private val cache = object : LinkedHashMap<String, Index>(4, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Index>): Boolean =
-            (size > 3).also { if (it) runCatching { eldest.value.reader.close() } }
+            (size > 3).also { if (it) bestEffort { eldest.value.reader.close() } }
     }
 
     fun setPassword(archive: File, password: CharArray) = synchronized(cache) {
