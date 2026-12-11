@@ -25,6 +25,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material3.TextButton
+import dev.strata.files.ui.components.QrCode
+import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
@@ -222,6 +225,16 @@ private fun RunningCard(server: RunningServer, onStop: () -> Unit, onRenew: () -
                         }) { Icon(Icons.Default.Share, "Share link") }
                     }
                 }
+            }
+            var showQr by remember { mutableStateOf(false) }
+            if (showQr) {
+                // FTP: user and address only; the password is typed, never put in the code.
+                val qrText = if (server.kind == ServerKind.FTP) server.address.replaceFirst("ftp://", "ftp://${server.user.orEmpty()}@") else server.address
+                QrCode(qrText, "QR code of the address", Modifier.align(Alignment.CenterHorizontally))
+            }
+            TextButton(onClick = { showQr = !showQr }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                Icon(Icons.Default.QrCode2, null, Modifier.size(18.dp))
+                Text(if (showQr) "  Hide QR code" else "  Show QR code")
             }
             if (server.kind == ServerKind.FTP) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
