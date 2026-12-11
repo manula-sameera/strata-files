@@ -28,6 +28,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import dev.strata.files.templates.OfficeTemplate
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.material.icons.filled.Slideshow
+import androidx.compose.material.icons.filled.TableChart
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bookmark
@@ -114,6 +122,7 @@ private val castable = setOf(FileCategory.VIDEO, FileCategory.AUDIO, FileCategor
 private sealed interface NameDialog {
     data object NewFolder : NameDialog
     data object NewFile : NameDialog
+    data class NewDocument(val template: OfficeTemplate) : NameDialog
     data class Rename(val path: VfsPath) : NameDialog
 }
 
@@ -286,15 +295,25 @@ fun ExplorerScreen(
                 when (dialog) {
                     NameDialog.NewFolder -> R.string.new_folder
                     NameDialog.NewFile -> R.string.new_file
+                    is NameDialog.NewDocument -> R.string.new_file
                     is NameDialog.Rename -> R.string.rename
                 },
             ),
-            initial = (dialog as? NameDialog.Rename)?.path?.name.orEmpty(),
+            initial = when (dialog) {
+                is NameDialog.Rename -> dialog.path.name
+                is NameDialog.NewDocument -> dialog.template.fileName
+                else -> ""
+            },
+            hint = (dialog as? NameDialog.NewDocument)?.let { d ->
+                val odf = OfficeTemplate.entries.first { it.defaultName == d.template.defaultName && it != d.template }
+                "${d.template.label}. End the name with .${odf.extension} for ${odf.label}."
+            },
             onDismiss = { nameDialog = null },
             onConfirm = { name ->
                 when (dialog) {
                     NameDialog.NewFolder -> vm.createFolder(name)
                     NameDialog.NewFile -> vm.createFile(name)
+                    is NameDialog.NewDocument -> vm.createDocument(name, dialog.template)
                     is NameDialog.Rename -> vm.rename(dialog.path, name)
                 }
                 nameDialog = null
@@ -574,6 +593,10 @@ private fun NewFab(modifier: Modifier, onNew: (NameDialog) -> Unit) {
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             DropdownMenuItem(text = { Text(stringResource(R.string.new_folder)) }, leadingIcon = { Icon(Icons.Default.CreateNewFolder, null) }, onClick = { onNew(NameDialog.NewFolder); open = false })
             DropdownMenuItem(text = { Text(stringResource(R.string.new_file)) }, leadingIcon = { Icon(Icons.AutoMirrored.Filled.NoteAdd, null) }, onClick = { onNew(NameDialog.NewFile); open = false })
+            HorizontalDivider()
+            DropdownMenuItem(text = { Text("Document") }, leadingIcon = { Icon(Icons.Default.Description, null) }, onClick = { onNew(NameDialog.NewDocument(OfficeTemplate.DOCX)); open = false })
+            DropdownMenuItem(text = { Text("Spreadsheet") }, leadingIcon = { Icon(Icons.Default.TableChart, null) }, onClick = { onNew(NameDialog.NewDocument(OfficeTemplate.XLSX)); open = false })
+            DropdownMenuItem(text = { Text("Presentation") }, leadingIcon = { Icon(Icons.Default.Slideshow, null) }, onClick = { onNew(NameDialog.NewDocument(OfficeTemplate.PPTX)); open = false })
         }
     }
 }
@@ -593,14 +616,29 @@ private fun SelectionBar(count: Int, bytes: Long, onClose: () -> Unit, onSelectA
 }
 
 @Composable
-private fun NameInputDialog(title: String, initial: String, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
-    var text by remember { mutableStateOf(initial) }
-    val valid = text.isNotBlank() && '/' !in text && text.trim() != "." && text.trim() != ".."
+private fun NameInputDialog(title: String, initial: String, onDismiss: () -> Unit, onConfirm: (String) -> Unit, hint: String? = null) {
+    // Name selected without its extension, ready to type over.
+    var text by remember {
+        val dot = initial.lastIndexOf('.').takeIf { it > 0 } ?: initial.length
+        mutableStateOf(TextFieldValue(initial, TextRange(0, dot)))
+    }
+    val name = text.text
+    val valid = name.isNotBlank() && '/' !in name && name.trim() != "." && name.trim() != ".."
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
-        text = { OutlinedTextField(value = text, onValueChange = { text = it }, singleLine = true) },
-        confirmButton = { TextButton(enabled = valid, onClick = { onConfirm(text.trim()) }) { Text(stringResource(R.string.ok)) } },
+        text = {
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it },
+                singleLine = true,
+                supportingText = hint?.let { { Text(it) } },
+                modifier = Modifier.focusRequester(focus),
+            )
+        },
+        confirmButton = { TextButton(enabled = valid, onClick = { onConfirm(name.trim()) }) { Text(stringResource(R.string.ok)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }

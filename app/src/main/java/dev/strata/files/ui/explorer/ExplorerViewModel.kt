@@ -22,6 +22,8 @@ import dev.strata.files.vfs.OperationResult
 import dev.strata.files.vfs.SortOrder
 import dev.strata.files.vfs.VfsEntry
 import dev.strata.files.vfs.VfsPath
+import dev.strata.files.vfs.VfsException
+import dev.strata.files.templates.OfficeTemplate
 import dev.strata.files.vfs.sortedBy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -341,6 +343,17 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
 
     fun createFolder(name: String) = quick("New folder") { val d = _state.value.tab.dir; c.vfs.provider(d).createDirectory(d.child(name)) }
     fun createFile(name: String) = quick("New file") { val d = _state.value.tab.dir; c.vfs.provider(d).createFile(d.child(name)) }
+    /** A blank office file; the name's extension picks the format (.odt for OpenDocument), else [fallback]'s is added. */
+    fun createDocument(name: String, fallback: OfficeTemplate) = quick("New document") {
+        val template = OfficeTemplate.forName(name)
+        val fileName = if (template != null) name else "$name.${fallback.extension}"
+        val d = _state.value.tab.dir
+        val target = d.child(fileName)
+        val p = c.vfs.provider(d)
+        if (p.stat(target) != null) throw VfsException("“$fileName” already exists")
+        p.openOutput(target).use { it.write((template ?: fallback).bytes()) }
+    }
+
     fun rename(path: VfsPath, newName: String) = quick("Rename") { c.vfs.provider(path).rename(path, newName) }
 
     private fun quick(label: String, block: suspend () -> Unit) {
