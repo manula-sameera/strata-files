@@ -43,6 +43,9 @@ import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.automirrored.filled.NoteAdd
 import androidx.compose.material.icons.filled.PieChart
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
+import dev.strata.files.root.RootFileSystem
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.SwapVert
@@ -127,14 +130,14 @@ fun ExplorerScreen(
     var propertiesFor by remember { mutableStateOf<List<VfsEntry>?>(null) }
     var compressOpen by remember { mutableStateOf(false) }
     val insideArchive = state.tab.dir.scheme == ArchiveFileSystem.SCHEME
-    val remoteDir = PathNames.isRemote(state.tab.dir)
+    val remoteDir = PathNames.needsLocalCopy(state.tab.dir)
 
     /** Runs [action] on local copies: network files are downloaded to the cache first. */
     fun withLocal(entries: List<VfsEntry>, action: (List<VfsPath>) -> Unit) {
         val files = entries.filterNot { it.isDirectory }
         when {
             files.isEmpty() -> vm.toast("Folders can't be shared directly")
-            files.any { PathNames.isRemote(it.path) } -> { vm.clearSelection(); vm.fetchToCache(files, action) }
+            files.any { PathNames.needsLocalCopy(it.path) } -> { vm.clearSelection(); vm.fetchToCache(files, action) }
             else -> action(files.map { it.path })
         }
     }
@@ -197,7 +200,7 @@ fun ExplorerScreen(
                             }
                             e.path.scheme == VfsPath.SCHEME_FILE && ArchiveFormat.detect(e.name) != null -> vm.openArchive(e.path)
                             // An archive on a server is browsed from a downloaded copy.
-                            PathNames.isRemote(e.path) && ArchiveFormat.detect(e.name) != null -> vm.fetchToCache(listOf(e)) { vm.openArchive(it.single()) }
+                            PathNames.needsLocalCopy(e.path) && ArchiveFormat.detect(e.name) != null -> vm.fetchToCache(listOf(e)) { vm.openArchive(it.single()) }
                             else -> onOpenFile(e, OpenAs.DEFAULT)
                         }
                     },
@@ -377,6 +380,10 @@ private fun OverflowItems(state: ExplorerState, vm: ExplorerViewModel, onNew: (N
             onClick = { vm.toggleBookmark(); dismiss() },
         )
         DropdownMenuItem(text = { Text(stringResource(R.string.new_file)) }, leadingIcon = { Icon(Icons.AutoMirrored.Filled.NoteAdd, null) }, onClick = { onNew(NameDialog.NewFile); dismiss() })
+        if (state.tab.dir.scheme == RootFileSystem.SCHEME) {
+            DropdownMenuItem(text = { Text("Mount read-write") }, leadingIcon = { Icon(Icons.Default.LockOpen, null) }, onClick = { vm.remount(true); dismiss() })
+            DropdownMenuItem(text = { Text("Mount read-only") }, leadingIcon = { Icon(Icons.Default.Lock, null) }, onClick = { vm.remount(false); dismiss() })
+        }
         if (!insideArchive(state)) DropdownMenuItem(text = { Text("Analyse this folder") }, leadingIcon = { Icon(Icons.Default.PieChart, null) }, onClick = { onAnalyze(); dismiss() })
         DropdownMenuItem(text = { Text("Refresh") }, leadingIcon = { Icon(Icons.Default.Refresh, null) }, onClick = { vm.refresh(); dismiss() })
     } else {

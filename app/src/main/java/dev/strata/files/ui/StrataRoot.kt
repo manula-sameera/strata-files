@@ -46,6 +46,7 @@ import dev.strata.files.app
 import dev.strata.files.storage.StorageAccess
 import dev.strata.files.ui.analyzer.AnalyzerScreen
 import dev.strata.files.ui.apps.AppManagerScreen
+import dev.strata.files.root.RootFileSystem
 import dev.strata.files.ui.analyzer.AnalyzerView
 import dev.strata.files.ui.drawer.StrataDrawer
 import dev.strata.files.ui.explorer.ExplorerScreen
@@ -164,7 +165,7 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
      * Network files are downloaded to the cache first and opened as read-only copies.
      */
     fun openFile(e: VfsEntry, how: OpenAs = OpenAs.DEFAULT, snapshot: Boolean = false) {
-        if (PathNames.isRemote(e.path)) {
+        if (PathNames.needsLocalCopy(e.path)) {
             explorer.fetchToCache(listOf(e)) { local ->
                 openFile(VfsEntry(local.single(), false, e.size, e.lastModified), how, snapshot = true)
             }
@@ -225,6 +226,7 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
             StrataDrawer(
                 current = explorerState.tab.dir,
                 bookmarks = explorerState.settings.bookmarks,
+                rootEnabled = explorerState.settings.rootEnabled,
                 onOpen = ::browse,
                 onTrash = { overlay = Overlay.Trash; scope.launch { drawer.close() } },
                 onSettings = { overlay = Overlay.Settings; scope.launch { drawer.close() } },
@@ -287,6 +289,10 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
                         onFtpServer = { overlay = Overlay.FtpServer },
                         onHttpShare = { overlay = Overlay.HttpShare },
                         onApps = { overlay = Overlay.Apps },
+                        onRoot = {
+                            if (explorerState.settings.rootEnabled) browse(RootFileSystem.ROOT)
+                            else { overlay = Overlay.Settings; android.widget.Toast.makeText(context, "Turn on Root access under Advanced first", android.widget.Toast.LENGTH_LONG).show() }
+                        },
                         onAnalyze = { view -> overlay = Overlay.Analyzer(VfsPath.local(StorageAccess.primaryStoragePath()), view) },
                         modifier = m,
                     )

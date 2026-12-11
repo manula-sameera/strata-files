@@ -13,6 +13,8 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SdCard
+import androidx.compose.material.icons.filled.Security
+import dev.strata.files.root.RootFileSystem
 import androidx.compose.material.icons.filled.Usb
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -44,6 +46,7 @@ import dev.strata.files.vfs.VfsPath
 fun StrataDrawer(
     current: VfsPath,
     bookmarks: List<String>,
+    rootEnabled: Boolean,
     onOpen: (VfsPath) -> Unit,
     onTrash: () -> Unit,
     onSettings: () -> Unit,
@@ -86,6 +89,14 @@ fun StrataDrawer(
                     },
                     selected = current == r.path,
                     onClick = { onOpen(r.path) },
+                )
+            }
+            if (rootEnabled) {
+                NavigationDrawerItem(
+                    icon = { Icon(Icons.Default.Security, null) },
+                    label = { Text("Root  /") },
+                    selected = current == RootFileSystem.ROOT,
+                    onClick = { onOpen(RootFileSystem.ROOT) },
                 )
             }
             Section("Folders")

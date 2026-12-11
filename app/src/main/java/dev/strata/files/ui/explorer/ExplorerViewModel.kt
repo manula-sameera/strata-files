@@ -296,8 +296,18 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
         val targets = _state.value.selection.toList()
         clearSelection()
         // Network locations have no recycle bin: deleting there is always permanent (the dialog says so).
-        val useTrash = !permanent && _state.value.settings.useTrash && targets.none { PathNames.isRemote(it) }
+        val useTrash = !permanent && _state.value.settings.useTrash && targets.none { PathNames.needsLocalCopy(it) }
         c.startDelete(targets, useTrash, onUndo = ::refreshAll)
+    }
+
+    /** Root explorer: remounts the partition holding the current folder (e.g. /system) read-write or read-only. */
+    fun remount(writable: Boolean) {
+        val dir = _state.value.tab.dir
+        viewModelScope.launch {
+            val r = withContext(Dispatchers.IO) { runCatching { c.rootFs.remount(dir, writable) } }
+            toast(r.fold({ "$it mounted ${if (writable) "read-write" else "read-only"}" }, { it.message ?: "Remount failed" }))
+            refresh()
+        }
     }
 
     fun createFolder(name: String) = quick("New folder") { val d = _state.value.tab.dir; c.vfs.provider(d).createDirectory(d.child(name)) }

@@ -35,12 +35,22 @@ import dev.strata.files.vfs.local.LocalFileSystem
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import dev.strata.files.root.LibsuShell
+import dev.strata.files.root.RootAccess
+import dev.strata.files.root.RootFileSystem
 
 /** Hand-rolled dependency container; one per process. */
 class AppContainer(private val context: Context) {
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val local = LocalFileSystem()
     val archives = ArchiveFileSystem()
+
+    /** Mirrors the Settings switch; root paths fail with a short message while it is off. */
+    @Volatile var rootEnabled = false
+        private set
+    val rootFs = RootFileSystem { if (rootEnabled) rootShell else null }
+    private val rootShell = LibsuShell()
 
     /** Saved servers; changing one drops its pooled connections so new settings take effect. */
     val locations = LocationStore(context) { id -> remotes.forEach { it.disconnect(id) } }
@@ -52,11 +62,15 @@ class AppContainer(private val context: Context) {
         SftpFileSystem(locations, trustPrompter),
         WebDavFileSystem(locations, trustPrompter),
     )
-    val vfs = Vfs(listOf(local, archives) + remotes)
+    val vfs = Vfs(listOf(local, archives, rootFs) + remotes)
     val operations = FileOperations(vfs)
     val archiveOps = ArchiveOperations(vfs)
     val search = FileSearch(vfs)
     val settings = SettingsRepository(context)
+
+    init {
+        appScope.launch { settings.settings.collect { rootEnabled = it.rootEnabled } }
+    }
     val tasks = TaskManager(context, appScope)
     val lan = LanDiscovery(context)
     val analysis = StorageAnalysis(vfs, tasks)
@@ -83,6 +97,7 @@ class StrataApplication : Application(), SingletonImageLoader.Factory {
         super.onCreate()
         // Android's built-in "BC" provider lacks algorithms SFTP needs; swap in the full one.
         SftpFileSystem.installFullBouncyCastle()
+        RootAccess.init()
         container = AppContainer(this)
         dev.strata.files.util.PathNames.refresh(this)
         dev.strata.files.util.PathNames.locationName = { id -> container.locations.location(id)?.displayName }

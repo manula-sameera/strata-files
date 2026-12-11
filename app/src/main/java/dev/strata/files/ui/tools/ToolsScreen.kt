@@ -77,6 +77,7 @@ fun ToolsScreen(
     onFtpServer: () -> Unit,
     onHttpShare: () -> Unit,
     onApps: () -> Unit,
+    onRoot: () -> Unit,
     onAnalyze: (AnalyzerView) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -102,7 +103,7 @@ fun ToolsScreen(
         Tool("Cast", Icons.Default.Cast, FileCategory.VIDEO, null),
         Tool("Backup", Icons.Default.Backup, FileCategory.APK, null),
         Tool("Encrypt", Icons.Default.Lock, FileCategory.AUDIO, null),
-        Tool("Root", Icons.Default.Security, FileCategory.PDF, null),
+        Tool("Root", Icons.Default.Security, FileCategory.PDF, onRoot),
         Tool("Settings", Icons.Default.Settings, FileCategory.OTHER, onSettings),
     )
 

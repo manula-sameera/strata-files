@@ -38,7 +38,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import android.widget.Toast
 import dev.strata.files.app
+import dev.strata.files.root.RootAccess
 import dev.strata.files.data.AppSettings
 import dev.strata.files.data.ThemeMode
 import dev.strata.files.ui.theme.AccentColors
@@ -102,6 +104,23 @@ fun SettingsScreen(onBack: () -> Unit) {
 
             Header("Deleting")
             Toggle("Use recycle bin", "Deleted items can be restored from Tools › Recycle bin", s.useTrash) { v -> set { it.copy(useTrash = v) } }
+
+            Header("Advanced")
+            Toggle(
+                "Root access",
+                if (s.rootEnabled) "Browse the whole device as root from the drawer. Changes to system files can break your phone."
+                else "For rooted phones: browse system folders, remount, change permissions. Asks your root manager first.",
+                s.rootEnabled,
+            ) { v ->
+                if (!v) {
+                    set { it.copy(rootEnabled = false) }
+                } else {
+                    scope.launch {
+                        if (RootAccess.request()) repo.update { it.copy(rootEnabled = true) }
+                        else Toast.makeText(context, "Root access was not granted", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
         }
     }
 }

@@ -3,6 +3,7 @@ package dev.strata.files.util
 import android.content.Context
 import dev.strata.files.archive.ArchiveFileSystem
 import dev.strata.files.net.Protocol
+import dev.strata.files.root.RootFileSystem
 import dev.strata.files.storage.StorageRoots
 import dev.strata.files.vfs.VfsPath
 
@@ -20,11 +21,15 @@ object PathNames {
 
     fun isRemote(path: VfsPath): Boolean = Protocol.ofScheme(path.scheme) != null
 
+    /** Network and root files can't be handed to viewers or other apps directly: they go through a cache copy. */
+    fun needsLocalCopy(path: VfsPath): Boolean = isRemote(path) || path.scheme == RootFileSystem.SCHEME
+
     fun name(path: VfsPath): String = when {
         path.scheme == ArchiveFileSystem.SCHEME && path.isRoot -> ArchiveFileSystem.archiveFile(path).name
         path.isRoot && isRemote(path) -> locationName(path.authority) ?: "Network location"
         path in volumes -> volumes.getValue(path)
         path.isRoot && path.scheme == VfsPath.SCHEME_FILE -> "/"
+        path.isRoot && path.scheme == RootFileSystem.SCHEME -> "Root"
         else -> path.name
     }
 
