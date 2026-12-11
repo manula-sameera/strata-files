@@ -45,7 +45,8 @@ close button; a Home chip; "+" for a new tab. The strip scrolls to keep the curr
 
 **Tabs.** A tab has a kind: Home, Folder (any VFS path, including network/cloud/archive), Analyser, Network or
 Tools. One-off screens (settings, editors, viewers, dialogs, app manager, recycle bin…) stay full screen over the
-tabs, as today's overlays do. Tabs persist across restarts as today. Nested horizontal scrollers (breadcrumb, tab
+tabs, as today's overlays do. Tabs are not saved across restarts (unchanged from today); the app starts with
+Home and Internal storage. Nested horizontal scrollers (breadcrumb, tab
 strip) keep their own drags; the pager takes the rest.
 
 **Swipe.** A `HorizontalPager` over the tabs. Only the current page and its neighbours are composed
@@ -87,7 +88,6 @@ come from `MaterialTheme`/`LocalTypeTints`; the mockups' hexes stand in for them
 
 ## Left to the builder
 
-- Exact tab persistence format and migration from today's tab list.
 - Animation details (strip scroll, sheet spring), within Material motion defaults.
 - Which full screens beyond Network, Tools and the Analyser are worth turning into tabs.
 - The self-written app-folder list (start small: messaging, camera, music, reader apps).
