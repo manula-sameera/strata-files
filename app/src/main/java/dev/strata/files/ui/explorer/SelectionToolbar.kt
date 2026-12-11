@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -79,6 +80,7 @@ fun SelectionToolbar(
     onHide: (() -> Unit)? = null,
     onCast: (() -> Unit)? = null,
     onSendToDevice: (() -> Unit)? = null,
+    onMakePlaylist: (() -> Unit)? = null,
     /** Inside an archive: only copy-out, share, extract and properties make sense. */
     readOnly: Boolean = false,
 ) {
@@ -114,6 +116,9 @@ fun SelectionToolbar(
                     }
                     if (onSendToDevice != null && !readOnly) {
                         DropdownMenuItem(text = { Text("Send to device") }, leadingIcon = { Icon(Icons.Default.PhonelinkRing, null) }, onClick = { more = false; onSendToDevice() })
+                    }
+                    if (onMakePlaylist != null && !readOnly) {
+                        DropdownMenuItem(text = { Text("Make a playlist") }, leadingIcon = { Icon(Icons.AutoMirrored.Filled.QueueMusic, null) }, onClick = { more = false; onMakePlaylist() })
                     }
                     if (onBluetooth != null && !readOnly) {
                         DropdownMenuItem(text = { Text("Send via Bluetooth") }, leadingIcon = { Icon(Icons.Default.Bluetooth, null) }, onClick = { more = false; onBluetooth() })

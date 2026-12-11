@@ -21,14 +21,17 @@ class StreamServer(
     port: Int = 0,
     maxClients: Int = 6,
 ) : TokenHttpServer(bindAddress, port, maxClients, "strata-stream") {
-    private class Item(val entry: VfsEntry, val mime: String)
+    private class Item(val entry: VfsEntry, val mime: String) {
+        /** Size from the listing, or looked up on the first request when the caller didn't know it (-1). */
+        @Volatile var size: Long = entry.size
+    }
 
     private val items = ConcurrentHashMap<String, Item>()
 
     /** Files reachable right now. */
     val published: Int get() = items.size
 
-    /** Makes [entry] reachable and returns its URL. The server must be running. */
+    /** Makes [entry] reachable and returns its URL. The server must be running. A size of -1 is looked up when first served. */
     fun publish(entry: VfsEntry, mime: String = mimeOf(entry.name)): String {
         check(isRunning) { "stream server is not running" }
         require(!entry.isDirectory) { "folders can't be streamed" }
@@ -56,7 +59,16 @@ class StreamServer(
         }
         val entry = item.entry
         try {
-            sendContent(out, req, entry.name, item.mime, entry.size, entry.lastModified, download = false) { offset ->
+            if (item.size < 0) {
+                item.size = try {
+                    vfs.provider(entry.path).stat(entry.path)?.size ?: throw OpenFailed(java.io.FileNotFoundException("Not found"))
+                } catch (e: OpenFailed) {
+                    throw e
+                } catch (e: Exception) {
+                    throw OpenFailed(e)
+                }
+            }
+            sendContent(out, req, entry.name, item.mime, item.size, entry.lastModified, download = false) { offset ->
                 try {
                     vfs.provider(entry.path).openInput(entry.path, offset)
                 } catch (e: Exception) {

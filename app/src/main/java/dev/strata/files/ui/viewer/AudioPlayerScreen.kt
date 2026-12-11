@@ -57,11 +57,12 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import android.net.Uri
 import dev.strata.files.app
+import dev.strata.files.media.AudioTrack
 import dev.strata.files.media.PlaybackService
 import dev.strata.files.ui.theme.LocalTypeTints
 import dev.strata.files.vfs.FileCategory
-import dev.strata.files.vfs.VfsEntry
 import kotlinx.coroutines.delay
 
 /**
@@ -69,7 +70,7 @@ import kotlinx.coroutines.delay
  * whatever the background service is playing.
  */
 @Composable
-fun AudioPlayerScreen(queue: List<VfsEntry>?, startIndex: Int, onBack: () -> Unit) {
+fun AudioPlayerScreen(queue: List<AudioTrack>?, startIndex: Int, onBack: () -> Unit) {
     val context = LocalContext.current
     var controller by remember { mutableStateOf<MediaController?>(null) }
     var meta by remember { mutableStateOf(MediaMetadata.EMPTY) }
@@ -99,9 +100,9 @@ fun AudioPlayerScreen(queue: List<VfsEntry>?, startIndex: Int, onBack: () -> Uni
                 c.setMediaItems(
                     queue.map {
                         MediaItem.Builder()
-                            .setUri(context.app.streams.uriFor(it))
-                            .setMediaId(it.path.toString())
-                            .setMediaMetadata(MediaMetadata.Builder().setTitle(it.name.substringBeforeLast('.')).build())
+                            .setUri(it.entry?.let(context.app.streams::uriFor) ?: Uri.parse(it.url))
+                            .setMediaId(it.id)
+                            .setMediaMetadata(MediaMetadata.Builder().setTitle(it.title).build())
                             .build()
                     },
                     startIndex.coerceAtLeast(0), 0L,

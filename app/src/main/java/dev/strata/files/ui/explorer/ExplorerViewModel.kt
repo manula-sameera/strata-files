@@ -22,6 +22,8 @@ import dev.strata.files.vfs.OperationResult
 import dev.strata.files.vfs.SortOrder
 import dev.strata.files.vfs.VfsEntry
 import dev.strata.files.vfs.VfsPath
+import dev.strata.files.vfs.PlaylistItem
+import dev.strata.files.vfs.Playlists
 import dev.strata.files.vfs.VfsException
 import dev.strata.files.templates.OfficeTemplate
 import dev.strata.files.vfs.sortedBy
@@ -352,6 +354,17 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
         val p = c.vfs.provider(d)
         if (p.stat(target) != null) throw VfsException("“$fileName” already exists")
         p.openOutput(target).use { it.write((template ?: fallback).bytes()) }
+    }
+
+    /** An M3U8 playlist of [songs] in the current folder, with relative paths so it keeps working when moved along. */
+    fun createPlaylist(name: String, songs: List<VfsEntry>) = quick("New playlist") {
+        val fileName = if (Playlists.isPlaylist(name)) name else "$name.m3u8"
+        val d = _state.value.tab.dir
+        val target = d.child(fileName)
+        val p = c.vfs.provider(d)
+        if (p.stat(target) != null) throw VfsException("“$fileName” already exists")
+        val text = Playlists.writeM3u(songs.map { PlaylistItem(null, it.path, null) }, target)
+        p.openOutput(target).use { it.write(text.toByteArray()) }
     }
 
     fun rename(path: VfsPath, newName: String) = quick("Rename") { c.vfs.provider(path).rename(path, newName) }

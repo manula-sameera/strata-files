@@ -79,6 +79,8 @@ import dev.strata.files.ui.viewer.TextEditor
 import dev.strata.files.ui.viewer.VideoPlayer
 import dev.strata.files.ui.viewer.VideoEditScreen
 import dev.strata.files.media.MediaStreams
+import dev.strata.files.media.AudioTrack
+import dev.strata.files.vfs.Playlists
 import dev.strata.files.util.FileOpener
 import dev.strata.files.util.PathNames
 import dev.strata.files.vfs.FileCategory
@@ -115,7 +117,7 @@ private sealed interface Overlay {
     data object Settings : Overlay
     data class Images(val items: List<VfsEntry>, val index: Int) : Overlay
     data class Video(val items: List<VfsEntry>, val index: Int) : Overlay
-    data class Audio(val queue: List<VfsEntry>?, val index: Int) : Overlay
+    data class Audio(val queue: List<AudioTrack>?, val index: Int) : Overlay
     data class Editor(val path: VfsPath, val readOnly: Boolean = false) : Overlay
     data class Hex(val path: VfsPath) : Overlay
     data object FtpServer : Overlay
@@ -191,13 +193,29 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
      * Network files are downloaded to the cache first and opened as read-only copies.
      */
     fun openFile(e: VfsEntry, how: OpenAs = OpenAs.DEFAULT, snapshot: Boolean = false) {
+        if (how == OpenAs.DEFAULT && Playlists.isPlaylist(e.name)) {
+            scope.launch {
+                val tracks = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val text = context.app.vfs.provider(e.path).openInput(e.path).use { it.readBytes() }.toString(Charsets.UTF_8)
+                        Playlists.parse(text, e.path).map(AudioTrack::of)
+                    }
+                }
+                tracks.onSuccess { if (it.isEmpty()) explorer.toast("This playlist has nothing to play") else overlay = Overlay.Audio(it, 0) }
+                    .onFailure { explorer.toast(it.message ?: "Can't read the playlist") }
+            }
+            return
+        }
+        /** Songs or videos of the folder, without playlists, so the player can go on to the next one. */
+        fun playable(cat: FileCategory): List<VfsEntry> =
+            explorerState.visible.filter { FileTypes.category(it) == cat && !Playlists.isPlaylist(it.name) }
         val media = FileTypes.categoryOf(e.name).takeIf { it == FileCategory.VIDEO || it == FileCategory.AUDIO }
         if (how == OpenAs.DEFAULT && media != null && MediaStreams.canStream(e.path)) {
             // Streamed from where it is (network, cloud, root, archive): no download first.
-            val inFolder = if (e.path.parent == explorerState.tab.dir) explorerState.visible.filter { FileTypes.category(it) == media } else emptyList()
+            val inFolder = if (e.path.parent == explorerState.tab.dir) playable(media) else emptyList()
             val list = inFolder.ifEmpty { listOf(e) }
             val index = list.indexOfFirst { it.path == e.path }.coerceAtLeast(0)
-            overlay = if (media == FileCategory.VIDEO) Overlay.Video(list, index) else Overlay.Audio(list, index)
+            overlay = if (media == FileCategory.VIDEO) Overlay.Video(list, index) else Overlay.Audio(list.map(AudioTrack::of), index)
             return
         }
         if (PathNames.needsLocalCopy(e.path)) {
@@ -209,7 +227,7 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
         if (e.path.scheme != VfsPath.SCHEME_FILE) { explorer.toast("Open this from local storage"); return }
         // Siblings of the same type in the current folder, for swiping / playlists.
         fun siblings(cat: FileCategory): Pair<List<VfsEntry>, Int> {
-            val inFolder = if (!snapshot && e.path.parent == explorerState.tab.dir) explorerState.visible.filter { FileTypes.category(it) == cat } else emptyList()
+            val inFolder = if (!snapshot && e.path.parent == explorerState.tab.dir) playable(cat) else emptyList()
             val list = inFolder.ifEmpty { listOf(e) }
             return list to list.indexOfFirst { it.path == e.path }.coerceAtLeast(0)
         }
@@ -219,7 +237,7 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
             OpenAs.DEFAULT -> when (FileTypes.categoryOf(e.name)) {
                 FileCategory.IMAGE -> siblings(FileCategory.IMAGE).let { (l, i) -> Overlay.Images(l, i) }
                 FileCategory.VIDEO -> siblings(FileCategory.VIDEO).let { (l, i) -> Overlay.Video(l, i) }
-                FileCategory.AUDIO -> siblings(FileCategory.AUDIO).let { (l, i) -> Overlay.Audio(l, i) }
+                FileCategory.AUDIO -> siblings(FileCategory.AUDIO).let { (l, i) -> Overlay.Audio(l.map(AudioTrack::of), i) }
                 FileCategory.TEXT, FileCategory.CODE -> Overlay.Editor(e.path, readOnly = snapshot)
                 else -> { FileOpener.open(context, e.path); null }
             }

@@ -116,6 +116,7 @@ import dev.strata.files.vfs.FileCategory
 import dev.strata.files.vfs.SortKey
 import dev.strata.files.vfs.VfsEntry
 import dev.strata.files.vfs.VfsPath
+import dev.strata.files.vfs.Playlists
 
 private val castable = setOf(FileCategory.VIDEO, FileCategory.AUDIO, FileCategory.IMAGE)
 
@@ -123,6 +124,7 @@ private sealed interface NameDialog {
     data object NewFolder : NameDialog
     data object NewFile : NameDialog
     data class NewDocument(val template: OfficeTemplate) : NameDialog
+    data class NewPlaylist(val songs: List<VfsEntry>) : NameDialog
     data class Rename(val path: VfsPath) : NameDialog
 }
 
@@ -241,6 +243,9 @@ fun ExplorerScreen(
                     onCast = state.selectedEntries.singleOrNull()
                         ?.takeIf { FileTypes.categoryOf(it.name) in castable }
                         ?.let { e -> { vm.clearSelection(); onCast(e) } },
+                    onMakePlaylist = state.selectedEntries
+                        .takeIf { sel -> sel.isNotEmpty() && sel.all { FileTypes.category(it) == FileCategory.AUDIO && !Playlists.isPlaylist(it.name) } }
+                        ?.let { songs -> { vm.clearSelection(); nameDialog = NameDialog.NewPlaylist(songs) } },
                     onSendToDevice = if (state.selectedEntries.all { it.path.scheme == VfsPath.SCHEME_FILE }) {
                         { val paths = state.selectedEntries.map { it.path }; vm.clearSelection(); onSendToDevice(paths) }
                     } else null,
@@ -296,12 +301,14 @@ fun ExplorerScreen(
                     NameDialog.NewFolder -> R.string.new_folder
                     NameDialog.NewFile -> R.string.new_file
                     is NameDialog.NewDocument -> R.string.new_file
+                    is NameDialog.NewPlaylist -> R.string.new_file
                     is NameDialog.Rename -> R.string.rename
                 },
             ),
             initial = when (dialog) {
                 is NameDialog.Rename -> dialog.path.name
                 is NameDialog.NewDocument -> dialog.template.fileName
+                is NameDialog.NewPlaylist -> "Playlist.m3u8"
                 else -> ""
             },
             hint = (dialog as? NameDialog.NewDocument)?.let { d ->
@@ -314,6 +321,7 @@ fun ExplorerScreen(
                     NameDialog.NewFolder -> vm.createFolder(name)
                     NameDialog.NewFile -> vm.createFile(name)
                     is NameDialog.NewDocument -> vm.createDocument(name, dialog.template)
+                    is NameDialog.NewPlaylist -> vm.createPlaylist(name, dialog.songs)
                     is NameDialog.Rename -> vm.rename(dialog.path, name)
                 }
                 nameDialog = null

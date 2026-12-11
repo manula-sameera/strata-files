@@ -95,6 +95,16 @@ class StreamServerTest {
     }
 
     @Test
+    fun unknownSizeIsLookedUp() {
+        val url = server.publish(entry(file).copy(size = -1))
+        val part = get(url, range = "bytes=10-19")
+        assertEquals(206, part.status)
+        assertEquals("bytes 10-19/5000", part.headers["content-range"])
+        val gone = server.publish(entry(file).copy(path = VfsPath.local(File(tmp.root, "nope.mp3").absolutePath), size = -1))
+        assertEquals(502, get(gone).status)
+    }
+
+    @Test
     fun unreadableFileIsAnErrorNotAHang() {
         val url = server.publish(entry(file))
         file.delete()
