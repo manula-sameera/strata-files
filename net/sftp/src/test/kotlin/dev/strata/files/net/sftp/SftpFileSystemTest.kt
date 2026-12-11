@@ -106,6 +106,7 @@ class SftpFileSystemTest {
         sftp.openOutput(p("/a/f.txt"), append = true).use { it.write("!".toByteArray()) }
         assertEquals("hello sftp!", File(home, "a/f.txt").readText())
         assertEquals("hello sftp!", sftp.openInput(p("/a/f.txt")).use { it.readBytes().decodeToString() })
+        assertEquals("sftp!", sftp.openInput(p("/a/f.txt"), 6).use { it.readBytes().decodeToString() })
         assertEquals(listOf("f.txt"), sftp.list(p("/a")).map { it.name })
         assertEquals(11L, sftp.stat(p("/a/f.txt"))!!.size)
         assertNull(sftp.stat(p("/a/none")))

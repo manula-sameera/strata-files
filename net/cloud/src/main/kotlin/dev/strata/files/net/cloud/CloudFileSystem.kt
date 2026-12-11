@@ -62,6 +62,8 @@ class CloudFileSystem(
 
     override fun openInput(path: VfsPath): InputStream = api(path).download(path.path)
 
+    override fun openInput(path: VfsPath, offset: Long): InputStream = api(path).download(path.path, offset.coerceAtLeast(0))
+
     override fun openOutput(path: VfsPath, append: Boolean): OutputStream {
         if (append) throw VfsException("Cloud files can't be appended to")
         val api = api(path)

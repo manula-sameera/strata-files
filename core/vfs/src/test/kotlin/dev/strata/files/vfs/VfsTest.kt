@@ -98,6 +98,18 @@ class LocalOperationsTest {
         assertNull(fs.stat(root.child("docs")))
     }
 
+    @Test fun openInputAtOffset() {
+        val f = root.child("data.bin")
+        fs.openOutput(f).use { it.write(ByteArray(1000) { i -> i.toByte() }) }
+        assertEquals(990.toByte(), fs.openInput(f, 990).use { it.readBytes() }.first())
+        assertEquals(10, fs.openInput(f, 990).use { it.readBytes() }.size)
+        // The default implementation (skip) gives the same bytes.
+        val skipping = object : VfsProvider by fs {
+            override fun openInput(path: VfsPath, offset: Long) = super<VfsProvider>.openInput(path, offset)
+        }
+        assertEquals(fs.openInput(f, 500).use { it.readBytes() }.toList(), skipping.openInput(f, 500).use { it.readBytes() }.toList())
+    }
+
     @Test fun copyTreeReportsProgressAndRefusesSelfNesting() = runTest {
         val src = root.child("src")
         fs.createDirectory(src.child("nested"))

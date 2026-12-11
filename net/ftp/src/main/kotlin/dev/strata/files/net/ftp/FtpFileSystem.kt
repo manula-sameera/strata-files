@@ -207,10 +207,14 @@ class FtpFileSystem(
         return withConn(loc) { c -> statIn(c, to) == null && c.client.rename(c.abs(from), c.abs(to)) }
     }
 
-    override fun openInput(path: VfsPath): InputStream {
+    override fun openInput(path: VfsPath): InputStream = openInput(path, 0)
+
+    override fun openInput(path: VfsPath, offset: Long): InputStream {
         val loc = location(path)
         val c = acquire(loc)
         try {
+            // REST before RETR; Commons Net clears the offset after the command.
+            c.client.restartOffset = offset.coerceAtLeast(0)
             val stream = c.client.retrieveFileStream(c.abs(path)) ?: fail(c, "open", path.name)
             return CloseHookInputStream(stream) { complete ->
                 // A transfer stopped early leaves the control connection mid-command: drop it.

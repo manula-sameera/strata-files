@@ -30,6 +30,22 @@ interface VfsProvider {
     fun delete(path: VfsPath, recursive: Boolean = true)
     fun rename(from: VfsPath, newName: String): VfsPath
     fun openInput(path: VfsPath): InputStream
+
+    /**
+     * Opens [path] for reading from byte [offset], for streaming and seeking in media players.
+     * Backends that can start a read at an offset override this; the default reads and drops the first bytes.
+     */
+    fun openInput(path: VfsPath, offset: Long): InputStream {
+        val input = openInput(path)
+        if (offset <= 0) return input
+        try {
+            Streams.skipFully(input, offset)
+        } catch (e: Exception) {
+            input.close()
+            throw e
+        }
+        return input
+    }
     fun openOutput(path: VfsPath, append: Boolean = false): OutputStream
 
     /**
@@ -37,6 +53,23 @@ interface VfsProvider {
      * (different volume, unsupported); callers then fall back to copy + delete.
      */
     fun renameTo(from: VfsPath, to: VfsPath): Boolean = false
+}
+
+object Streams {
+    /** Skips exactly [count] bytes (InputStream.skipNBytes needs Android 13+). */
+    fun skipFully(input: InputStream, count: Long) {
+        var left = count
+        while (left > 0) {
+            val n = input.skip(left)
+            if (n > 0) {
+                left -= n
+            } else {
+                // skip() may return 0 before the end; read one byte to tell the two apart.
+                if (input.read() < 0) throw java.io.EOFException("file is shorter than expected")
+                left--
+            }
+        }
+    }
 }
 
 /** Routes each [VfsPath] to the provider registered for its scheme. */

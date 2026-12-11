@@ -113,16 +113,15 @@ class GoogleDriveApi(
         forget(from)
     }
 
-    override fun download(path: String): InputStream {
+    override fun download(path: String, offset: Long): InputStream {
         val item = require(path)
         if (item.isDirectory) throw VfsException("Folders can't be downloaded as a file")
-        val r = execute(Request.Builder().url("$api/drive/v3/files/${item.id}?alt=media").build())
-        if (!r.isSuccessful) r.use {
+        val r = execute(Request.Builder().url("$api/drive/v3/files/${item.id}?alt=media").from(offset).build())
+        return content(r, offset) {
             val body = it.body.string()
             if ("fileNotDownloadable" in body) throw VfsException("Google Docs, Sheets and Slides open only in Google's apps")
             throw error(it.code, body)
         }
-        return r.body.byteStream()
     }
 
     /** Resumable upload; replaces the content when a file with that name exists. */
@@ -211,11 +210,9 @@ class BoxApi(
         forget(from)
     }
 
-    override fun download(path: String): InputStream {
+    override fun download(path: String, offset: Long): InputStream {
         val item = require(path)
-        val r = execute(Request.Builder().url("$api/files/${item.id}/content").build())
-        if (!r.isSuccessful) r.use { throw error(it.code, it.body.string()) }
-        return r.body.byteStream()
+        return content(execute(Request.Builder().url("$api/files/${item.id}/content").from(offset).build()), offset)
     }
 
     override fun upload(path: String, content: File) {

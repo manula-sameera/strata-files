@@ -297,7 +297,9 @@ class SmbFileSystem(
         return true
     }
 
-    override fun openInput(path: VfsPath): InputStream {
+    override fun openInput(path: VfsPath): InputStream = openInput(path, 0)
+
+    override fun openInput(path: VfsPath, offset: Long): InputStream {
         val loc = location(path)
         val t = target(loc, path)
         val share = requireShare(t, "open")
@@ -306,7 +308,8 @@ class SmbFileSystem(
             val file = smb(path.name) {
                 c.share(share).openFile(t.path, EnumSet.of(AccessMask.GENERIC_READ), null, SMB2ShareAccess.ALL, SMB2CreateDisposition.FILE_OPEN, null)
             }
-            return CloseHookInputStream(file.inputStream) {
+            val stream = if (offset > 0) OffsetInputStream(file, offset) else file.inputStream
+            return CloseHookInputStream(stream) {
                 val ok = runCatching { file.close() }.isSuccess
                 pool.release(c, ok)
             }
@@ -356,4 +359,42 @@ class SmbFileSystem(
     override fun disconnect(locationId: String) = pool.evict(locationId)
 
     override fun close() = pool.close()
+}
+
+/** Reads an SMB file from [position] on, one READ request per buffer. */
+private class OffsetInputStream(private val file: com.hierynomus.smbj.share.File, private var position: Long) : InputStream() {
+    private val buffer = ByteArray(256 * 1024)
+    private var start = 0
+    private var end = 0
+    private var eof = false
+
+    override fun read(): Int {
+        if (!fill()) return -1
+        return buffer[start++].toInt() and 0xff
+    }
+
+    override fun read(b: ByteArray, off: Int, len: Int): Int {
+        if (len == 0) return 0
+        if (!fill()) return -1
+        val n = minOf(len, end - start)
+        System.arraycopy(buffer, start, b, off, n)
+        start += n
+        return n
+    }
+
+    override fun available(): Int = end - start
+
+    private fun fill(): Boolean {
+        if (start < end) return true
+        if (eof) return false
+        val n = file.read(buffer, position, 0, buffer.size)
+        if (n <= 0) {
+            eof = true
+            return false
+        }
+        position += n
+        start = 0
+        end = n
+        return true
+    }
 }

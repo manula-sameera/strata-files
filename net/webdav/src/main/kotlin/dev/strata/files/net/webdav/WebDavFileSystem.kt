@@ -258,15 +258,34 @@ class WebDavFileSystem(
 
     // ---- content ----
 
-    override fun openInput(path: VfsPath): InputStream {
+    override fun openInput(path: VfsPath): InputStream = openInput(path, 0)
+
+    override fun openInput(path: VfsPath, offset: Long): InputStream {
         val loc = location(path)
         return call(loc) { s ->
-            val r = execute(s, Request.Builder().url(s.url(path)).get().build())
+            val req = Request.Builder().url(s.url(path)).get()
+            if (offset > 0) req.header("Range", "bytes=$offset-")
+            val r = execute(s, req.build())
+            if (r.code == 416) {
+                // Offset at or past the end: nothing left to read.
+                r.close()
+                return@call java.io.ByteArrayInputStream(ByteArray(0))
+            }
             if (!r.isSuccessful) {
                 r.close()
                 throw httpError(r.code, "open", path.name)
             }
-            CloseHookInputStream(r.body.byteStream()) { r.close() }
+            val stream = CloseHookInputStream(r.body.byteStream()) { r.close() }
+            // A server that ignores Range sends the whole file: drop the head ourselves.
+            if (offset > 0 && r.code != 206) {
+                try {
+                    dev.strata.files.vfs.Streams.skipFully(stream, offset)
+                } catch (e: Exception) {
+                    stream.close()
+                    throw e
+                }
+            }
+            stream
         }
     }
 

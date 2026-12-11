@@ -250,12 +250,14 @@ class SftpFileSystem(
         }
     }
 
-    override fun openInput(path: VfsPath): InputStream {
+    override fun openInput(path: VfsPath): InputStream = openInput(path, 0)
+
+    override fun openInput(path: VfsPath, offset: Long): InputStream {
         val loc = location(path)
         val c = acquire(loc)
         try {
             val file = sftpCall(path.name) { c.sftp.open(c.abs(path), EnumSet.of(OpenMode.READ)) }
-            val stream = file.ReadAheadRemoteFileInputStream(16)
+            val stream = file.ReadAheadRemoteFileInputStream(16, offset.coerceAtLeast(0))
             return CloseHookInputStream(stream) {
                 val ok = runCatching { file.close() }.isSuccess
                 pool.release(c, ok)

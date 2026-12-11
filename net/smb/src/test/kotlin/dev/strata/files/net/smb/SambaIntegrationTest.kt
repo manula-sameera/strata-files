@@ -123,6 +123,7 @@ class SambaIntegrationTest {
 
         assertEquals(listOf("hello.txt"), smb.list(p("/Media")).map { it.name })
         assertEquals("from samba", smb.openInput(p("/Media/hello.txt")).use { it.readBytes().decodeToString() })
+        assertEquals("samba", smb.openInput(p("/Media/hello.txt"), 5).use { it.readBytes().decodeToString() })
 
         smb.createDirectory(p("/Media/New folder"))
         smb.openOutput(p("/Media/New folder/a b.txt")).use { it.write("written".toByteArray()) }

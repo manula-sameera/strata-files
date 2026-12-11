@@ -48,7 +48,8 @@ interface CloudApi {
     /** Deletes; providers with a trash (Drive, OneDrive, Dropbox, Box) keep it there. */
     fun delete(path: String)
     fun move(from: String, to: String)
-    fun download(path: String): InputStream
+    /** File content from byte [offset] on. */
+    fun download(path: String, offset: Long = 0): InputStream
     fun upload(path: String, content: File)
     fun quota(): Quota?
 }
@@ -105,6 +106,31 @@ open class CloudHttp(private val tokens: TokenSource, client: OkHttpClient? = nu
             else -> detail ?: "Service error $code"
         }
         return VfsException(reason)
+    }
+
+    /** Asks for the content from [offset] on. */
+    protected fun Request.Builder.from(offset: Long): Request.Builder = apply { if (offset > 0) header("Range", "bytes=$offset-") }
+
+    /**
+     * Body of a download asked for with [from]: maps errors, returns nothing past the end (416), and drops the head
+     * itself when the server ignored the range and sent the whole file.
+     */
+    protected fun content(r: Response, offset: Long, onError: (Response) -> Nothing = { throw error(it.code, it.body.string()) }): InputStream {
+        if (r.code == 416 && offset > 0) {
+            r.close()
+            return java.io.ByteArrayInputStream(ByteArray(0))
+        }
+        if (!r.isSuccessful) r.use { onError(it) }
+        val body = r.body.byteStream()
+        if (offset > 0 && r.code != 206) {
+            try {
+                dev.strata.files.vfs.Streams.skipFully(body, offset)
+            } catch (e: Exception) {
+                r.close()
+                throw e
+            }
+        }
+        return body
     }
 
     protected fun jsonBody(o: JsonObject): RequestBody = o.toString().toRequestBody(JSON)

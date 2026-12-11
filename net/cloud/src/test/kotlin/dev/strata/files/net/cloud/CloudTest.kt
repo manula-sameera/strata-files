@@ -79,6 +79,23 @@ class CloudTest {
         assertNull(api.stat("/nope"))
     }
 
+    @Test fun rangedDownloads() {
+        val api = DropboxApi(tokens, api = base, content = base)
+        server.enqueue(MockResponse.Builder().code(206).body("world").build())
+        assertEquals("world", api.download("/a.txt", 6).use { it.readBytes().decodeToString() })
+        assertEquals("bytes=6-", take().headers["Range"])
+        // A server that ignores Range sends everything; the head is dropped on our side.
+        server.enqueue(MockResponse.Builder().code(200).body("hello world").build())
+        assertEquals("world", api.download("/a.txt", 6).use { it.readBytes().decodeToString() })
+        take()
+        server.enqueue(MockResponse.Builder().code(416).build())
+        assertEquals(0, api.download("/a.txt", 99).use { it.readBytes().size })
+        take()
+        server.enqueue(MockResponse.Builder().code(200).body("hello").build())
+        api.download("/a.txt").use { it.readBytes() }
+        assertNull(take().headers["Range"])
+    }
+
     @Test fun dropboxArgIsAscii() {
         val arg = DropboxApi.apiArg(buildJsonObject { put("path", "/Résumé ü.pdf") })
         assertTrue(arg.all { it.code < 0x7f })

@@ -70,6 +70,9 @@ class LocalFileSystem : VfsProvider {
 
     override fun openInput(path: VfsPath): InputStream = FileInputStream(file(path))
 
+    override fun openInput(path: VfsPath, offset: Long): InputStream =
+        FileInputStream(file(path)).also { if (offset > 0) it.channel.position(offset) }
+
     override fun openOutput(path: VfsPath, append: Boolean): OutputStream {
         file(path).parentFile?.mkdirs()
         return FileOutputStream(file(path), append)

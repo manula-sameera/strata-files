@@ -84,6 +84,10 @@ class FtpFileSystemTest {
         ftp.openOutput(p("/docs/a.txt"), append = true).use { it.write("!".toByteArray()) }
         assertEquals("hello ftp!", File(home, "docs/a.txt").readText())
         assertEquals("hello ftp!", ftp.openInput(p("/docs/a.txt")).use { it.readBytes().decodeToString() })
+        assertEquals("ftp!", ftp.openInput(p("/docs/a.txt"), 6).use { it.readBytes().decodeToString() })
+        // A partly read ranged stream must not break the next command on a pooled connection.
+        ftp.openInput(p("/docs/a.txt"), 2).use { it.read() }
+        assertEquals("hello ftp!", ftp.openInput(p("/docs/a.txt")).use { it.readBytes().decodeToString() })
 
         val listing = ftp.list(p("/docs"))
         assertEquals(listOf("a.txt"), listing.map { it.name })

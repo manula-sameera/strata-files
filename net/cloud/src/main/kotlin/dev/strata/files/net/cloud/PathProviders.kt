@@ -64,11 +64,10 @@ class DropboxApi(
     override fun delete(path: String) { rpc("/files/delete_v2", buildJsonObject { put("path", path) }) }
     override fun move(from: String, to: String) { rpc("/files/move_v2", buildJsonObject { put("from_path", from); put("to_path", to) }) }
 
-    override fun download(path: String): InputStream {
+    override fun download(path: String, offset: Long): InputStream {
         val r = execute(Request.Builder().url("$content/files/download").header("Dropbox-API-Arg", apiArg(buildJsonObject { put("path", path) }))
-            .post(ByteArray(0).toRequestBody(null)).build())
-        if (!r.isSuccessful) r.use { throw error(it.code, it.body.string()) }
-        return r.body.byteStream()
+            .from(offset).post(ByteArray(0).toRequestBody(null)).build())
+        return content(r, offset)
     }
 
     override fun upload(path: String, content: File) {
@@ -188,11 +187,8 @@ class OneDriveApi(
         callJson(Request.Builder().url(item(from)).patch(jsonBody(body)).build())
     }
 
-    override fun download(path: String): InputStream {
-        val r = execute(Request.Builder().url(item(path, "/content")).build())
-        if (!r.isSuccessful) r.use { throw error(it.code, it.body.string()) }
-        return r.body.byteStream()
-    }
+    override fun download(path: String, offset: Long): InputStream =
+        content(execute(Request.Builder().url(item(path, "/content")).from(offset).build()), offset)
 
     override fun upload(path: String, content: File) {
         if (content.length() <= SMALL) {

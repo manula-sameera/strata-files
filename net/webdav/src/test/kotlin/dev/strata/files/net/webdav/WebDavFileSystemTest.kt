@@ -75,6 +75,7 @@ class WebDavFileSystemTest {
         assertTrue(fs.list(p("/")).single().isDirectory)
 
         assertEquals("hello dav", fs.openInput(p("/Photos 2024/ünï cödé #1.txt")).use { it.readBytes().decodeToString() })
+        assertEquals("dav", fs.openInput(p("/Photos 2024/ünï cödé #1.txt"), 6).use { it.readBytes().decodeToString() })
         assertTrue(fs.stat(p("/Photos 2024"))!!.isDirectory)
         assertNull(fs.stat(p("/missing")))
 
