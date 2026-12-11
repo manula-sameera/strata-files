@@ -44,6 +44,7 @@ import dev.strata.files.ui.OpenAs
 import androidx.compose.material.icons.filled.DataObject
 import androidx.compose.material.icons.filled.AddToHomeScreen
 import androidx.compose.material.icons.filled.EditNote
+import androidx.compose.material.icons.filled.Bluetooth
 import dev.strata.files.vfs.VfsEntry
 
 /** Dark floating toolbar shown while items are selected (design canvas: "Selection + paste"). */
@@ -67,6 +68,7 @@ fun SelectionToolbar(
     onCompress: (() -> Unit)?,
     onOpenAs: ((OpenAs) -> Unit)?,
     onPinShortcut: () -> Unit,
+    onBluetooth: (() -> Unit)? = null,
     /** Inside an archive: only copy-out, share, extract and properties make sense. */
     readOnly: Boolean = false,
 ) {
@@ -96,6 +98,9 @@ fun SelectionToolbar(
                                 DropdownMenuItem(text = { Text("Open as hex") }, leadingIcon = { Icon(Icons.Default.DataObject, null) }, onClick = { more = false; onOpenAs(OpenAs.HEX) })
                             }
                         }
+                    }
+                    if (onBluetooth != null && !readOnly) {
+                        DropdownMenuItem(text = { Text("Send via Bluetooth") }, leadingIcon = { Icon(Icons.Default.Bluetooth, null) }, onClick = { more = false; onBluetooth() })
                     }
                     if (canExtract) {
                         DropdownMenuItem(text = { Text("Extract here") }, leadingIcon = { Icon(Icons.Default.Unarchive, null) }, onClick = { more = false; onExtractHere() })

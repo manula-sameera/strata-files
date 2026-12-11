@@ -125,6 +125,17 @@ fun ExplorerScreen(
     var propertiesFor by remember { mutableStateOf<List<VfsEntry>?>(null) }
     var compressOpen by remember { mutableStateOf(false) }
     val insideArchive = state.tab.dir.scheme == ArchiveFileSystem.SCHEME
+    val remoteDir = PathNames.isRemote(state.tab.dir)
+
+    /** Runs [action] on local copies: network files are downloaded to the cache first. */
+    fun withLocal(entries: List<VfsEntry>, action: (List<VfsPath>) -> Unit) {
+        val files = entries.filterNot { it.isDirectory }
+        when {
+            files.isEmpty() -> vm.toast("Folders can't be shared directly")
+            files.any { PathNames.isRemote(it.path) } -> { vm.clearSelection(); vm.fetchToCache(files, action) }
+            else -> action(files.map { it.path })
+        }
+    }
     val selecting = state.selection.isNotEmpty()
 
     BackHandler(enabled = selecting || PathNames.logicalParent(state.tab.dir) != null) { vm.back() }
@@ -183,6 +194,8 @@ fun ExplorerScreen(
                                 onOpenFile(VfsEntry(p, false, java.io.File(p.path).length(), System.currentTimeMillis()), OpenAs.DEFAULT)
                             }
                             e.path.scheme == VfsPath.SCHEME_FILE && ArchiveFormat.detect(e.name) != null -> vm.openArchive(e.path)
+                            // An archive on a server is browsed from a downloaded copy.
+                            PathNames.isRemote(e.path) && ArchiveFormat.detect(e.name) != null -> vm.fetchToCache(listOf(e)) { vm.openArchive(it.single()) }
                             else -> onOpenFile(e, OpenAs.DEFAULT)
                         }
                     },
@@ -199,21 +212,20 @@ fun ExplorerScreen(
                     single = state.selectedEntries.singleOrNull(),
                     onCopy = { vm.copySelection(cut = false) },
                     onMove = { vm.copySelection(cut = true) },
-                    onShare = {
-                        val files = state.selectedEntries.filterNot { it.isDirectory }.map { it.path }
-                        if (files.isEmpty()) vm.toast("Folders can't be shared directly") else FileOpener.share(context, files)
-                    },
-                    onTrash = { confirmDelete = false },
+                    onShare = { withLocal(state.selectedEntries) { FileOpener.share(context, it) } },
+                    onBluetooth = { withLocal(state.selectedEntries) { FileOpener.sendViaBluetooth(context, it) } },
+                    // No recycle bin on a server: confirm a permanent delete instead.
+                    onTrash = { confirmDelete = remoteDir },
                     onDeleteForever = { confirmDelete = true },
                     onRename = { state.selectedEntries.singleOrNull()?.let { nameDialog = NameDialog.Rename(it.path) } },
                     onProperties = { propertiesFor = state.selectedEntries },
-                    onOpenWith = { state.selectedEntries.singleOrNull()?.let { FileOpener.open(context, it.path, chooser = true) } },
+                    onOpenWith = { withLocal(state.selectedEntries.take(1)) { FileOpener.open(context, it.single(), chooser = true) } },
                     onBookmark = { state.selectedEntries.singleOrNull()?.let { vm.toggleBookmark(it.path) }; vm.clearSelection() },
                     onNewTab = { state.selectedEntries.singleOrNull()?.let { vm.openInNewTab(it.path) } },
-                    canExtract = insideArchive || state.selectedEntries.singleOrNull()?.let { !it.isDirectory && ArchiveFormat.detect(it.name) != null } == true,
+                    canExtract = insideArchive || !remoteDir && state.selectedEntries.singleOrNull()?.let { !it.isDirectory && ArchiveFormat.detect(it.name) != null } == true,
                     onExtractHere = { vm.extract(state.selectedEntries.singleOrNull(), intoNewFolder = false) },
                     onExtractToFolder = { vm.extract(state.selectedEntries.singleOrNull(), intoNewFolder = true) },
-                    onCompress = if (insideArchive) null else ({ compressOpen = true }),
+                    onCompress = if (insideArchive || remoteDir) null else ({ compressOpen = true }),
                     readOnly = insideArchive,
                     onPinShortcut = {
                         state.selectedEntries.singleOrNull()?.let {

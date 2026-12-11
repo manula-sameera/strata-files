@@ -48,6 +48,9 @@ import dev.strata.files.ui.drawer.StrataDrawer
 import dev.strata.files.ui.explorer.ExplorerScreen
 import dev.strata.files.ui.explorer.ExplorerViewModel
 import dev.strata.files.ui.network.NetworkScreen
+import dev.strata.files.ui.network.TrustDialog
+import dev.strata.files.ui.server.FtpServerScreen
+import dev.strata.files.ui.server.HttpShareScreen
 import dev.strata.files.ui.recent.RecentScreen
 import dev.strata.files.ui.search.SearchScreen
 import dev.strata.files.ui.settings.SettingsScreen
@@ -98,6 +101,8 @@ private sealed interface Overlay {
     data class Audio(val queue: List<VfsEntry>?, val index: Int) : Overlay
     data class Editor(val path: VfsPath, val readOnly: Boolean = false) : Overlay
     data class Hex(val path: VfsPath) : Overlay
+    data object FtpServer : Overlay
+    data object HttpShare : Overlay
 }
 
 @Composable
@@ -149,23 +154,32 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
         scope.launch { drawer.close() }
     }
 
-    /** Routes a file to the built-in viewer for its type; others go to an external app. */
-    fun openFile(e: VfsEntry, how: OpenAs = OpenAs.DEFAULT) {
+    /**
+     * Routes a file to the built-in viewer for its type; others go to an external app.
+     * Network files are downloaded to the cache first and opened as read-only copies.
+     */
+    fun openFile(e: VfsEntry, how: OpenAs = OpenAs.DEFAULT, snapshot: Boolean = false) {
+        if (PathNames.isRemote(e.path)) {
+            explorer.fetchToCache(listOf(e)) { local ->
+                openFile(VfsEntry(local.single(), false, e.size, e.lastModified), how, snapshot = true)
+            }
+            return
+        }
         if (e.path.scheme != VfsPath.SCHEME_FILE) { explorer.toast("Open this from local storage"); return }
         // Siblings of the same type in the current folder, for swiping / playlists.
         fun siblings(cat: FileCategory): Pair<List<VfsEntry>, Int> {
-            val inFolder = if (e.path.parent == explorerState.tab.dir) explorerState.visible.filter { FileTypes.category(it) == cat } else emptyList()
+            val inFolder = if (!snapshot && e.path.parent == explorerState.tab.dir) explorerState.visible.filter { FileTypes.category(it) == cat } else emptyList()
             val list = inFolder.ifEmpty { listOf(e) }
             return list to list.indexOfFirst { it.path == e.path }.coerceAtLeast(0)
         }
         overlay = when (how) {
-            OpenAs.TEXT -> Overlay.Editor(e.path)
+            OpenAs.TEXT -> Overlay.Editor(e.path, readOnly = snapshot)
             OpenAs.HEX -> Overlay.Hex(e.path)
             OpenAs.DEFAULT -> when (FileTypes.categoryOf(e.name)) {
                 FileCategory.IMAGE -> siblings(FileCategory.IMAGE).let { (l, i) -> Overlay.Images(l, i) }
                 FileCategory.VIDEO -> siblings(FileCategory.VIDEO).let { (l, i) -> Overlay.Video(l, i) }
                 FileCategory.AUDIO -> siblings(FileCategory.AUDIO).let { (l, i) -> Overlay.Audio(l, i) }
-                FileCategory.TEXT, FileCategory.CODE -> Overlay.Editor(e.path)
+                FileCategory.TEXT, FileCategory.CODE -> Overlay.Editor(e.path, readOnly = snapshot)
                 else -> { FileOpener.open(context, e.path); null }
             }
         }
@@ -209,6 +223,7 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
                 onOpen = ::browse,
                 onTrash = { overlay = Overlay.Trash; scope.launch { drawer.close() } },
                 onSettings = { overlay = Overlay.Settings; scope.launch { drawer.close() } },
+                onNetwork = { section = Section.NETWORK; overlay = null; scope.launch { drawer.close() } },
             )
         },
     ) {
@@ -221,6 +236,8 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
             is Overlay.Hex -> HexViewer(o.path, onBack = { overlay = null })
             Overlay.Trash -> TrashScreen(onBack = { overlay = null })
             Overlay.Settings -> SettingsScreen(onBack = { overlay = null })
+            Overlay.FtpServer -> FtpServerScreen(onBack = { overlay = null })
+            Overlay.HttpShare -> HttpShareScreen(onBack = { overlay = null })
             null -> Scaffold(
                 bottomBar = {
                     NavigationBar {
@@ -247,13 +264,20 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
                         modifier = m,
                     )
                     Section.RECENT -> RecentScreen(onOpenFolder = ::browse, onOpenFile = { openFile(it) }, modifier = m)
-                    Section.NETWORK -> NetworkScreen(modifier = m)
+                    Section.NETWORK -> NetworkScreen(
+                        onOpen = ::browse,
+                        onFtpServer = { overlay = Overlay.FtpServer },
+                        onHttpShare = { overlay = Overlay.HttpShare },
+                        modifier = m,
+                    )
                     Section.TOOLS -> ToolsScreen(
                         onTrash = { overlay = Overlay.Trash },
                         onSearch = { overlay = Overlay.Search(explorerState.tab.dir) },
                         onTasks = { showTasks = true },
                         onPlayer = { overlay = Overlay.Audio(null, 0) },
                         onSettings = { overlay = Overlay.Settings },
+                        onFtpServer = { overlay = Overlay.FtpServer },
+                        onHttpShare = { overlay = Overlay.HttpShare },
                         modifier = m,
                     )
                 }
@@ -262,6 +286,8 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
     }
 
     if (showTasks) TasksSheet(onDismiss = { showTasks = false })
+    // Host key / certificate questions can come from any screen that touches a server.
+    TrustDialog()
 }
 
 @Composable

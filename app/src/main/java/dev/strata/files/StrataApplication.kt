@@ -13,6 +13,16 @@ import coil3.video.VideoFrameDecoder
 import dev.strata.files.archive.ArchiveFileSystem
 import dev.strata.files.archive.ArchiveOperations
 import dev.strata.files.data.SettingsRepository
+import dev.strata.files.net.Protocol
+import dev.strata.files.net.RemoteFileSystem
+import dev.strata.files.net.ftp.FtpFileSystem
+import dev.strata.files.net.sftp.SftpFileSystem
+import dev.strata.files.net.smb.SmbFileSystem
+import dev.strata.files.net.webdav.WebDavFileSystem
+import dev.strata.files.network.LanDiscovery
+import dev.strata.files.network.LocationStore
+import dev.strata.files.network.TrustPrompter
+import dev.strata.files.server.ServerManager
 import dev.strata.files.storage.StorageRoots
 import dev.strata.files.tasks.TaskManager
 import dev.strata.files.vfs.FileOperations
@@ -30,12 +40,27 @@ class AppContainer(private val context: Context) {
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val local = LocalFileSystem()
     val archives = ArchiveFileSystem()
-    val vfs = Vfs(listOf(local, archives))
+
+    /** Saved servers; changing one drops its pooled connections so new settings take effect. */
+    val locations = LocationStore(context) { id -> remotes.forEach { it.disconnect(id) } }
+    /** Host key / certificate questions from the network backends, answered by a dialog in [StrataRoot]. */
+    val trustPrompter = TrustPrompter()
+    val remotes: List<RemoteFileSystem> = listOf(
+        SmbFileSystem(locations, trustPrompter),
+        FtpFileSystem(locations, trustPrompter),
+        SftpFileSystem(locations, trustPrompter),
+        WebDavFileSystem(locations, trustPrompter),
+    )
+    val vfs = Vfs(listOf(local, archives) + remotes)
     val operations = FileOperations(vfs)
     val archiveOps = ArchiveOperations(vfs)
     val search = FileSearch(vfs)
     val settings = SettingsRepository(context)
     val tasks = TaskManager(context, appScope)
+    val lan = LanDiscovery(context)
+    val servers = ServerManager(context, appScope)
+
+    fun remote(protocol: Protocol): RemoteFileSystem = remotes.first { it.protocol == protocol }
 
     /** Recycle bin on the volume holding [path], or null if the path is not on a known volume. */
     fun recycleBinFor(path: VfsPath): RecycleBin? {
@@ -54,8 +79,11 @@ class StrataApplication : Application(), SingletonImageLoader.Factory {
 
     override fun onCreate() {
         super.onCreate()
+        // Android's built-in "BC" provider lacks algorithms SFTP needs; swap in the full one.
+        SftpFileSystem.installFullBouncyCastle()
         container = AppContainer(this)
         dev.strata.files.util.PathNames.refresh(this)
+        dev.strata.files.util.PathNames.locationName = { id -> container.locations.location(id)?.displayName }
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader =

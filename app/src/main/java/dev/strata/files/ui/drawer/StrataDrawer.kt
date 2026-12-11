@@ -28,6 +28,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.strata.files.R
+import dev.strata.files.app
+import dev.strata.files.ui.network.icon
+import dev.strata.files.ui.network.typeLabel
+import dev.strata.files.util.PathNames
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.strata.files.storage.RootKind
 import dev.strata.files.storage.StorageRoots
 import dev.strata.files.ui.components.size
@@ -40,9 +47,11 @@ fun StrataDrawer(
     onOpen: (VfsPath) -> Unit,
     onTrash: () -> Unit,
     onSettings: () -> Unit,
+    onNetwork: () -> Unit,
 ) {
     val context = LocalContext.current
     val roots = remember { StorageRoots.list(context) }
+    val locations by context.app.locations.locations.collectAsStateWithLifecycle()
     ModalDrawerSheet {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 16.dp)) {
             Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(16.dp))
@@ -83,11 +92,27 @@ fun StrataDrawer(
             StorageRoots.standardFolders().forEach { (label, path) ->
                 NavigationDrawerItem(icon = { Icon(Icons.Default.Folder, null) }, label = { Text(label) }, selected = current == path, onClick = { onOpen(path) })
             }
+            Section("Network")
+            locations.forEach { loc ->
+                NavigationDrawerItem(
+                    icon = { Icon(loc.protocol.icon(), null) },
+                    label = { Text(loc.displayName.ifBlank { loc.host }) },
+                    badge = { Text(loc.typeLabel(), style = MaterialTheme.typography.labelSmall) },
+                    selected = current.scheme == loc.protocol.scheme && current.authority == loc.id,
+                    onClick = { onOpen(loc.root) },
+                )
+            }
+            NavigationDrawerItem(
+                icon = { Icon(Icons.Default.Add, null) },
+                label = { Text(if (locations.isEmpty()) "Add a network location" else "Manage servers") },
+                selected = false,
+                onClick = onNetwork,
+            )
             if (bookmarks.isNotEmpty()) {
                 Section("Bookmarks")
                 bookmarks.forEach { uri ->
                     val p = runCatching { VfsPath.parse(uri) }.getOrNull() ?: return@forEach
-                    NavigationDrawerItem(icon = { Icon(Icons.Default.Bookmark, null) }, label = { Text(p.name) }, selected = current == p, onClick = { onOpen(p) })
+                    NavigationDrawerItem(icon = { Icon(Icons.Default.Bookmark, null) }, label = { Text(PathNames.name(p)) }, selected = current == p, onClick = { onOpen(p) })
                 }
             }
             HorizontalDivider(Modifier.padding(vertical = 8.dp))

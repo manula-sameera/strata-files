@@ -12,11 +12,23 @@ same network read files (CVE-2019-6447). Every server in Strata Files must:
 5. Stop when the user stops it, when the network changes, and after an idle timeout.
 6. Show an ongoing notification while running.
 
+How M2 implements this: `app/server/ServerManager.kt`, `ShareNetwork.kt`, `ServerService.kt`,
+`server/ftp/DeviceFtpServer.kt` and `server/http/HttpShareServer.kt`. FTP: user `strata`, a 12-character
+random password and a random port per session, no anonymous login, 3 login attempts per connection, active
+mode only back to the client's own address. HTTP share: a 128-bit token as the first path segment (anything
+else is a plain 404), GET/HEAD only, no uploads, paths canonicalised and kept inside the folder (symlinks
+included), dot-files hidden, `Content-Security-Policy` forbidding scripts. Neither server shows its secret in
+the notification.
+
 ## Credentials
 
 - Saved passwords and tokens for network locations and cloud drives are encrypted with a key held in the
   Android Keystore. They are never written to logs, `VfsPath` strings, bookmarks or shortcuts.
 - OAuth uses the system browser or the provider's SDK, never a WebView that sees the password.
+- Network paths use the saved location's id as the authority, never `user:password@host`.
+- Unknown SSH host keys and untrusted TLS certificates are confirmed by the user and pinned; a changed one is refused.
+  Certificate checking is never turned off.
+- Network libraries log through SLF4J, which the app binds to a no-op logger.
 
 ## File access
 

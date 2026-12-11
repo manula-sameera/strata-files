@@ -33,11 +33,31 @@ android {
     buildFeatures {
         compose = true
     }
+
+    packaging {
+        resources {
+            // Duplicate metadata from Bouncy Castle, Apache and OkHttp jars.
+            excludes += listOf(
+                "META-INF/versions/9/OSGI-INF/MANIFEST.MF",
+                "META-INF/DEPENDENCIES",
+                "META-INF/LICENSE*",
+                "META-INF/NOTICE*",
+                "META-INF/INDEX.LIST",
+            )
+        }
+    }
 }
 
 dependencies {
     implementation(project(":core:vfs"))
     implementation(project(":core:archive"))
+    implementation(project(":net:common"))
+    implementation(project(":net:ftp"))
+    implementation(project(":net:sftp"))
+    implementation(project(":net:smb"))
+    implementation(project(":net:webdav"))
+    implementation(project(":server:ftp"))
+    implementation(project(":server:http"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
@@ -60,6 +80,9 @@ dependencies {
     implementation(libs.compose.icons.extended)
     implementation(libs.compose.ui.tooling.preview)
     debugImplementation(libs.compose.ui.tooling)
+
+    // Network libraries log through SLF4J; drop it so nothing (hosts, user names) reaches logcat.
+    runtimeOnly(libs.slf4j.nop)
 
     testImplementation(libs.junit)
 }

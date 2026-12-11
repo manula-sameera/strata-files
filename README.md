@@ -19,7 +19,19 @@ but everything here is written from scratch. Every feature is free: no ads, acco
 - **System integration:** file picker for other apps, "Save to Strata Files" share target, open files from other
   apps, home-screen shortcuts to folders.
 
-Next milestones (network, tools, cloud) are in [docs/ROADMAP.md](docs/ROADMAP.md).
+## Features (milestone M2: network)
+
+- **Network locations:** Windows shares and NAS drives (SMB 2/3), FTP and FTPS, SFTP (password or key),
+  WebDAV (Nextcloud, ownCloud, NAS). Browse, copy, move, rename, delete, search and extract archives on them like
+  local folders. Saved servers show in the drawer; passwords and keys are encrypted with a key in the Android
+  Keystore. Unknown SSH host keys and self-signed certificates are shown for you to confirm, then pinned.
+- **Find servers** on your Wi-Fi (mDNS and a scan for SMB), with "Test connection" before saving.
+- **FTP server** and **share link** (read-only browser access to one folder), both off until you start them,
+  with a new password or link each time, reachable only from the same Wi-Fi or your hotspot, stopping on their
+  own when the network changes or nobody uses them.
+- **Send via Bluetooth** from the selection menu.
+
+Next milestones (tools, cloud) are in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Build
 
@@ -30,7 +42,9 @@ Requirements:
   `local.properties` with `sdk.dir=...` (this file is not committed).
 
 ```sh
-./gradlew :core:vfs:test :core:archive:test   # JVM unit tests, no Android SDK needed
+./gradlew :core:vfs:test :core:archive:test \
+  :net:common:test :net:ftp:test :net:sftp:test :net:smb:test :net:webdav:test \
+  :server:ftp:test :server:http:test           # JVM tests, no Android SDK needed
 ./gradlew :app:assembleDebug                   # APK in app/build/outputs/apk/debug/
 ./gradlew :app:lintDebug                       # Android lint
 ```
@@ -50,6 +64,9 @@ adb shell appops set dev.strata.files MANAGE_EXTERNAL_STORAGE allow
 |---|---|
 | `core/vfs` | Pure-Kotlin virtual file system: paths, providers, copy/move/delete engine, recycle bin, search. |
 | `core/archive` | Archive readers and writers, plus a read-only provider that shows an archive as folders. |
+| `net/common` | Shared network code: saved-location model, credentials lookup, host key/certificate pinning, connection pool, LAN scan. |
+| `net/smb`, `net/ftp`, `net/sftp`, `net/webdav` | One storage provider per protocol (smbj, Commons Net, sshj, OkHttp). |
+| `server/ftp`, `server/http` | The FTP server and the read-only HTTP share that run on the phone. |
 | `app` | Android app: Compose UI, background task service, media playback, system integration. |
 | `docs/` | Architecture, roadmap, feature inventory, clean-room and security rules. |
 
@@ -59,6 +76,9 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the pieces fit together
 
 - [docs/CLEAN_ROOM.md](docs/CLEAN_ROOM.md): how the reference app may and may not be used.
 - [docs/SECURITY.md](docs/SECURITY.md): rules for servers, credentials and file access.
+
+The SMB tests include an integration test against a private Samba instance; it runs only when `smbd` is
+installed and the tests run as root, and is skipped otherwise.
 
 ## License
 
