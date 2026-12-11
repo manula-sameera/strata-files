@@ -31,7 +31,22 @@ but everything here is written from scratch. Every feature is free: no ads, acco
   own when the network changes or nobody uses them.
 - **Send via Bluetooth** from the selection menu.
 
-Next milestones (tools, cloud) are in [docs/ROADMAP.md](docs/ROADMAP.md).
+## Features (milestone M3: tools)
+
+- **Storage analysis** of a volume, any folder or a network location: largest files, the folders that hold the
+  space, duplicates (same size, then same SHA-256), junk (empty folders, app caches, thumbnail folders, leftover
+  APKs, temp files) and new files, with a review list before anything is deleted (to the recycle bin where possible).
+- **App manager:** user and system apps with size, version and last use; back up APKs (split APKs as `.apks`),
+  reinstall backups, uninstall, share, open in the store or in app info.
+- **Root explorer** for rooted phones, off until you turn it on in Settings: browse `/`, remount system partitions
+  read-write, change permissions and owner.
+- **Auto backup** of chosen folders to another folder, USB drive or saved network location, on a schedule, copying
+  only new and changed files, with Wi-Fi-only and charging-only options and a log of each run.
+- **Encrypt files** with a password (AES-256-GCM, format in [docs/ENCRYPTION.md](docs/ENCRYPTION.md)).
+- **Hidden list** to keep chosen files and folders out of listings, and **gestures**: draw a shape to open a
+  folder or tool.
+
+Next milestones (cloud, cast, transfer) are in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Build
 
@@ -43,6 +58,7 @@ Requirements:
 
 ```sh
 ./gradlew :core:vfs:test :core:archive:test \
+  :core:analyzer:test :core:root:test :core:backup:test :core:crypto:test :core:gesture:test \
   :net:common:test :net:ftp:test :net:sftp:test :net:smb:test :net:webdav:test \
   :server:ftp:test :server:http:test           # JVM tests, no Android SDK needed
 ./gradlew :app:assembleDebug                   # APK in app/build/outputs/apk/debug/
@@ -64,6 +80,11 @@ adb shell appops set dev.strata.files MANAGE_EXTERNAL_STORAGE allow
 |---|---|
 | `core/vfs` | Pure-Kotlin virtual file system: paths, providers, copy/move/delete engine, recycle bin, search. |
 | `core/archive` | Archive readers and writers, plus a read-only provider that shows an archive as folders. |
+| `core/analyzer` | Storage analysis over any provider: sizes, duplicates, junk, new files. |
+| `core/root` | Root file system provider over a `su` shell, chmod/chown, remount. |
+| `core/backup` | Incremental folder backup engine and schedule maths. |
+| `core/crypto` | Password-based single-file encryption (`.senc`). |
+| `core/gesture` | Recognises drawn single-stroke gestures. |
 | `net/common` | Shared network code: saved-location model, credentials lookup, host key/certificate pinning, connection pool, LAN scan. |
 | `net/smb`, `net/ftp`, `net/sftp`, `net/webdav` | One storage provider per protocol (smbj, Commons Net, sshj, OkHttp). |
 | `server/ftp`, `server/http` | The FTP server and the read-only HTTP share that run on the phone. |
@@ -75,7 +96,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the pieces fit together
 ## Project rules
 
 - [docs/CLEAN_ROOM.md](docs/CLEAN_ROOM.md): how the reference app may and may not be used.
-- [docs/SECURITY.md](docs/SECURITY.md): rules for servers, credentials and file access.
+- [docs/SECURITY.md](docs/SECURITY.md): rules for servers, credentials, root, permissions and file access.
 
 The SMB tests include an integration test against a private Samba instance; it runs only when `smbd` is
 installed and the tests run as root, and is skipped otherwise.

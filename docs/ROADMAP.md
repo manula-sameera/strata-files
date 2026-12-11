@@ -8,7 +8,8 @@ Every feature is free: no ads, accounts, telemetry or paywall.
 - `core:vfs`: pure-Kotlin virtual file system. `VfsPath` (scheme://authority/path), `VfsProvider` per backend,
   `Transfers` for cross-backend copy. Unit-tested on the JVM.
 - `app`: Compose UI, view models, Android-only providers (root, SAF, MediaStore).
-- `core:archive` (M1); `net:common`, `net:smb`, `net:ftp`, `net:sftp`, `net:webdav`, `server:ftp`, `server:http` (M2).
+- `core:archive` (M1); `net:common`, `net:smb`, `net:ftp`, `net:sftp`, `net:webdav`, `server:ftp`, `server:http` (M2);
+  `core:analyzer`, `core:root`, `core:backup`, `core:crypto`, `core:gesture` (M3).
 - Later modules (added when their milestone starts): `net:cloud`, `feature:*` for viewers and tools.
 
 ## M0 — scaffold (done)
@@ -85,13 +86,47 @@ Known gaps:
   The HTTP share is read-only and has no QR code yet.
 - Bluetooth receive and OBEX FTP are left to the system.
 
-## M3 — tools
+## M3 — tools (done, pending a test on a real device)
 
-- [ ] Storage analyser: largest files/folders, duplicates (hash), junk (empty dirs, caches, APKs), new files
-- [ ] App manager: list, backup APK/split APKs, uninstall, share, open in store
-- [ ] Root explorer via `su` (libsu): mount rw, chmod/chown, system paths
-- [ ] Auto-backup of chosen folders to any VFS target on a schedule (WorkManager)
-- [ ] Hidden list, gestures, encryption of single files (AES-GCM, password)
+Screens follow the design canvas (Tools, Analyzer, App manager, Auto backup); Hidden, Gestures and Encrypt follow
+the patterns of the existing tool screens.
+
+- [x] Storage analyser (`core:analyzer`) over any `VfsProvider`, so it also runs on network and root folders:
+      largest files, biggest folders, duplicates (size, then SHA-256 of the first 16 KiB, then full SHA-256), junk
+      (empty folders, `Android/data/*/cache`, `.thumbnails`, leftover APKs, temp files), files new this week.
+      Runs as a cancellable task with progress; deletions go through the recycle bin where possible
+- [x] App manager: user/system apps with version, size and (with usage access) last use; back up APKs, split APKs
+      as `.apks`; reinstall `.apk` via the system installer and `.apks` via a PackageInstaller session; uninstall
+      through the system dialog; share; open in store; app info. Package visibility: see SECURITY.md
+- [x] Root explorer (`core:root` + libsu): `root:///` provider over `find`/`stat`/`cat`, remount read-write /
+      read-only, chmod/chown in Properties. Off unless enabled in Settings and granted by `su`
+- [x] Auto-backup (`core:backup` + WorkManager): chosen folders to any local or saved network folder, incremental,
+      every 6/12 h, daily or weekly, Wi-Fi-only and charging-only constraints, history of the last 20 runs per job.
+      Work data holds only the job id; credentials come from `LocationStore`
+- [x] Hidden list (Tools › Hidden), drawn gestures that open folders or tools (`core:gesture`), single-file
+      encryption (`core:crypto`, AES-256-GCM + PBKDF2, format in ENCRYPTION.md) as tasks
+
+Tests: JVM tests for the analyser (totals, folders, junk rules, duplicates, cancellation), the root provider run over
+`sh` on a temp folder (listing, symlinks, quoting, I/O, chmod/chown, mount lookup), the backup engine (incremental
+runs, damaged targets, failures, cancellation, schedule times), encryption (chunk edges, tampering, truncation,
+wrong password, a decrypt written from the spec) and gesture recognition.
+
+Known gaps:
+- Not run on a real device yet: package listing, PackageInstaller, usage access, libsu/Magisk, remount and
+  WorkManager timing are build- and lint-checked only (no emulator: the build machine has no KVM).
+- Root: no root-aware recycle bin (deletes are permanent), symlinks are followed when listing and can't be created,
+  names containing a newline are skipped, remount fails on read-only dynamic partitions (erofs / `system_ext`),
+  and Properties shows chmod/chown only for `root://` paths, not for local paths when root is on.
+- Analyser: one scan at a time, kept in memory only; junk rules are fixed (no per-app cache clearing for other
+  apps' internal caches, which Android does not allow); `Android/data` is unreadable on Android 11+ without root.
+- App manager: no "updates available" check (the design's banner needs a store API); no batch uninstall without
+  one system dialog per app; `.xapk`/`.apkm` bundles are not installed; sizes without usage access are APK only.
+- Auto-backup: one-way copy (no mirror deletes, no versions), no "when a USB drive is plugged in" trigger, a
+  changed SSH key or certificate fails the run (no prompt in the background), and runs can start later than the
+  set time because Android batches background work.
+- Encryption: single files only (encrypt a folder by compressing it first); PBKDF2 rather than Argon2.
+- Gestures: single-stroke only, opened from the Browse menu (no system-wide edge gesture).
+- Hidden list hides items in the explorer and pickers but not from search results or other apps.
 
 ## M4 — cloud, cast, transfer, media editing
 
