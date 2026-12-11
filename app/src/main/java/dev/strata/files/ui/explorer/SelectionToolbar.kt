@@ -8,6 +8,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.automirrored.filled.DriveFileMove
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.BookmarkAdd
@@ -69,6 +72,9 @@ fun SelectionToolbar(
     onOpenAs: ((OpenAs) -> Unit)?,
     onPinShortcut: () -> Unit,
     onBluetooth: (() -> Unit)? = null,
+    onEncrypt: (() -> Unit)? = null,
+    onDecrypt: (() -> Unit)? = null,
+    onHide: (() -> Unit)? = null,
     /** Inside an archive: only copy-out, share, extract and properties make sense. */
     readOnly: Boolean = false,
 ) {
@@ -108,6 +114,15 @@ fun SelectionToolbar(
                     }
                     if (onCompress != null) {
                         DropdownMenuItem(text = { Text("Compress…") }, leadingIcon = { Icon(Icons.Default.FolderZip, null) }, onClick = { more = false; onCompress() })
+                    }
+                    if (onEncrypt != null) {
+                        DropdownMenuItem(text = { Text("Encrypt…") }, leadingIcon = { Icon(Icons.Default.Lock, null) }, onClick = { more = false; onEncrypt() })
+                    }
+                    if (onDecrypt != null) {
+                        DropdownMenuItem(text = { Text("Decrypt…") }, leadingIcon = { Icon(Icons.Default.LockOpen, null) }, onClick = { more = false; onDecrypt() })
+                    }
+                    if (onHide != null) {
+                        DropdownMenuItem(text = { Text("Hide") }, leadingIcon = { Icon(Icons.Default.VisibilityOff, null) }, onClick = { more = false; onHide() })
                     }
                     DropdownMenuItem(text = { Text(stringResource(R.string.properties)) }, leadingIcon = { Icon(Icons.Default.Info, null) }, onClick = { more = false; onProperties() })
                     if (!readOnly) {

@@ -30,6 +30,38 @@ the notification.
   Certificate checking is never turned off.
 - Network libraries log through SLF4J, which the app binds to a no-op logger.
 
+## Root
+
+- Root is never needed for anything but the root explorer. It is off by default; turning it on in Settings starts
+  libsu's shell, which makes the root manager ask the user, and the switch stays off unless `su` grants access.
+- While it is off, `root://` paths fail with "Root access is off" and no `su` process is started.
+- Commands are built with every path single-quoted (`shellQuote`); chmod modes must be 3–4 octal digits and
+  chown owners/groups must match `[A-Za-z0-9_.-]`, so user input never reaches the shell unquoted.
+- Deleting as root is permanent and the dialog says so; remounting is an explicit menu action.
+
+## Encryption and passwords
+
+- File encryption uses AES-256-GCM with a PBKDF2-HMAC-SHA256 key (600,000 iterations, random salt); see
+  [ENCRYPTION.md](ENCRYPTION.md). Passwords travel as `CharArray`, are cleared when the task ends, and are never
+  stored, logged or put in task titles. "Delete originals" is a permanent delete, not the recycle bin.
+
+## Background work
+
+- Auto-backup jobs store paths only. A network target is a saved-location path (`sftp://<location id>/...`), so
+  WorkManager input data holds just the job id; the worker reads credentials from `LocationStore` when it runs.
+  Host keys and certificates must already be pinned: an unknown or changed one fails the run.
+
+## App manager and package visibility
+
+- The app manager needs to see every installed app, so the manifest declares `QUERY_ALL_PACKAGES`. Google Play
+  only allows it for apps whose core purpose needs it (file managers and device-management tools qualify) and asks
+  for a declaration form; F-Droid and direct installs need nothing. A build for a store that refuses it can drop
+  the permission: the manifest's launcher `<queries>` entry still lets the app manager list launchable apps.
+- `REQUEST_DELETE_PACKAGES` only opens the system uninstall dialog; the user confirms every uninstall.
+- `PACKAGE_USAGE_STATS` is granted by the user in system settings and only adds sizes and last-used dates.
+- Installing a backup goes through the system installer or a PackageInstaller session that the system asks the
+  user to confirm.
+
 ## File access
 
 - All-files access is requested once, with an explanation, and the app works read-only where possible.

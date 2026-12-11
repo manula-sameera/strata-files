@@ -4,6 +4,8 @@
 
 ```
 app ──> core:archive ──────────────> core:vfs
+  ├──> core:analyzer, core:root, core:backup, core:crypto ──> core:vfs
+  ├──> core:gesture              (no dependency on core:vfs)
   ├──> net:smb / net:ftp / net:sftp / net:webdav ──> net:common ──> core:vfs
   └──> server:ftp, server:http   (no dependency on core:vfs)
 ```
@@ -14,6 +16,7 @@ app ──> core:archive ──────────────> core:vfs
   `TrustCheck`/`TrustPrompt`, `PinningTrustManager`, `ConnectionPool`, `NetErrors`, `LanScanner`.
 - **net:smb, net:ftp, net:sftp, net:webdav** (Kotlin/JVM): one `VfsProvider` each.
 - **server:ftp, server:http** (Kotlin/JVM): the FTP server and the HTTP share that run on the phone.
+- **core:analyzer, core:root, core:backup, core:crypto, core:gesture** (Kotlin/JVM): the M3 tools, see "Tools" below.
 - **app** (Android): UI, services and Android-only parts (Keystore, NSD, connectivity, foreground services).
 
 Everything that does not need Android APIs lives in a JVM module so it can be tested without a device.
@@ -83,6 +86,34 @@ Everything that does not need Android APIs lives in a JVM module so it can be te
   (address only, no secret) and a Wi-Fi lock; it lives exactly while a server runs.
 - See [SECURITY.md](SECURITY.md) for the rules these implement.
 
+## Tools (M3)
+
+- **Storage analysis** (`core:analyzer`): `StorageAnalyzer.scan` walks any provider once, keeping folder sizes in a
+  tree, the top N files in a heap, new files, same-size groups and junk; `findDuplicates` hashes only same-size files,
+  first their first 16 KiB, then in full. `app/analysis/StorageAnalysis` runs both as one task and keeps the report
+  for the process; `ui/analyzer` shows it and deletes through `tasks/Deletion.startDelete` (recycle bin for local
+  files, shared with the explorer).
+- **Root** (`core:root`): `RootFileSystem` (scheme `root`, empty authority) implements `VfsProvider` with shell
+  commands on a `RootShell`, plus `info`/`chmod`/`chown`/`mounts`/`remount`. The app's `LibsuShell` uses libsu's
+  mount-master shell and SuFile streams; `ProcessShell` (a process per call) backs the tests over plain `sh`.
+  The provider asks `AppContainer` for a shell on each call and gets `null` unless Settings › Root access is on,
+  so nothing runs `su` before the user opts in. Root and network files open through a cache copy
+  (`PathNames.needsLocalCopy`).
+- **Auto backup** (`core:backup`, `app/backup`): `BackupEngine.run(sources, target, state)` copies into
+  `target/<source name>/`, skipping files whose size and time match the saved `FileState` and whose target copy has
+  the right size. `BackupStore` keeps jobs, history and state as JSON/text in the app's files dir; `BackupScheduler`
+  makes one unique periodic WorkManager request per enabled job (input: the job id only) and one-off "Run now"
+  requests; `BackupWorker` runs the engine on the app's `Vfs` (so saved network locations work with their stored
+  credentials) as a dataSync foreground job and records the result. A per-job mutex stops overlapping runs.
+- **Encryption** (`core:crypto`): `FileCrypto.encrypt`/`decrypt` streams and `encryptFile`/`decryptFile` on any
+  provider; format in [ENCRYPTION.md](ENCRYPTION.md). `tasks/CryptoTasks` runs them as tasks.
+- **Gestures** (`core:gesture`): `GestureRecognizer` normalises strokes and scores them against templates;
+  `app/gestures/GestureStore` keeps them with their action (folder URI or tool) in `files/gestures.json`.
+- **App manager** (`app/apps/Apps`): PackageManager listing, StorageStats/UsageStats when usage access is granted,
+  APK/`.apks` backups to `Strata/App backups`, PackageInstaller sessions for split installs
+  (`InstallResultReceiver` shows the confirmation).
+- **Hidden list**: `AppSettings.hiddenPaths` (VFS URIs) filtered out of the explorer and folder browser.
+
 ## Archives (`core:archive`)
 
 - `Archives.open(file, password)` returns an `ArchiveReader` for zip (zip4j), 7z (commons-compress),
@@ -97,7 +128,8 @@ Everything that does not need Android APIs lives in a JVM module so it can be te
 
 - `StrataApplication` builds one `AppContainer` (manual dependency injection): `Vfs`, operations,
   settings, task manager, recycle bins.
-- `SettingsRepository`: DataStore preferences (sort, view mode, theme, accent, bookmarks, recents).
+- `SettingsRepository`: DataStore preferences (sort, view mode, theme, accent, bookmarks, recents, root switch,
+  hidden list).
 - `TaskManager` + `TaskService`: long operations run in an app-wide coroutine scope; a `dataSync`
   foreground service with a progress notification lives while any task runs. Conflicts are shown as a card
   in the Tasks sheet and the task waits for the answer.
