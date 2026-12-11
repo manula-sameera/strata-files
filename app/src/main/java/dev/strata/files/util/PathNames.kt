@@ -5,6 +5,7 @@ import dev.strata.files.archive.ArchiveFileSystem
 import dev.strata.files.net.Protocol
 import dev.strata.files.net.cloud.CloudFileSystem
 import dev.strata.files.root.RootFileSystem
+import dev.strata.files.storage.RootKind
 import dev.strata.files.storage.StorageRoots
 import dev.strata.files.vfs.VfsPath
 
@@ -12,10 +13,16 @@ import dev.strata.files.vfs.VfsPath
 object PathNames {
     /** Volume root path -> label ("Internal storage", "SD card"). Refreshed by [refresh]. */
     @Volatile private var volumes: Map<VfsPath, String> = emptyMap()
+    @Volatile private var volumeKinds: Map<VfsPath, RootKind> = emptyMap()
 
     fun refresh(context: Context) {
-        volumes = StorageRoots.list(context).associate { it.path to it.label }
+        val roots = StorageRoots.list(context)
+        volumes = roots.associate { it.path to it.label }
+        volumeKinds = roots.associate { it.path to it.kind }
     }
+
+    /** The kind of storage volume whose root is exactly [path], or null when it is not a volume root. */
+    fun volumeKind(path: VfsPath): RootKind? = volumeKinds[path]
 
     /** Display name of a saved network location by id; set by the application. */
     @Volatile var locationName: (String) -> String? = { null }

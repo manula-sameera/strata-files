@@ -6,21 +6,15 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Wifi
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.material3.Button
 import androidx.compose.material3.DrawerValue
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalNavigationDrawer
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
@@ -34,7 +28,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -58,6 +51,9 @@ import dev.strata.files.ui.analyzer.AnalyzerView
 import dev.strata.files.ui.drawer.StrataDrawer
 import dev.strata.files.ui.explorer.ExplorerScreen
 import dev.strata.files.ui.explorer.ExplorerViewModel
+import dev.strata.files.ui.home.HomeScreen
+import dev.strata.files.ui.home.HomeTool
+import dev.strata.files.ui.main.TabKind
 import dev.strata.files.ui.network.NetworkScreen
 import dev.strata.files.ui.network.TrustDialog
 import dev.strata.files.ui.server.FtpServerScreen
@@ -94,13 +90,6 @@ import kotlinx.coroutines.Dispatchers
 import dev.strata.files.archive.ArchiveFormat
 import dev.strata.files.util.IncomingFiles
 
-private enum class Section(val label: Int, val icon: ImageVector) {
-    BROWSE(R.string.nav_browse, Icons.Default.Folder),
-    RECENT(R.string.nav_recent, Icons.Default.History),
-    NETWORK(R.string.nav_network, Icons.Default.Wifi),
-    TOOLS(R.string.nav_tools, Icons.Default.Build),
-}
-
 sealed interface LaunchRequest {
     data object Tasks : LaunchRequest
     data object Player : LaunchRequest
@@ -111,7 +100,7 @@ sealed interface LaunchRequest {
 
 enum class OpenAs { DEFAULT, TEXT, HEX }
 
-/** Full-screen pages stacked over the sections. */
+/** Full-screen pages stacked over the tabs. */
 private sealed interface Overlay {
     data class Search(val root: VfsPath) : Overlay
     data object Trash : Overlay
@@ -129,7 +118,6 @@ private sealed interface Overlay {
     data object Hidden : Overlay
     data object DrawGesture : Overlay
     data object Gestures : Overlay
-    data class Analyzer(val root: VfsPath, val view: AnalyzerView) : Overlay
     data object Downloads : Overlay
     data object Cloud : Overlay
     data class VideoEdit(val video: VfsEntry) : Overlay
@@ -172,20 +160,20 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
     val explorerState by explorer.state.collectAsStateWithLifecycle()
     val tasks by context.app.tasks.tasks.collectAsStateWithLifecycle()
     val conflict by context.app.tasks.conflict.collectAsStateWithLifecycle()
-    var section by rememberSaveable { mutableStateOf(Section.BROWSE) }
+    // The view the Analyser tab opens on next (Tools' Cleaner and Duplicates open a detail view).
+    var analyzerStart by remember { mutableStateOf(AnalyzerView.SUMMARY) }
     var overlay by remember { mutableStateOf<Overlay?>(null) }
     var showTasks by rememberSaveable { mutableStateOf(false) }
     var castRequest by remember { mutableStateOf<CastRequest?>(null) }
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
-
+    val primary = VfsPath.local(StorageAccess.primaryStoragePath())
 
     // A conflict needs an answer: bring the Tasks sheet up.
     LaunchedEffect(conflict) { if (conflict != null) showTasks = true }
 
     fun browse(path: VfsPath) {
         overlay = null
-        section = Section.BROWSE
         explorer.open(path)
         scope.launch { drawer.close() }
     }
@@ -252,13 +240,13 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
             is GestureAction.OpenTool -> {
                 overlay = null
                 when (action.tool) {
-                    GestureTool.RECENT -> section = Section.RECENT
-                    GestureTool.NETWORK -> section = Section.NETWORK
-                    GestureTool.TOOLS -> section = Section.TOOLS
+                    GestureTool.RECENT -> explorer.openTab(TabKind.RECENT)
+                    GestureTool.NETWORK -> explorer.openTab(TabKind.NETWORK)
+                    GestureTool.TOOLS -> explorer.openTab(TabKind.TOOLS)
                     GestureTool.SEARCH -> overlay = Overlay.Search(explorerState.tab.dir)
                     GestureTool.RECYCLE_BIN -> overlay = Overlay.Trash
                     GestureTool.APPS -> overlay = Overlay.Apps
-                    GestureTool.ANALYZER -> overlay = Overlay.Analyzer(VfsPath.local(StorageAccess.primaryStoragePath()), AnalyzerView.SUMMARY)
+                    GestureTool.ANALYZER -> explorer.openTab(TabKind.ANALYZER, primary)
                     GestureTool.BACKUP -> overlay = Overlay.Backup
                     GestureTool.HIDDEN -> overlay = Overlay.Hidden
                     GestureTool.SETTINGS -> overlay = Overlay.Settings
@@ -279,7 +267,7 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
                 } else {
                     val entry = VfsEntry(local.path, false, java.io.File(local.path.path).length(), System.currentTimeMillis())
                     when {
-                        ArchiveFormat.detect(entry.name) != null -> { section = Section.BROWSE; overlay = null; explorer.openArchive(entry.path) }
+                        ArchiveFormat.detect(entry.name) != null -> { overlay = null; explorer.openArchive(entry.path) }
                         // A cache copy of someone else's file: editing it would not change the original.
                         FileTypes.isTextLike(entry.name) || r.mime?.startsWith("text/") == true ->
                             overlay = Overlay.Editor(entry.path, readOnly = local.isCopy)
@@ -293,11 +281,11 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
     }
 
     BackHandler(enabled = overlay != null) { overlay = null }
-    BackHandler(enabled = overlay == null && section != Section.BROWSE) { section = Section.BROWSE }
 
     ModalNavigationDrawer(
         drawerState = drawer,
-        gesturesEnabled = overlay == null && section == Section.BROWSE,
+        // Horizontal drags belong to the tab pager: the drawer opens from the menu button and only closes by gesture.
+        gesturesEnabled = overlay == null && drawer.isOpen,
         drawerContent = {
             StrataDrawer(
                 current = explorerState.tab.dir,
@@ -306,7 +294,7 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
                 onOpen = ::browse,
                 onTrash = { overlay = Overlay.Trash; scope.launch { drawer.close() } },
                 onSettings = { overlay = Overlay.Settings; scope.launch { drawer.close() } },
-                onNetwork = { section = Section.NETWORK; overlay = null; scope.launch { drawer.close() } },
+                onNetwork = { explorer.openTab(TabKind.NETWORK); overlay = null; scope.launch { drawer.close() } },
             )
         },
     ) {
@@ -336,77 +324,93 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
             Overlay.DrawGesture -> DrawGestureScreen(onBack = { overlay = null }, onAction = ::runGesture, onManage = { overlay = Overlay.Gestures })
             Overlay.Gestures -> GesturesScreen(onBack = { overlay = null }, onTry = { overlay = Overlay.DrawGesture })
             Overlay.Hidden -> HiddenListScreen(onBack = { overlay = null }, onOpenFolder = ::browse)
-            is Overlay.Analyzer -> AnalyzerScreen(o.root, o.view, onBack = { overlay = null }, onOpenFolder = ::browse)
             Overlay.Cloud -> CloudScreen(onBack = { overlay = null }, onOpen = ::browse)
             Overlay.Downloads -> DownloadsScreen(onBack = { overlay = null }, onOpen = { p -> openFile(VfsEntry(p, false, java.io.File(p.path).length(), System.currentTimeMillis())) })
             is Overlay.Transfer -> TransferScreen(
                 items = o.items,
                 onBack = { overlay = null },
-                onPickFiles = { overlay = null; section = Section.BROWSE; explorer.toast("Select files, then More › Send to device") },
+                onPickFiles = {
+                    overlay = null
+                    explorerState.tabs.firstOrNull { it.kind == TabKind.FOLDER }?.let { explorer.switchTab(it.id) }
+                    explorer.toast("Select files, then More › Send to device")
+                },
                 onMakeLink = { overlay = Overlay.HttpShare },
             )
-            null -> Scaffold(
-                bottomBar = {
-                    NavigationBar {
-                        Section.entries.forEach { s ->
-                            NavigationBarItem(
-                                selected = section == s,
-                                onClick = { section = s },
-                                icon = { Icon(s.icon, null) },
-                                label = { Text(stringResource(s.label)) },
+            null -> Scaffold { padding ->
+                ExplorerScreen(
+                    vm = explorer,
+                    tasksRunning = tasks.count { it.active },
+                    onOpenDrawer = { scope.launch { drawer.open() } },
+                    onOpenSearch = { overlay = Overlay.Search(it) },
+                    onShowTasks = { showTasks = true },
+                    onOpenFile = { e, how -> openFile(e, how) },
+                    onAnalyze = { explorer.openTab(TabKind.ANALYZER, it) },
+                    onGesture = { overlay = Overlay.DrawGesture },
+                    onCast = { castRequest = CastRequest(it) },
+                    onSendToDevice = { overlay = Overlay.Transfer(it) },
+                    modifier = Modifier.padding(padding).consumeWindowInsets(padding),
+                    pageContent = { tab, m ->
+                        when (tab.kind) {
+                            TabKind.HOME -> HomeScreen(
+                                onOpenFolder = ::browse,
+                                onOpenFile = { openFile(it) },
+                                onSearchCategory = { overlay = Overlay.Search(primary) },
+                                onTool = { tool ->
+                                    when (tool) {
+                                        HomeTool.ANALYZER -> explorer.openTab(TabKind.ANALYZER, primary)
+                                        HomeTool.NETWORK -> explorer.openTab(TabKind.NETWORK)
+                                        HomeTool.ALL_TOOLS -> explorer.openTab(TabKind.TOOLS)
+                                        HomeTool.CLOUD -> overlay = Overlay.Cloud
+                                        HomeTool.TRASH -> overlay = Overlay.Trash
+                                        HomeTool.APPS -> overlay = Overlay.Apps
+                                        HomeTool.SEND -> overlay = Overlay.Transfer(emptyList())
+                                        HomeTool.DOWNLOADS -> overlay = Overlay.Downloads
+                                    }
+                                },
+                                modifier = m,
                             )
+                            TabKind.RECENT -> RecentScreen(onOpenFolder = ::browse, onOpenFile = { openFile(it) }, modifier = m)
+                            TabKind.NETWORK -> NetworkScreen(
+                                onOpen = ::browse,
+                                onFtpServer = { overlay = Overlay.FtpServer },
+                                onHttpShare = { overlay = Overlay.HttpShare },
+                                modifier = m,
+                                onTransfer = { overlay = Overlay.Transfer(emptyList()) },
+                                onCloud = { overlay = Overlay.Cloud },
+                            )
+                            TabKind.TOOLS -> ToolsScreen(
+                                onTrash = { overlay = Overlay.Trash },
+                                onSearch = { overlay = Overlay.Search(explorerState.tab.dir) },
+                                onTasks = { showTasks = true },
+                                onPlayer = { overlay = Overlay.Audio(null, 0) },
+                                onSettings = { overlay = Overlay.Settings },
+                                onFtpServer = { overlay = Overlay.FtpServer },
+                                onHttpShare = { overlay = Overlay.HttpShare },
+                                onApps = { overlay = Overlay.Apps },
+                                onBackup = { overlay = Overlay.Backup },
+                                onEncrypt = { overlay = Overlay.Encrypt },
+                                onHidden = { overlay = Overlay.Hidden },
+                                onGestures = { overlay = Overlay.Gestures },
+                                onRoot = {
+                                    if (explorerState.settings.rootEnabled) browse(RootFileSystem.ROOT)
+                                    else { overlay = Overlay.Settings; android.widget.Toast.makeText(context, "Turn on Root access under Advanced first", android.widget.Toast.LENGTH_LONG).show() }
+                                },
+                                onAnalyze = { view -> analyzerStart = view; explorer.openTab(TabKind.ANALYZER, primary) },
+                                onDownloads = { overlay = Overlay.Downloads },
+                                onCast = { castRequest = CastRequest(null) },
+                                onTransfer = { overlay = Overlay.Transfer(emptyList()) },
+                                modifier = m,
+                            )
+                            TabKind.ANALYZER -> Box(m) {
+                                // The tab's back arrow on the summary closes the tab.
+                                AnalyzerScreen(root = tab.dir, initial = analyzerStart, onBack = { explorer.closeTab(tab.id) }, onOpenFolder = ::browse)
+                                // A detail view asked for from Tools opens once; later visits start on the summary.
+                                LaunchedEffect(Unit) { analyzerStart = AnalyzerView.SUMMARY }
+                            }
+                            TabKind.FOLDER -> Unit // drawn by ExplorerScreen
                         }
-                    }
-                },
-            ) { padding ->
-                val m = Modifier.padding(padding)
-                when (section) {
-                    Section.BROWSE -> ExplorerScreen(
-                        vm = explorer,
-                        tasksRunning = tasks.count { it.active },
-                        onOpenDrawer = { scope.launch { drawer.open() } },
-                        onOpenSearch = { overlay = Overlay.Search(it) },
-                        onShowTasks = { showTasks = true },
-                        onOpenFile = { e, how -> openFile(e, how) },
-                        onAnalyze = { overlay = Overlay.Analyzer(it, AnalyzerView.SUMMARY) },
-                        onGesture = { overlay = Overlay.DrawGesture },
-                        onCast = { castRequest = CastRequest(it) },
-                        onSendToDevice = { overlay = Overlay.Transfer(it) },
-                        modifier = m,
-                    )
-                    Section.RECENT -> RecentScreen(onOpenFolder = ::browse, onOpenFile = { openFile(it) }, modifier = m)
-                    Section.NETWORK -> NetworkScreen(
-                        onOpen = ::browse,
-                        onFtpServer = { overlay = Overlay.FtpServer },
-                        onHttpShare = { overlay = Overlay.HttpShare },
-                        modifier = m,
-                        onTransfer = { overlay = Overlay.Transfer(emptyList()) },
-                        onCloud = { overlay = Overlay.Cloud },
-                    )
-                    Section.TOOLS -> ToolsScreen(
-                        onTrash = { overlay = Overlay.Trash },
-                        onSearch = { overlay = Overlay.Search(explorerState.tab.dir) },
-                        onTasks = { showTasks = true },
-                        onPlayer = { overlay = Overlay.Audio(null, 0) },
-                        onSettings = { overlay = Overlay.Settings },
-                        onFtpServer = { overlay = Overlay.FtpServer },
-                        onHttpShare = { overlay = Overlay.HttpShare },
-                        onApps = { overlay = Overlay.Apps },
-                        onBackup = { overlay = Overlay.Backup },
-                        onEncrypt = { overlay = Overlay.Encrypt },
-                        onHidden = { overlay = Overlay.Hidden },
-                        onGestures = { overlay = Overlay.Gestures },
-                        onRoot = {
-                            if (explorerState.settings.rootEnabled) browse(RootFileSystem.ROOT)
-                            else { overlay = Overlay.Settings; android.widget.Toast.makeText(context, "Turn on Root access under Advanced first", android.widget.Toast.LENGTH_LONG).show() }
-                        },
-                        onAnalyze = { view -> overlay = Overlay.Analyzer(VfsPath.local(StorageAccess.primaryStoragePath()), view) },
-                        onDownloads = { overlay = Overlay.Downloads },
-                        onCast = { castRequest = CastRequest(null) },
-                        onTransfer = { overlay = Overlay.Transfer(emptyList()) },
-                        modifier = m,
-                    )
-                }
+                    },
+                )
             }
         }
     }

@@ -80,8 +80,7 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
 
     private val _state = MutableStateFlow(ExplorerState(
         tabs = initialTabs(home),
-        // The FOLDER tab starts active for now; the Home tab (id 0) becomes the start tab once the tab pager exists.
-        activeId = 1,
+        activeId = 0,
     ))
     val state: StateFlow<ExplorerState> = _state.asStateFlow()
 
@@ -124,12 +123,27 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
         s.copy(tabs = rest, activeId = active, selection = emptySet())
     }
 
-    /** Returns false when nothing is left to go back to, so the system handles Back. */
+    /**
+     * Clears the selection or goes up one folder. Returns false when there is nothing to do here (a storage
+     * volume root, or any non-folder tab), so a screen's own Back handling (or the system) takes over.
+     */
     fun back(): Boolean {
         val s = _state.value
         if (s.selection.isNotEmpty()) { clearSelection(); return true }
+        if (s.tab.kind != TabKind.FOLDER) return false
+        // A storage volume is the top of its tab: above it are only system folders.
+        if (PathNames.volumeKind(s.tab.dir) != null) return false
         val parent = PathNames.logicalParent(s.tab.dir) ?: return false
         open(parent)
+        return true
+    }
+
+    /** Shows the Home tab; false when it is already showing (or gone), so the system handles Back. */
+    fun backToHome(): Boolean {
+        val s = _state.value
+        val homeTab = s.tabs.firstOrNull { it.kind == TabKind.HOME } ?: return false
+        if (homeTab.id == s.activeId) return false
+        switchTab(homeTab.id)
         return true
     }
 
