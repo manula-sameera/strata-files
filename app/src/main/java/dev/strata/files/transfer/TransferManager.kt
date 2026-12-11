@@ -141,7 +141,7 @@ class TransferManager(
         val server = ServerSocket().apply { reuseAddress = true; bind(InetSocketAddress(address, 0), 1) }
         serverSocket = server
         _receiving.value = true
-        _status.value = "Visible as $deviceName"
+        _status.value = null
         register(server.localPort)
         receiveJob = scope.launch(Dispatchers.IO) {
             val idleLimit = scope.launch { delay(5 * 60_000); stopReceiving("Stopped after 5 minutes without a sender") }
