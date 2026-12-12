@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -39,6 +40,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -80,24 +82,27 @@ private data class Item(val entry: VfsEntry, val bytes: Long, val note: String, 
 @Composable
 fun AnalyzerScreen(
     root: VfsPath,
-    initial: AnalyzerView,
+    ui: AnalyzerUi,
     onBack: () -> Unit,
     onOpenFolder: (VfsPath) -> Unit,
     onOpenFile: (VfsEntry) -> Unit = {},
     onMove: (List<VfsPath>, VfsPath) -> Unit = { _, _ -> },
+    /** Told whether rows are selected, so the tab pager can stop swiping meanwhile. */
+    onSelectionActive: (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
     val c = context.app
     val state by c.analysis.state.collectAsStateWithLifecycle()
     val tasks by c.tasks.tasks.collectAsStateWithLifecycle()
     val settings by c.settings.settings.collectAsStateWithLifecycle(AppSettings())
-    var view by remember { mutableStateOf(initial) }
+    val view = ui.view
 
     LaunchedEffect(root) {
+        if (ui.root != root) ui.reset(root)
         val s = c.analysis.state.value
         if (s.root != root || (s.report == null && s.taskId == null)) c.analysis.scan(root)
     }
-    BackHandler(enabled = view != AnalyzerView.SUMMARY) { view = AnalyzerView.SUMMARY }
+    BackHandler(enabled = view != AnalyzerView.SUMMARY) { ui.view = AnalyzerView.SUMMARY }
 
     val running = tasks.firstOrNull { it.id == state.taskId && it.active }
     Scaffold(
@@ -110,7 +115,7 @@ fun AnalyzerScreen(
                     }
                 },
                 navigationIcon = {
-                    IconButton(onClick = { if (view == AnalyzerView.SUMMARY) onBack() else view = AnalyzerView.SUMMARY }) {
+                    IconButton(onClick = { if (view == AnalyzerView.SUMMARY) onBack() else ui.view = AnalyzerView.SUMMARY }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back")
                     }
                 },
@@ -144,25 +149,28 @@ fun AnalyzerScreen(
                     }
                     AllFilesView(
                         tree = report.tree,
+                        ui = ui,
+                        hidden = state.hidden,
                         volumeUsed = volume?.let { it.totalBytes - it.availableBytes } ?: 0L,
                         volumeFree = volume?.availableBytes ?: 0L,
                         onOpenFile = onOpenFile,
-                        onDeleted = c.analysis::forget,
+                        onDelete = { entries -> c.analysis.track(c.startDelete(entries.map { it.path }, useTrash = settings.useTrash), entries) },
                         useTrash = settings.useTrash && root.scheme == VfsPath.SCHEME_FILE,
                         folderApps = settings.folderApps,
                         onMove = onMove,
+                        onSelectionActive = onSelectionActive,
                     )
                 }
-                view == AnalyzerView.SUMMARY -> Summary(state, onView = { view = it }, onOpenFolder = onOpenFolder)
+                view == AnalyzerView.SUMMARY -> Summary(state, onView = { ui.view = it }, onOpenFolder = onOpenFolder)
                 else -> DetailList(
                     items = itemsFor(context, state, view),
+                    listState = ui.detailScroll.getOrPut(view) { LazyListState() },
                     groupedPreselect = view == AnalyzerView.DUPLICATES || view == AnalyzerView.REVIEW,
                     useTrash = settings.useTrash && root.scheme == VfsPath.SCHEME_FILE,
-                    onDelete = { entries ->
-                        c.startDelete(entries.map { it.path }, useTrash = settings.useTrash)
-                        c.analysis.forget(entries)
-                    },
+                    // Rows stay hidden while the delete runs; the report drops what is really gone when it ends.
+                    onDelete = { entries -> c.analysis.track(c.startDelete(entries.map { it.path }, useTrash = settings.useTrash), entries) },
                     emptyText = if (view == AnalyzerView.DUPLICATES && state.duplicates == null) "Still comparing files…" else "Nothing here",
+                    onSelectionActive = onSelectionActive,
                 )
             }
         }
@@ -285,14 +293,15 @@ private fun JunkKind.label() = when (this) {
 
 private fun itemsFor(context: android.content.Context, s: AnalysisState, view: AnalyzerView): List<Item> {
     val r = s.report ?: return emptyList()
+    fun shown(e: VfsEntry) = e.path !in s.hidden
     fun where(e: VfsEntry) = e.path.parent?.path?.removePrefix(r.root.path)?.trimStart('/')?.ifEmpty { "/" } ?: ""
-    val junk = r.junk.map { Item(it.entry, it.bytes, "${it.kind.label()} · ${where(it.entry)}") }
-    val dups = s.duplicates.orEmpty().flatMapIndexed { i, g ->
+    val junk = r.junk.filter { shown(it.entry) }.map { Item(it.entry, it.bytes, "${it.kind.label()} · ${where(it.entry)}") }
+    val dups = s.duplicates.orEmpty().map { g -> g.copy(files = g.files.filter(::shown)) }.filter { it.files.size > 1 }.flatMapIndexed { i, g ->
         g.files.map { Item(it, g.size, "${context.relativeDate(it.lastModified)} · ${where(it)}", group = "${g.files.size} copies · ${context.size(g.size)} each#$i") }
     }
     return when (view) {
-        AnalyzerView.LARGE -> r.largestFiles.map { Item(it, it.size, where(it)) }
-        AnalyzerView.NEW -> r.newFiles.map { Item(it, it.size, "${context.relativeDate(it.lastModified)} · ${where(it)}") }
+        AnalyzerView.LARGE -> r.largestFiles.filter(::shown).map { Item(it, it.size, where(it)) }
+        AnalyzerView.NEW -> r.newFiles.filter(::shown).map { Item(it, it.size, "${context.relativeDate(it.lastModified)} · ${where(it)}") }
         AnalyzerView.JUNK -> junk
         AnalyzerView.DUPLICATES -> dups
         AnalyzerView.REVIEW -> junk.map { it.copy(group = "Junk#j") } + dups
@@ -301,7 +310,15 @@ private fun itemsFor(context: android.content.Context, s: AnalysisState, view: A
 }
 
 @Composable
-private fun DetailList(items: List<Item>, groupedPreselect: Boolean, useTrash: Boolean, onDelete: (List<VfsEntry>) -> Unit, emptyText: String) {
+private fun DetailList(
+    items: List<Item>,
+    listState: LazyListState,
+    groupedPreselect: Boolean,
+    useTrash: Boolean,
+    onDelete: (List<VfsEntry>) -> Unit,
+    emptyText: String,
+    onSelectionActive: (Boolean) -> Unit,
+) {
     val context = LocalContext.current
     // Duplicates and the review list start with every copy but the oldest of each group selected.
     var selected by remember(items) {
@@ -313,13 +330,16 @@ private fun DetailList(items: List<Item>, groupedPreselect: Boolean, useTrash: B
         )
     }
     var confirm by remember { mutableStateOf(false) }
+    val selecting = items.any { it.entry.path in selected }
+    LaunchedEffect(selecting) { onSelectionActive(selecting) }
+    DisposableEffect(Unit) { onDispose { onSelectionActive(false) } }
     if (items.isEmpty()) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(emptyText, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         return
     }
     val chosen = items.filter { it.entry.path in selected }.distinctBy { it.entry.path }
     Box(Modifier.fillMaxSize()) {
-        LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
+        LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 96.dp)) {
             var lastGroup: String? = null
             items.forEach { it ->
                 if (it.group != null && it.group != lastGroup) {

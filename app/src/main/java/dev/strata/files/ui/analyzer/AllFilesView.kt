@@ -36,9 +36,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.strata.files.tasks.TaskState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -61,7 +60,6 @@ import dev.strata.files.R
 import dev.strata.files.analyzer.FolderNode
 import dev.strata.files.analyzer.find
 import dev.strata.files.app
-import dev.strata.files.tasks.startDelete
 import dev.strata.files.ui.components.FileTile
 import dev.strata.files.ui.components.rememberFolderBadge
 import dev.strata.files.ui.components.size
@@ -92,41 +90,32 @@ private fun FileCategory.kindLabel(): Int = when (this) {
 
 /**
  * Drill-down through the scan's folder tree. Folders come from [tree]; the files of the open folder are listed from
- * disk when it opens (the tree holds no files, to keep memory low). [onDeleted] runs after a delete was started so
- * the caller can prune the report; [onMove] receives the selected paths and the folder they came from.
+ * disk when it opens (the tree holds no files, to keep memory low). [onDelete] starts deleting the chosen entries;
+ * [hidden] are entries whose delete is still running, left out of the list. [onMove] receives the selected paths and
+ * the folder they came from. The open folder and scroll positions live in [ui], so they survive leaving the tab.
  */
 @Composable
 fun AllFilesView(
     tree: FolderNode,
+    ui: AnalyzerUi,
+    hidden: Set<VfsPath>,
     volumeUsed: Long,
     volumeFree: Long,
     onOpenFile: (VfsEntry) -> Unit,
-    onDeleted: (List<VfsEntry>) -> Unit,
+    onDelete: (List<VfsEntry>) -> Unit,
     useTrash: Boolean,
     folderApps: Map<String, String>,
     onMove: (List<VfsPath>, VfsPath) -> Unit,
+    onSelectionActive: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val c = context.app
-    var current by remember { mutableStateOf(tree.path) }
+    val current = ui.allFilesDir ?: tree.path
     var selected by remember { mutableStateOf(emptySet<VfsPath>()) }
     var confirm by remember { mutableStateOf(false) }
-    // Files being deleted stay hidden while their task runs; they come back if it fails or is cancelled.
-    var gone by remember { mutableStateOf(emptySet<VfsPath>()) }
-    var pending by remember { mutableStateOf(emptyMap<Long, List<VfsEntry>>()) }
-    val tasks by c.tasks.tasks.collectAsStateWithLifecycle()
-    LaunchedEffect(tasks) {
-        pending.forEach { (id, entries) ->
-            when (tasks.firstOrNull { it.id == id }?.state) {
-                TaskState.DONE -> { onDeleted(entries); pending = pending - id }
-                TaskState.FAILED, TaskState.CANCELLED -> { gone = gone - entries.map { it.path }.toSet(); pending = pending - id }
-                else -> Unit
-            }
-        }
-    }
-    // One list state per level so going back up lands where the user left.
-    val scrollStates = remember { HashMap<VfsPath, LazyListState>() }
+    LaunchedEffect(selected.isNotEmpty()) { onSelectionActive(selected.isNotEmpty()) }
+    DisposableEffect(Unit) { onDispose { onSelectionActive(false) } }
 
     // A folder that vanished (deleted or pruned) falls back to its closest surviving ancestor.
     fun survivor(): FolderNode {
@@ -136,7 +125,7 @@ fun AllFilesView(
     }
     val found = tree.find(current)
     val open: FolderNode = found ?: survivor()
-    fun go(p: VfsPath) { current = p; selected = emptySet() }
+    fun go(p: VfsPath) { ui.allFilesDir = p; selected = emptySet() }
     LaunchedEffect(found == null, current) { if (found == null) go(open.path) }
     val atRoot = open.path == tree.path
 
@@ -150,12 +139,12 @@ fun AllFilesView(
             runCatching { c.vfs.list(open.path).filter { !it.isDirectory } }.getOrDefault(emptyList())
         }
     }
-    val lines = remember(open, files, gone) {
-        val folders = open.children.map { Line(VfsEntry(it.path, true, it.bytes, 0), it.bytes, it.files, it.folders) }
-        (folders + files.filter { it.path !in gone }.map { Line(it, it.size, 0, 0) }).sortedByDescending { it.bytes }
+    val lines = remember(open, files, hidden) {
+        val folders = open.children.filter { it.path !in hidden }.map { Line(VfsEntry(it.path, true, it.bytes, 0), it.bytes, it.files, it.folders) }
+        (folders + files.filter { it.path !in hidden }.map { Line(it, it.size, 0, 0) }).sortedByDescending { it.bytes }
     }
     val chosen = lines.filter { it.entry.path in selected }
-    val listState = scrollStates.getOrPut(open.path) { LazyListState() }
+    val listState = ui.allFilesScroll.getOrPut(open.path) { LazyListState() }
     val rootBytes = tree.bytes.coerceAtLeast(1)
 
     Box(modifier.fillMaxSize()) {
@@ -228,10 +217,7 @@ fun AllFilesView(
             confirmButton = {
                 TextButton(onClick = {
                     confirm = false
-                    val entries = chosen.map { it.entry }
-                    val id = c.startDelete(entries.map { it.path }, useTrash = useTrash)
-                    gone = gone + entries.map { it.path }
-                    pending = pending + (id to entries)
+                    onDelete(chosen.map { it.entry })
                     selected = emptySet()
                 }) { Text(stringResource(R.string.analyzer_delete)) }
             },

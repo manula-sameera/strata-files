@@ -64,6 +64,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -131,7 +132,8 @@ fun ExplorerScreen(
     onOpenAs: (VfsEntry) -> Unit = {},
     onAnalyze: (VfsPath) -> Unit,
     onGesture: () -> Unit,
-    pageContent: @Composable (Tab, Modifier) -> Unit,
+    /** Draws a non-folder tab; the callback says whether the page has rows selected (swiping stops meanwhile). */
+    pageContent: @Composable (Tab, Modifier, onSelectionActive: (Boolean) -> Unit) -> Unit,
     modifier: Modifier = Modifier,
     onCast: (VfsEntry) -> Unit = {},
     onSendToDevice: (List<VfsPath>) -> Unit = {},
@@ -160,6 +162,8 @@ fun ExplorerScreen(
         }
     }
     val selecting = state.selection.isNotEmpty()
+    // Pages other than folders (the Analyser) keep their own selection and report it here.
+    val pageSelecting = remember { mutableStateMapOf<Long, Boolean>() }
     var clipboardOpen by remember { mutableStateOf(false) }
     LaunchedEffect(state.clips.isEmpty()) { if (state.clips.isEmpty()) clipboardOpen = false }
 
@@ -252,7 +256,7 @@ fun ExplorerScreen(
                 state = pager,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 beyondViewportPageCount = 0,
-                userScrollEnabled = swipeAllowed(state.selection.isEmpty(), false) && !clipboardOpen,
+                userScrollEnabled = swipeAllowed(state.selection.isEmpty() && pageSelecting[state.activeId] != true, false) && !clipboardOpen,
                 key = { tabs[it].id },
                 verticalAlignment = Alignment.Top,
             ) { page ->
@@ -280,7 +284,7 @@ fun ExplorerScreen(
                         onLongClick = { vm.toggleSelect(it.path) },
                     )
                 } else {
-                    pageContent(tab, Modifier.fillMaxSize())
+                    pageContent(tab, Modifier.fillMaxSize()) { pageSelecting[tab.id] = it }
                 }
             }
         }

@@ -75,7 +75,7 @@ class AppContainer(private val context: Context) {
     }
     val tasks = TaskManager(context, appScope)
     val lan = LanDiscovery(context)
-    val analysis = StorageAnalysis(vfs, tasks)
+    val analysis = StorageAnalysis(vfs, tasks, appScope)
     val backups = dev.strata.files.backup.BackupStore(context)
     val gestures = dev.strata.files.gestures.GestureStore(context)
     val servers = ServerManager(context, appScope)

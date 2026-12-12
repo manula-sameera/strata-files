@@ -390,6 +390,8 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
             val n = clip.items.size
             val title = "${if (clip.cut) "Moving" else "Copying"} $n item${if (n == 1) "" else "s"} to ${target.name}"
             c.tasks.start(if (clip.cut) TaskKind.MOVE else TaskKind.COPY, title) { ctx ->
+                // Moving out of the analysed folder: the storage analysis drops what left once the task ends.
+                if (clip.cut) c.analysis.track(ctx.taskId, c.analysis.statUnderRoot(clip.items), hide = false)
                 c.operations.copy(clip.items, target, clip.cut, ctx.resolver, ctx::progress)
             }
         }
@@ -400,10 +402,12 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
     /** Trash when enabled and possible, otherwise permanent delete. */
     fun deleteSelection(permanent: Boolean) {
         val targets = _state.value.selection.toList()
+        val entries = _state.value.selectedEntries
         clearSelection()
         // Network locations have no recycle bin: deleting there is always permanent (the dialog says so).
         val useTrash = !permanent && _state.value.settings.useTrash && targets.none { PathNames.needsLocalCopy(it) }
-        c.startDelete(targets, useTrash, onUndo = ::refreshAll)
+        val id = c.startDelete(targets, useTrash, onUndo = ::refreshAll)
+        c.analysis.track(id, entries, hide = false)
     }
 
     /** Root explorer: remounts the partition holding the current folder (e.g. /system) read-write or read-only. */

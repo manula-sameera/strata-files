@@ -48,6 +48,7 @@ import dev.strata.files.gestures.GestureTool
 import dev.strata.files.ui.tools.EncryptTool
 import dev.strata.files.root.RootFileSystem
 import dev.strata.files.ui.analyzer.AnalyzerView
+import dev.strata.files.ui.analyzer.AnalyzerViewModel
 import dev.strata.files.ui.drawer.StrataDrawer
 import dev.strata.files.ui.explorer.ExplorerScreen
 import dev.strata.files.ui.explorer.ExplorerViewModel
@@ -174,8 +175,10 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
     val explorerState by explorer.state.collectAsStateWithLifecycle()
     val tasks by context.app.tasks.tasks.collectAsStateWithLifecycle()
     val conflict by context.app.tasks.conflict.collectAsStateWithLifecycle()
-    // The view the Analyser tab opens on next (Tools' Cleaner and Duplicates open a detail view).
-    var analyzerStart by remember { mutableStateOf(AnalyzerView.SUMMARY) }
+    // What each Analyser tab shows, kept while its page is swiped away or covered by an overlay.
+    val analyzer: AnalyzerViewModel = viewModel()
+    val tabIds = explorerState.tabs.map { it.id }
+    LaunchedEffect(tabIds) { analyzer.retain(tabIds) }
     var overlay by remember { mutableStateOf<Overlay?>(null) }
     var showTasks by rememberSaveable { mutableStateOf(false) }
     var castRequest by remember { mutableStateOf<CastRequest?>(null) }
@@ -187,6 +190,12 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
 
     // A conflict needs an answer: bring the Tasks sheet up.
     LaunchedEffect(conflict) { if (conflict != null) showTasks = true }
+
+    /** Opens the Analyser tab on [root] at [view] (Tools' Cleaner and Duplicates open a detail view). */
+    fun analyze(root: VfsPath, view: AnalyzerView = AnalyzerView.SUMMARY) {
+        explorer.openTab(TabKind.ANALYZER, root)
+        explorer.state.value.tabs.firstOrNull { it.kind == TabKind.ANALYZER }?.let { analyzer.show(it.id, root, view) }
+    }
 
     fun browse(path: VfsPath) {
         overlay = null
@@ -291,7 +300,7 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
                     GestureTool.SEARCH -> overlay = Overlay.Search(explorerState.tab.dir)
                     GestureTool.RECYCLE_BIN -> overlay = Overlay.Trash
                     GestureTool.APPS -> overlay = Overlay.Apps
-                    GestureTool.ANALYZER -> explorer.openTab(TabKind.ANALYZER, primary)
+                    GestureTool.ANALYZER -> analyze(primary)
                     GestureTool.BACKUP -> overlay = Overlay.Backup
                     GestureTool.HIDDEN -> overlay = Overlay.Hidden
                     GestureTool.SETTINGS -> overlay = Overlay.Settings
@@ -394,12 +403,12 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
                     onShowTasks = { showTasks = true },
                     onOpenFile = { e, how -> openFile(e, how) },
                     onOpenAs = { openAsFor = it },
-                    onAnalyze = { explorer.openTab(TabKind.ANALYZER, it) },
+                    onAnalyze = { analyze(it) },
                     onGesture = { overlay = Overlay.DrawGesture },
                     onCast = { castRequest = CastRequest(it) },
                     onSendToDevice = { overlay = Overlay.Transfer(it) },
                     modifier = Modifier.padding(padding).consumeWindowInsets(padding),
-                    pageContent = { tab, m ->
+                    pageContent = { tab, m, onSelectionActive ->
                         when (tab.kind) {
                             TabKind.HOME -> HomeScreen(
                                 onOpenFolder = ::browse,
@@ -408,7 +417,7 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
                                 onSeeAllRecent = { explorer.openTab(TabKind.RECENT) },
                                 onTool = { tool ->
                                     when (tool) {
-                                        HomeTool.ANALYZER -> explorer.openTab(TabKind.ANALYZER, primary)
+                                        HomeTool.ANALYZER -> analyze(primary)
                                         HomeTool.NETWORK -> explorer.openTab(TabKind.NETWORK)
                                         HomeTool.ALL_TOOLS -> explorer.openTab(TabKind.TOOLS)
                                         HomeTool.CLOUD -> overlay = Overlay.Cloud
@@ -446,7 +455,7 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
                                     if (explorerState.settings.rootEnabled) browse(RootFileSystem.ROOT)
                                     else { overlay = Overlay.Settings; android.widget.Toast.makeText(context, "Turn on Root access under Advanced first", android.widget.Toast.LENGTH_LONG).show() }
                                 },
-                                onAnalyze = { view -> analyzerStart = view; explorer.openTab(TabKind.ANALYZER, primary) },
+                                onAnalyze = { view -> analyze(primary, view) },
                                 onDownloads = { overlay = Overlay.Downloads },
                                 onCast = { castRequest = CastRequest(null) },
                                 onTransfer = { overlay = Overlay.Transfer(emptyList()) },
@@ -454,9 +463,15 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
                             )
                             TabKind.ANALYZER -> Box(m) {
                                 // The tab's back arrow on the summary closes the tab.
-                                AnalyzerScreen(root = tab.dir, initial = analyzerStart, onBack = { explorer.closeTab(tab.id) }, onOpenFolder = ::browse, onOpenFile = { openFile(it) }, onMove = explorer::cutPaths)
-                                // A detail view asked for from Tools opens once; later visits start on the summary.
-                                LaunchedEffect(Unit) { analyzerStart = AnalyzerView.SUMMARY }
+                                AnalyzerScreen(
+                                    root = tab.dir,
+                                    ui = analyzer.ui(tab.id),
+                                    onBack = { explorer.closeTab(tab.id) },
+                                    onOpenFolder = ::browse,
+                                    onOpenFile = { openFile(it) },
+                                    onMove = explorer::cutPaths,
+                                    onSelectionActive = onSelectionActive,
+                                )
                             }
                             TabKind.FOLDER -> Unit // drawn by ExplorerScreen
                         }
