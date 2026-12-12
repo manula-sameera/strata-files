@@ -21,6 +21,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 /**
@@ -69,7 +70,8 @@ class ServerService : Service() {
                 }
             }
             scope.launch {
-                app.servers.pairing.request.collect { r ->
+                // While the app is on screen its Allow dialog asks; the notification is only for the background.
+                combine(app.servers.pairing.request, app.appVisible) { r, visible -> r.takeUnless { visible } }.collect { r ->
                     val nm = getSystemService(NotificationManager::class.java)
                     if (r == null) nm.cancel(PAIRING_NOTIFICATION_ID) else nm.notify(PAIRING_NOTIFICATION_ID, pairingNotification(r.peerName))
                 }
