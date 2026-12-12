@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -32,6 +34,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,6 +57,17 @@ import dev.strata.files.util.PathNames
 import dev.strata.files.vfs.VfsEntry
 import dev.strata.files.vfs.VfsPath
 
+/**
+ * Where each folder was scrolled to, per tab, so going back up to a parent lands where you left it.
+ * Kept by the view model for the session; positions are (first visible item, its offset).
+ */
+class ScrollMemory {
+    private val map = HashMap<String, Pair<Int, Int>>()
+    private fun key(tabId: Long, dir: VfsPath) = "$tabId|$dir"
+    fun get(tabId: Long, dir: VfsPath): Pair<Int, Int> = map[key(tabId, dir)] ?: (0 to 0)
+    fun put(tabId: Long, dir: VfsPath, position: Pair<Int, Int>) { map[key(tabId, dir)] = position }
+}
+
 /** One FOLDER tab in the pager: breadcrumb and the folder's entries, in its own sort and layout. */
 @Composable
 internal fun FolderPage(
@@ -60,6 +76,7 @@ internal fun FolderPage(
     onOpen: (VfsPath) -> Unit,
     onClick: (VfsEntry) -> Unit,
     onLongClick: (VfsEntry) -> Unit,
+    scrollMemory: ScrollMemory,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -85,6 +102,7 @@ internal fun FolderPage(
                 selection = state.selection,
                 thumbnails = state.settings.thumbnails,
                 folderApps = state.settings.folderApps,
+                scrollMemory = scrollMemory,
                 onClick = onClick,
                 onLongClick = onLongClick,
             )
@@ -129,6 +147,7 @@ private fun EntryArea(
     selection: Set<VfsPath>,
     thumbnails: Boolean,
     folderApps: Map<String, String>,
+    scrollMemory: ScrollMemory,
     onClick: (VfsEntry) -> Unit,
     onLongClick: (VfsEntry) -> Unit,
 ) {
@@ -137,17 +156,34 @@ private fun EntryArea(
             tab.loading && tab.entries.isEmpty() -> CircularProgressIndicator(Modifier.align(Alignment.Center))
             tab.error != null -> Text(tab.error, Modifier.align(Alignment.Center).padding(24.dp), textAlign = TextAlign.Center)
             visible.isEmpty() -> Text(stringResource(R.string.empty_folder), Modifier.align(Alignment.Center), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            viewMode == ViewMode.GRID -> LazyVerticalGrid(
+            viewMode == ViewMode.GRID -> key(tab.id, tab.dir) {
+                val (index, offset) = scrollMemory.get(tab.id, tab.dir)
+                val grid = rememberLazyGridState(index, offset)
+                LaunchedEffect(grid) {
+                    snapshotFlow { grid.firstVisibleItemIndex to grid.firstVisibleItemScrollOffset }
+                        .collect { scrollMemory.put(tab.id, tab.dir, it) }
+                }
+                LazyVerticalGrid(
+                state = grid,
                 columns = GridCells.Adaptive(104.dp),
                 contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 112.dp),
             ) {
                 items(visible, key = { it.path.toString() }) { e ->
                     GridCell(e, e.path in selection, thumbnails, folderApps, { onClick(e) }, { onLongClick(e) })
                 }
+                }
             }
-            else -> LazyColumn(contentPadding = PaddingValues(top = 4.dp, bottom = 112.dp)) {
-                items(visible, key = { it.path.toString() }) { e ->
-                    ListRow(e, e.path in selection, thumbnails, folderApps, { onClick(e) }, { onLongClick(e) })
+            else -> key(tab.id, tab.dir) {
+                val (index, offset) = scrollMemory.get(tab.id, tab.dir)
+                val list = rememberLazyListState(index, offset)
+                LaunchedEffect(list) {
+                    snapshotFlow { list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset }
+                        .collect { scrollMemory.put(tab.id, tab.dir, it) }
+                }
+                LazyColumn(state = list, contentPadding = PaddingValues(top = 4.dp, bottom = 112.dp)) {
+                    items(visible, key = { it.path.toString() }) { e ->
+                        ListRow(e, e.path in selection, thumbnails, folderApps, { onClick(e) }, { onLongClick(e) })
+                    }
                 }
             }
         }
@@ -167,8 +203,10 @@ private fun ListRow(e: VfsEntry, selected: Boolean, thumbs: Boolean, folderApps:
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        FileTile(e, selected, thumbs, badge = rememberFolderBadge(e, folderApps))
-        Column(Modifier.weight(1f)) {
+        // Hidden entries (shown because "Show hidden" is on) are drawn faded.
+        val fade = Modifier.alpha(if (e.isHidden && !selected) HIDDEN_ALPHA else 1f)
+        FileTile(e, selected, thumbs, modifier = fade, badge = rememberFolderBadge(e, folderApps))
+        Column(fade.weight(1f)) {
             Text(e.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
             Text(context.entryMeta(e), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -188,7 +226,10 @@ private fun GridCell(e: VfsEntry, selected: Boolean, thumbs: Boolean, folderApps
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        FileTile(e, selected, thumbs, size = 72.dp, badge = rememberFolderBadge(e, folderApps))
-        Text(e.name, style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+        val fade = Modifier.alpha(if (e.isHidden && !selected) HIDDEN_ALPHA else 1f)
+        FileTile(e, selected, thumbs, size = 72.dp, modifier = fade, badge = rememberFolderBadge(e, folderApps))
+        Text(e.name, fade, style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
     }
 }
+
+private const val HIDDEN_ALPHA = 0.5f

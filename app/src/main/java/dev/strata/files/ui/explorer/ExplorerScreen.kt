@@ -259,6 +259,7 @@ fun ExplorerScreen(
                     FolderPage(
                         tab = tab,
                         state = state,
+                        scrollMemory = vm.scrollMemory,
                         onOpen = vm::open,
                         onClick = { e ->
                             val inArchive = tab.dir.scheme == ArchiveFileSystem.SCHEME

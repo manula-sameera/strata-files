@@ -77,6 +77,9 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
     private val c = application.app
     private var nextTabId = 2L
     private var nextClipId = 1L
+
+    /** Per-tab, per-folder scroll positions, so going back up returns to where you were. */
+    val scrollMemory = ScrollMemory()
     private val home = VfsPath.local(StorageAccess.primaryStoragePath())
 
     private val _state = MutableStateFlow(ExplorerState(
