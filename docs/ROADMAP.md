@@ -229,6 +229,10 @@ no bottom bar, plus the screens below.
       per-install id in the NSD record, so two phones with the same name don't hide each other
 
 Known gaps:
+- From the final review, left for later: a folder re-linked to an app can show its previous badge until it scrolls
+  off (badge cache hit doesn't refresh); moving files within the analysed folder lowers the analyser totals until a
+  rescan; a rescan that runs during a delete can show deleted rows again; Duplicates and Review start with rows
+  selected, so tab swiping stays off there until Clear; the pairing notification also shows while the app is open.
 - Home data refreshes only when the Home page recomposes, not while it stays on screen.
 - The clipboard handle is 30 dp wide, below the 48 dp touch target.
 - All files: the open folder's files are listed from disk when it opens and are not re-read if they change outside the
