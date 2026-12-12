@@ -53,9 +53,9 @@ data class RunningServer(
  * one chosen folder, read-only unless enabled, an ongoing notification ([ServerService]), and automatic
  * stop when that network goes away or nobody has used the server for the idle timeout.
  */
-class ServerManager(private val context: Context, private val scope: CoroutineScope) {
+class ServerManager(private val context: Context, private val scope: CoroutineScope, identity: dev.strata.files.data.PhoneIdentity) {
     /** Lets phones running Strata on this Wi-Fi get the FTP login after the user allows them. */
-    val pairing = FtpPairingHost(context, scope) {
+    val pairing = FtpPairingHost(context, scope, identity) {
         runCatching { android.provider.Settings.Global.getString(context.contentResolver, android.provider.Settings.Global.DEVICE_NAME) }.getOrNull()
             ?.takeIf { it.isNotBlank() } ?: android.os.Build.MODEL
     }

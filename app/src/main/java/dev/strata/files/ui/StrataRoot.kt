@@ -57,6 +57,7 @@ import dev.strata.files.ui.home.HomeTool
 import dev.strata.files.ui.main.TabKind
 import dev.strata.files.ui.network.NetworkScreen
 import dev.strata.files.ui.network.TrustDialog
+import dev.strata.files.ui.server.FtpPairingDialog
 import dev.strata.files.ui.server.FtpServerScreen
 import dev.strata.files.ui.server.HttpShareScreen
 import dev.strata.files.ui.recent.RecentScreen
@@ -507,6 +508,8 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
     castRequest?.let { req -> CastSheet(req.entry, onDismiss = { castRequest = null }) }
     // Host key / certificate questions can come from any screen that touches a server.
     TrustDialog()
+    // Another phone asking for the FTP login: answered from whatever screen is showing.
+    FtpPairingDialog()
 }
 
 @Composable

@@ -5,8 +5,11 @@ import dev.strata.files.vfs.Vfs
 import dev.strata.files.vfs.VfsEntry
 import dev.strata.files.vfs.VfsPath
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.bouncycastle.crypto.agreement.X25519Agreement
 import org.bouncycastle.crypto.digests.SHA256Digest
@@ -18,12 +21,15 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
+import java.io.FilterOutputStream
 import java.io.IOException
+import java.io.OutputStream
 import java.net.Socket
 import java.net.SocketTimeoutException
 import java.nio.ByteBuffer
 import java.security.MessageDigest
 import java.security.SecureRandom
+import java.util.concurrent.atomic.AtomicLong
 import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
@@ -182,9 +188,10 @@ class TransferSender(private val vfs: Vfs) {
         for (p in items) vfs.provider(p).stat(p)?.let { walk(it, it.name) }
         if (files.isEmpty()) throw TransferException("Nothing to send")
 
-        socket.use { s ->
+        val watch = LinkWatch(socket, idleTimeoutMs)
+        socket.use { s -> watch.guard {
             val input = DataInputStream(s.getInputStream().buffered())
-            val output = DataOutputStream(s.getOutputStream().buffered())
+            val output = DataOutputStream(watch.counting(s.getOutputStream()).buffered())
             val keys = Protocol.handshake(input, output, myName, isSender = true)
             if (!confirmCode(keys.code, keys.peerName)) throw TransferException("Pairing cancelled")
             val ch = SecureChannel(input, output, keys)
@@ -194,8 +201,10 @@ class TransferSender(private val vfs: Vfs) {
             ch.send(Protocol.T_OFFER, encodeOffer(Offer(myName, files.map { (e, rel) -> OfferedFile(rel, e.size) })))
             ch.flush()
             if (ch.expect(Protocol.T_ANSWER).firstOrNull() != 1.toByte()) throw TransferException("${keys.peerName} declined the files")
-            // …then a quiet link means it dropped: fail with a message instead of waiting forever.
+            // …then a quiet link means it dropped: fail with a message instead of waiting forever. Reads time out
+            // on their own; a write blocked on a receiver that stopped reading is caught by the watch.
             s.soTimeout = idleTimeoutMs
+            watch.watching = true
 
             val total = files.sumOf { it.first.size }
             var done = 0L
@@ -215,9 +224,10 @@ class TransferSender(private val vfs: Vfs) {
                 ch.send(Protocol.T_FILE_END, ByteArray(0))
             }
             ch.flush()
+            watch.watching = false
             ch.expect(Protocol.T_DONE)
             files.size
-        }
+        } }
     }
 }
 
@@ -236,7 +246,7 @@ class TransferReceiver(private val vfs: Vfs) {
         idleTimeoutMs: Int = IDLE_TIMEOUT_MS,
         onProgress: (Long, Long) -> Unit = { _, _ -> },
     ): List<VfsPath> = withContext(Dispatchers.IO) {
-        socket.use { s ->
+        socket.use { s -> LinkWatch(s, idleTimeoutMs).guard {
             val input = DataInputStream(s.getInputStream().buffered())
             val output = DataOutputStream(s.getOutputStream().buffered())
             val keys = Protocol.handshake(input, output, myName, isSender = false)
@@ -245,7 +255,7 @@ class TransferReceiver(private val vfs: Vfs) {
             val ok = decide(keys.code, offer)
             ch.send(Protocol.T_ANSWER, byteArrayOf(if (ok) 1 else 0))
             ch.flush()
-            if (!ok) return@withContext emptyList()
+            if (!ok) return@guard emptyList()
             s.soTimeout = idleTimeoutMs
 
             val provider = vfs.provider(targetDir)
@@ -286,6 +296,52 @@ class TransferReceiver(private val vfs: Vfs) {
             ch.send(Protocol.T_DONE, ByteArray(0))
             ch.flush()
             saved
+        } }
+    }
+}
+
+/**
+ * Guards blocking socket I/O. Cancelling the coroutine closes the socket, which unblocks a read or write stuck in the
+ * kernel (they don't notice cancellation otherwise). While [watching], bytes written through [counting] must move at
+ * least once per [idleTimeoutMs]: a write blocked on a peer that stopped reading only fails after many minutes of TCP
+ * retries, so the watch closes the socket and the transfer fails with "The other phone stopped responding".
+ */
+internal class LinkWatch(private val socket: Socket, private val idleTimeoutMs: Int) {
+    private val written = AtomicLong()
+    @Volatile var watching = false
+    @Volatile private var stalled = false
+
+    fun counting(out: OutputStream): OutputStream = object : FilterOutputStream(out) {
+        override fun write(b: Int) { out.write(b); written.incrementAndGet() }
+        override fun write(b: ByteArray, off: Int, len: Int) { out.write(b, off, len); written.addAndGet(len.toLong()) }
+    }
+
+    suspend fun <T> guard(block: suspend () -> T): T = coroutineScope {
+        val watcher = launch {
+            try {
+                val tick = (idleTimeoutMs / 4L).coerceIn(50L, 1_000L)
+                var last = written.get()
+                var since = System.nanoTime()
+                while (true) {
+                    delay(tick)
+                    val now = System.nanoTime()
+                    val w = written.get()
+                    if (!watching || w != last) { last = w; since = now; continue }
+                    if (now - since >= idleTimeoutMs * 1_000_000L) { stalled = true; bestEffort { socket.close() }; break }
+                }
+            } finally {
+                // Cancelled (the transfer ended, failed or was cancelled): a blocked call must not outlive it.
+                bestEffort { socket.close() }
+            }
+        }
+        try {
+            block()
+        } catch (e: IOException) {
+            currentCoroutineContext().ensureActive() // closed because we were cancelled: report that, not an I/O error
+            if (stalled) throw TransferException("The other phone stopped responding", e)
+            throw e
+        } finally {
+            watcher.cancel()
         }
     }
 }

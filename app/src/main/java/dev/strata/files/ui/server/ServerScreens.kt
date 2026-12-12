@@ -197,24 +197,30 @@ private fun ServerScreen(kind: ServerKind, onBack: () -> Unit) {
             }
         }
     }
+}
 
-    if (kind == ServerKind.FTP) {
-        val request by servers.pairing.request.collectAsStateWithLifecycle()
-        request?.let { r ->
-            AlertDialog(
-                onDismissRequest = {},
-                title = { Text("Allow ${r.peerName}?") },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("It wants to connect to this FTP server. Allow it only if it shows the same code:")
-                        Text(r.code, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.SemiBold, letterSpacing = 8.sp,
-                            modifier = Modifier.align(Alignment.CenterHorizontally))
-                    }
-                },
-                confirmButton = { TextButton(onClick = { servers.pairing.answer(true) }) { Text("Codes match, allow") } },
-                dismissButton = { TextButton(onClick = { servers.pairing.answer(false) }) { Text("Deny") } },
-            )
-        }
+/**
+ * Another phone asking for this phone's FTP login. Hosted at the root (like the trust dialog) so it shows over
+ * any screen; with the app in the background, [ServerService] posts a notification that opens it.
+ */
+@Composable
+fun FtpPairingDialog() {
+    val pairing = LocalContext.current.app.servers.pairing
+    val request by pairing.request.collectAsStateWithLifecycle()
+    request?.let { r ->
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text("Allow ${r.peerName}?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("It wants to connect to this phone's FTP server. Allow it only if it shows the same code:")
+                    Text(r.code, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.SemiBold, letterSpacing = 8.sp,
+                        modifier = Modifier.align(Alignment.CenterHorizontally))
+                }
+            },
+            confirmButton = { TextButton(onClick = { pairing.answer(true) }) { Text("Codes match, allow") } },
+            dismissButton = { TextButton(onClick = { pairing.answer(false) }) { Text("Deny") } },
+        )
     }
 }
 

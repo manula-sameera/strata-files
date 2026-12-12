@@ -5,6 +5,7 @@ import dev.strata.files.vfs.VfsPath
 import dev.strata.files.vfs.local.LocalFileSystem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -133,6 +134,60 @@ class TransferTest {
         val e = result.exceptionOrNull()
         assertTrue("expected a timeout failure, got $result", e is TransferException && e.message!!.contains("stopped responding"))
         assertTrue("no half file left", inbox.listFiles().isNullOrEmpty())
+    }
+
+    /**
+     * A receiver that pairs and accepts, then stops reading with the socket still open (a phone that walked out of
+     * Wi-Fi range): the sender's writes block once the socket buffers fill. Returns the open socket.
+     */
+    private fun stallingReceiver(server: ServerSocket): Socket {
+        val s = server.accept()
+        val input = java.io.DataInputStream(s.getInputStream().buffered())
+        val output = java.io.DataOutputStream(s.getOutputStream().buffered())
+        val ch = SecureChannel(input, output, Protocol.handshake(input, output, "Tablet", isSender = false))
+        ch.expect(Protocol.T_OFFER)
+        ch.send(Protocol.T_ANSWER, byteArrayOf(1))
+        ch.flush()
+        return s // never read again
+    }
+
+    private fun bigFile(name: String): File = tmp.newFile(name).apply { writeBytes(Random(5).nextBytes(32_000_000)) }
+
+    @Test fun senderGivesUpWhenReceiverStopsReading() {
+        val f = bigFile("stall-send.bin")
+        val started = System.nanoTime()
+        val result = runBlocking(Dispatchers.IO) {
+            ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { server ->
+                server.receiveBufferSize = 16 * 1024
+                val peer = async { stallingReceiver(server) }
+                val socket = Socket().apply { sendBufferSize = 16 * 1024; connect(server.localSocketAddress) }
+                val sent = runCatching { TransferSender(vfs).send(socket, "Phone", listOf(local(f)), { _, _ -> true }, idleTimeoutMs = 500) }
+                peer.await().close()
+                sent
+            }
+        }
+        val e = result.exceptionOrNull()
+        assertTrue("expected a stall failure, got $result", e is TransferException && e.message!!.contains("stopped responding"))
+        assertTrue("gave up promptly", System.nanoTime() - started < 20_000_000_000L)
+    }
+
+    @Test fun cancellingASenderBlockedOnWriteStopsIt() {
+        val f = bigFile("stall-cancel.bin")
+        runBlocking(Dispatchers.IO) {
+            ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { server ->
+                server.receiveBufferSize = 16 * 1024
+                val peer = async { stallingReceiver(server) }
+                val socket = Socket().apply { sendBufferSize = 16 * 1024; connect(server.localSocketAddress) }
+                // A long idle limit: only cancelling can stop it within the test's time.
+                val job = launch { TransferSender(vfs).send(socket, "Phone", listOf(local(f)), { _, _ -> true }, idleTimeoutMs = 600_000) }
+                val receiver = peer.await()
+                kotlinx.coroutines.delay(1_000) // let it fill the buffers and block in write()
+                val finished = kotlinx.coroutines.withTimeoutOrNull(5_000) { job.cancelAndJoin() }
+                receiver.close()
+                assertTrue("cancel ended the blocked send", finished != null)
+                assertTrue(socket.isClosed)
+            }
+        }
     }
 }
 

@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.strata.files.app
+import dev.strata.files.data.PhoneIdentity
 import dev.strata.files.net.RemoteLocation
 import dev.strata.files.network.LanDiscovery
 import dev.strata.files.network.LanHost
@@ -80,13 +81,15 @@ class NetworkViewModel(application: Application) : AndroidViewModel(application)
                 _strataPhones.update { list -> list.filterNot { it.name == info.serviceName } }
             }
             override fun onServiceFound(info: android.net.nsd.NsdServiceInfo) {
-                if (info.serviceName == c.transfer.deviceName) return // this phone
                 @Suppress("DEPRECATION")
                 nsd.resolveService(info, object : android.net.nsd.NsdManager.ResolveListener {
                     override fun onResolveFailed(i: android.net.nsd.NsdServiceInfo, errorCode: Int) {}
                     override fun onServiceResolved(i: android.net.nsd.NsdServiceInfo) {
-                        @Suppress("DEPRECATION") val host = i.host ?: return
-                        val phone = StrataPhone(i.serviceName, host, i.port)
+                        // This phone, told by its install id: another phone may have the same name.
+                        val id = PhoneIdentity.idOf(i)
+                        if (id == c.identity.id) return
+                        val host = PhoneIdentity.hostOf(i) ?: return
+                        val phone = StrataPhone(i.serviceName, host, i.port, id)
                         _strataPhones.update { list -> (list.filterNot { it.name == phone.name } + phone).sortedBy { it.name } }
                     }
                 })
@@ -100,6 +103,7 @@ class NetworkViewModel(application: Application) : AndroidViewModel(application)
     fun stopStrataDiscovery() {
         strataListener?.let { l -> runCatching { nsd.stopServiceDiscovery(l) } }
         strataListener = null
+        _strataPhones.value = emptyList() // found again on the next start; stale entries may have gone
     }
 
     /**
@@ -120,8 +124,10 @@ class NetworkViewModel(application: Application) : AndroidViewModel(application)
                     answer.await().also { ok -> if (ok) _pairing.value = PairingState.Waiting(name) }
                 }
                 if (login == null) { _pairing.value = null; return@launch }
-                val existing = locations.value.firstOrNull {
-                    it.protocol == dev.strata.files.net.Protocol.FTP && it.displayName == phone.name
+                // An earlier pairing with this phone (by install id; by name for a phone without one) is replaced.
+                val existing = locations.value.firstOrNull { loc ->
+                    loc.protocol == dev.strata.files.net.Protocol.FTP &&
+                        if (phone.id != null) loc.id == c.identity.pairedLocation(phone.id) else loc.displayName == phone.name
                 }
                 val location = RemoteLocation(
                     id = existing?.id ?: c.locations.newId(),
@@ -132,6 +138,7 @@ class NetworkViewModel(application: Application) : AndroidViewModel(application)
                     username = login.username,
                 )
                 c.locations.save(location, dev.strata.files.net.Secret(password = login.password.toCharArray()))
+                phone.id?.let { c.identity.setPairedLocation(it, location.id) }
                 _pairing.value = null
                 onSaved(location)
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -160,7 +167,8 @@ class NetworkViewModel(application: Application) : AndroidViewModel(application)
 }
 
 /** A phone on this Wi-Fi running Strata's FTP server; [port] is its pairing port, not the FTP port. */
-data class StrataPhone(val name: String, val host: java.net.InetAddress, val port: Int)
+/** [id] is the phone's install id from its NSD record (null for a build without one). */
+data class StrataPhone(val name: String, val host: java.net.InetAddress, val port: Int, val id: String? = null)
 
 sealed interface PairingState {
     val phoneName: String

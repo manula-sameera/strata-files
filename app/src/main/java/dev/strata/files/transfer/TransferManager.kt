@@ -5,6 +5,7 @@ import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.os.Build
 import android.provider.Settings
+import dev.strata.files.data.PhoneIdentity
 import dev.strata.files.net.transfer.Offer
 import dev.strata.files.net.transfer.TransferReceiver
 import dev.strata.files.net.transfer.TransferSender
@@ -47,6 +48,7 @@ class TransferManager(
     private val vfs: Vfs,
     private val tasks: TaskManager,
     private val scope: CoroutineScope,
+    private val identity: PhoneIdentity,
 ) {
     private val nsd = context.getSystemService(NsdManager::class.java)
 
@@ -94,12 +96,13 @@ class TransferManager(
                 _peers.value = _peers.value.filterNot { it.name == info.serviceName }
             }
             override fun onServiceFound(info: NsdServiceInfo) {
-                if (info.serviceName == deviceName) return // ourselves
                 @Suppress("DEPRECATION")
                 nsd.resolveService(info, object : NsdManager.ResolveListener {
                     override fun onResolveFailed(i: NsdServiceInfo, errorCode: Int) {}
                     override fun onServiceResolved(i: NsdServiceInfo) {
-                        @Suppress("DEPRECATION") val host = i.host ?: return
+                        // Ourselves: told by the install id, since another phone may have the same name.
+                        if (PhoneIdentity.idOf(i) == identity.id) return
+                        val host = PhoneIdentity.hostOf(i) ?: return
                         val peer = Peer(i.serviceName, host, i.port)
                         _peers.value = (_peers.value.filterNot { it.name == peer.name } + peer).sortedBy { it.name }
                     }
@@ -198,6 +201,7 @@ class TransferManager(
             serviceName = deviceName
             serviceType = SERVICE_TYPE
             this.port = port
+            setAttribute(PhoneIdentity.ATTRIBUTE, identity.id)
         }
         val listener = object : NsdManager.RegistrationListener {
             override fun onServiceRegistered(i: NsdServiceInfo) {}
@@ -209,12 +213,16 @@ class TransferManager(
         bestEffort { nsd.registerService(info, NsdManager.PROTOCOL_DNS_SD, listener) }
     }
 
-    /** Keeps Wi-Fi out of power save while files move, so a dimmed screen doesn't throttle the link. */
+    /**
+     * Keeps the Wi-Fi radio awake and out of power save while files move, so the link isn't throttled or dropped
+     * when the screen goes off. HIGH_PERF on every version: LOW_LATENCY only acts while the app is in the
+     * foreground with the screen on, which a long transfer often isn't. HIGH_PERF is deprecated from API 34
+     * (where the system manages Wi-Fi power itself) but still honoured.
+     */
     private fun wifiLock(): android.net.wifi.WifiManager.WifiLock? = runCatching {
         val wifi = context.applicationContext.getSystemService(android.net.wifi.WifiManager::class.java)
         @Suppress("DEPRECATION")
-        val mode = if (Build.VERSION.SDK_INT >= 29) android.net.wifi.WifiManager.WIFI_MODE_FULL_LOW_LATENCY else android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF
-        wifi.createWifiLock(mode, "strata:transfer").apply { setReferenceCounted(false); acquire() }
+        wifi.createWifiLock(android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF, "strata:transfer").apply { setReferenceCounted(false); acquire() }
     }.getOrNull()
 
     companion object {

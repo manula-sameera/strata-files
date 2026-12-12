@@ -23,6 +23,9 @@ private const val PAIR_MAGIC = "STRATA-FTP-PAIR/1"
 private const val T_LOGIN = 1
 private const val T_DENIED = 2
 
+/** A peer that doesn't finish the key exchange in this time isn't a working Strata Files. */
+internal const val HANDSHAKE_TIMEOUT_MS = 10_000
+
 object FtpPairingServer {
     /**
      * Answers one pairing request on [socket]. [approve] asks this phone's user (code, requesting phone);
@@ -31,7 +34,8 @@ object FtpPairingServer {
     suspend fun serve(socket: Socket, myName: String, login: () -> SharedLogin?, approve: suspend (code: String, peerName: String) -> Boolean) =
         withContext(Dispatchers.IO) {
             socket.use { s ->
-                s.soTimeout = PROMPT_TIMEOUT_MS
+                // The handshake is quick; nothing is read from the peer while this phone's user decides.
+                s.soTimeout = HANDSHAKE_TIMEOUT_MS
                 val input = DataInputStream(s.getInputStream().buffered())
                 val output = DataOutputStream(s.getOutputStream().buffered())
                 val keys = Protocol.handshake(input, output, myName, isSender = true, magic = PAIR_MAGIC)
@@ -52,11 +56,13 @@ object FtpPairingClient {
     suspend fun request(socket: Socket, myName: String, confirm: suspend (code: String, serverName: String) -> Boolean): SharedLogin? =
         withContext(Dispatchers.IO) {
             socket.use { s ->
-                s.soTimeout = PROMPT_TIMEOUT_MS
+                s.soTimeout = HANDSHAKE_TIMEOUT_MS
                 val input = DataInputStream(s.getInputStream().buffered())
                 val output = DataOutputStream(s.getOutputStream().buffered())
                 val keys = Protocol.handshake(input, output, myName, isSender = false, magic = PAIR_MAGIC)
                 if (!confirm(keys.code, keys.peerName)) return@withContext null
+                // The answer comes once the server phone's user decides: allow them the prompt's time.
+                s.soTimeout = PROMPT_TIMEOUT_MS
                 val (type, payload) = SecureChannel(input, output, keys).receive()
                 when (type) {
                     T_LOGIN -> decode(payload)

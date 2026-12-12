@@ -78,11 +78,13 @@ class AppContainer(private val context: Context) {
     val analysis = StorageAnalysis(vfs, tasks, appScope)
     val backups = dev.strata.files.backup.BackupStore(context)
     val gestures = dev.strata.files.gestures.GestureStore(context)
-    val servers = ServerManager(context, appScope)
+    /** Random per-install id that tells phones running Strata apart on Wi-Fi. */
+    val identity = dev.strata.files.data.PhoneIdentity(context)
+    val servers = ServerManager(context, appScope, identity)
     val downloads = dev.strata.files.downloads.DownloadManager(context, vfs, tasks, appScope)
     val streams = dev.strata.files.media.MediaStreams(vfs)
     val cast = dev.strata.files.cast.CastManager(context, vfs, appScope)
-    val transfer = dev.strata.files.transfer.TransferManager(context, vfs, tasks, appScope)
+    val transfer = dev.strata.files.transfer.TransferManager(context, vfs, tasks, appScope, identity)
 
     fun remote(protocol: Protocol): RemoteFileSystem = remotes.first { it.protocol == protocol }
 

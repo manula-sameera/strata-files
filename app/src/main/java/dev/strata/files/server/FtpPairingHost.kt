@@ -3,6 +3,7 @@ package dev.strata.files.server
 import android.content.Context
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
+import dev.strata.files.data.PhoneIdentity
 import dev.strata.files.net.transfer.FtpPairingServer
 import dev.strata.files.net.transfer.SharedLogin
 import dev.strata.files.vfs.bestEffort
@@ -30,6 +31,7 @@ class FtpPairingRequest(val code: String, val peerName: String, internal val ans
 class FtpPairingHost(
     private val context: Context,
     private val scope: CoroutineScope,
+    private val identity: PhoneIdentity,
     private val deviceName: () -> String,
 ) {
     private val nsd = context.getSystemService(NsdManager::class.java)
@@ -80,6 +82,7 @@ class FtpPairingHost(
             serviceName = deviceName()
             serviceType = SERVICE_TYPE
             this.port = port
+            setAttribute(PhoneIdentity.ATTRIBUTE, identity.id)
         }
         val listener = object : NsdManager.RegistrationListener {
             override fun onServiceRegistered(i: NsdServiceInfo) {}
