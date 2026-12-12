@@ -137,4 +137,14 @@
     <string name="default_apps_none">Every file asks which app to open it with</string>
     <string name="default_apps_some">%1$d file types open without asking. Tap to reset.</string>
     <string name="default_apps_cleared">Files will ask which app to use again</string>
+    <string name="type_image">image</string>
+    <string name="type_video">video</string>
+    <string name="type_audio">audio</string>
+    <string name="type_text">text</string>
+    <string name="type_code">code</string>
+    <string name="type_document">document</string>
+    <string name="type_pdf">PDF</string>
+    <string name="type_archive">archive</string>
+    <string name="type_apk">APK</string>
+    <string name="type_other">similar</string>
 </resources>

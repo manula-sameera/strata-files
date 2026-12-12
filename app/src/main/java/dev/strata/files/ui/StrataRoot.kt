@@ -106,7 +106,13 @@ sealed interface LaunchRequest {
 enum class OpenAs { DEFAULT, TEXT, HEX, IMAGE, VIDEO, AUDIO }
 
 /** A file waiting for the user to pick a viewer or app in the Open with sheet. */
-private data class OpenRequest(val entry: VfsEntry, val kind: OpenKind, val mime: String, val offerAlways: Boolean)
+private data class OpenRequest(
+    val entry: VfsEntry,
+    val kind: OpenKind,
+    val mime: String,
+    /** Plain tap: the file's type, whose "always use" choice is remembered. Null for "Open as…" (no remembering). */
+    val category: FileCategory?,
+)
 
 /** Full-screen pages stacked over the tabs. */
 private sealed interface Overlay {
@@ -204,14 +210,15 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
     fun openFile(e: VfsEntry, how: OpenAs = OpenAs.DEFAULT, snapshot: Boolean = false) {
         // A plain tap: use the remembered choice for this kind of file, else ask in the Open with sheet.
         if (how == OpenAs.DEFAULT && !Playlists.isPlaylist(e.name) && FileTypes.categoryOf(e.name) != FileCategory.APK) {
-            val kind = OpenKind.of(FileTypes.categoryOf(e.name))
+            val category = FileTypes.categoryOf(e.name)
+            val kind = OpenKind.of(category)
             val mime = FileOpener.mimeFor(e.name)
-            val remembered = explorerState.settings.openDefaults[kind.name]
-            val builtIn = kind.builtIns.firstOrNull()?.takeIf { kind != OpenKind.OTHER }
+            val remembered = explorerState.settings.openDefaults[category.name]
+            val builtIn = kind.tapBuiltIns.firstOrNull()
             when {
                 remembered == AppTarget.BUILT_IN && builtIn != null -> { openFile(e, builtIn.openAs, snapshot); return }
                 remembered != null && AppTarget.fromId(remembered) != null -> { openExternally(e, AppTarget.fromId(remembered)!!, mime); return }
-                else -> { openRequest = OpenRequest(e, kind, mime, offerAlways = true); return }
+                else -> { openRequest = OpenRequest(e, kind, mime, category); return }
             }
         }
         if (how == OpenAs.DEFAULT && Playlists.isPlaylist(e.name)) {
@@ -461,22 +468,22 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
 
     if (showTasks) TasksSheet(onDismiss = { showTasks = false })
     openAsFor?.let { e ->
-        OpenAsDialog(e.name, onPick = { kind -> openAsFor = null; openRequest = OpenRequest(e, kind, kind.mime, offerAlways = false) }, onDismiss = { openAsFor = null })
+        OpenAsDialog(e.name, onPick = { kind -> openAsFor = null; openRequest = OpenRequest(e, kind, kind.mime, category = null) }, onDismiss = { openAsFor = null })
     }
     openRequest?.let { req ->
         OpenWithSheet(
             fileName = req.entry.name,
-            kind = req.kind,
+            builtIns = if (req.category != null) req.kind.tapBuiltIns else req.kind.builtIns,
             mime = req.mime,
-            offerAlways = req.offerAlways,
+            alwaysFor = req.category,
             onBuiltIn = { viewer, always ->
                 openRequest = null
-                if (always) scope.launch { context.app.settings.setOpenDefault(req.kind.name, AppTarget.BUILT_IN) }
+                if (always && req.category != null) scope.launch { context.app.settings.setOpenDefault(req.category.name, AppTarget.BUILT_IN) }
                 openFile(req.entry, viewer.openAs)
             },
             onApp = { app, always ->
                 openRequest = null
-                if (always) scope.launch { context.app.settings.setOpenDefault(req.kind.name, app.id) }
+                if (always && req.category != null) scope.launch { context.app.settings.setOpenDefault(req.category.name, app.id) }
                 openExternally(req.entry, app.component, req.mime)
             },
             onDismiss = { openRequest = null },

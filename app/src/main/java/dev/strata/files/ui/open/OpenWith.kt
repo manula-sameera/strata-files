@@ -70,6 +70,9 @@ enum class OpenKind(val label: Int, val mime: String, val icon: ImageVector, val
     IMAGE(R.string.open_kind_image, "image/*", Icons.Default.Image, listOf(BuiltInViewer.IMAGE_VIEWER)),
     OTHER(R.string.open_kind_other, "*/*", Icons.AutoMirrored.Filled.InsertDriveFile, listOf(BuiltInViewer.HEX_VIEWER));
 
+    /** Viewers offered on a plain tap: the hex viewer only makes sense when asked for through "Open as…". */
+    val tapBuiltIns: List<BuiltInViewer> get() = if (this == OTHER) emptyList() else builtIns
+
     companion object {
         fun of(category: FileCategory): OpenKind = when (category) {
             FileCategory.IMAGE -> IMAGE
@@ -149,16 +152,17 @@ fun OpenAsDialog(fileName: String, onPick: (OpenKind) -> Unit, onDismiss: () -> 
 }
 
 /**
- * Strata's own "Open with" window: built-in viewers for [kind] first, then installed apps for [mime].
- * With [offerAlways], a checkbox makes the choice the default for this kind of file.
+ * Strata's own "Open with" window: [builtIns] first, then installed apps for [mime].
+ * With [alwaysFor], a checkbox makes the choice the default for that type of file.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OpenWithSheet(
     fileName: String,
-    kind: OpenKind,
+    builtIns: List<BuiltInViewer>,
     mime: String,
-    offerAlways: Boolean,
+    /** The file type an "always use" choice is remembered for; null hides the checkbox. */
+    alwaysFor: FileCategory?,
     onBuiltIn: (BuiltInViewer, always: Boolean) -> Unit,
     onApp: (AppTarget, always: Boolean) -> Unit,
     onDismiss: () -> Unit,
@@ -172,14 +176,14 @@ fun OpenWithSheet(
             Text(fileName, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
                 overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp))
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
-                items(kind.builtIns) { viewer ->
+                items(builtIns) { viewer ->
                     TargetRow(stringResource(viewer.label), stringResource(R.string.builtin_subtitle), onClick = { onBuiltIn(viewer, always) }) {
                         Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
                             Icon(viewer.icon, null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
                         }
                     }
                 }
-                item { HorizontalDivider(Modifier.padding(horizontal = 24.dp, vertical = 4.dp)) }
+                if (builtIns.isNotEmpty()) item { HorizontalDivider(Modifier.padding(horizontal = 24.dp, vertical = 4.dp)) }
                 val list = apps
                 when {
                     list == null -> item { Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
@@ -192,17 +196,31 @@ fun OpenWithSheet(
                     }
                 }
             }
-            if (offerAlways) {
+            if (alwaysFor != null) {
                 Row(
                     Modifier.fillMaxWidth().clickable { always = !always }.padding(horizontal = 12.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Checkbox(checked = always, onCheckedChange = { always = it })
-                    Text(stringResource(R.string.open_always, stringResource(kind.label).lowercase()), style = MaterialTheme.typography.bodyMedium)
+                    Text(stringResource(R.string.open_always, stringResource(typeLabel(alwaysFor))), style = MaterialTheme.typography.bodyMedium)
                 }
             }
         }
     }
+}
+
+/** Name of a file type in "Always use this for … files". */
+private fun typeLabel(c: FileCategory): Int = when (c) {
+    FileCategory.IMAGE -> R.string.type_image
+    FileCategory.VIDEO -> R.string.type_video
+    FileCategory.AUDIO -> R.string.type_audio
+    FileCategory.TEXT -> R.string.type_text
+    FileCategory.CODE -> R.string.type_code
+    FileCategory.DOCUMENT -> R.string.type_document
+    FileCategory.PDF -> R.string.type_pdf
+    FileCategory.ARCHIVE -> R.string.type_archive
+    FileCategory.APK -> R.string.type_apk
+    FileCategory.FOLDER, FileCategory.OTHER -> R.string.type_other
 }
 
 @Composable
