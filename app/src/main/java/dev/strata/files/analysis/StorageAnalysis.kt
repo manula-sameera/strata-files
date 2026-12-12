@@ -14,6 +14,8 @@ import dev.strata.files.vfs.VfsEntry
 import dev.strata.files.vfs.VfsPath
 import dev.strata.files.analyzer.find
 import dev.strata.files.analyzer.without
+import dev.strata.files.analyzer.replacing
+import dev.strata.files.analyzer.deepestFolderOf
 import dev.strata.files.vfs.isAncestorOrSelfOf
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -48,8 +50,10 @@ class StorageAnalysis(private val vfs: Vfs, private val tasks: TaskManager, priv
 
     fun scan(root: VfsPath) {
         _state.value.taskId?.let { tasks.cancel(it) }
-        // Set before starting: a small folder can finish before start() returns.
-        _state.value = AnalysisState(root = root, taskId = PENDING)
+        // Set before starting: a small folder can finish before start() returns. Rows a running delete hides stay
+        // hidden in the new scan, which may still list them.
+        val prev = _state.value
+        _state.value = AnalysisState(root = root, taskId = PENDING, hidden = if (prev.root == root) prev.hidden else emptySet())
         val id = tasks.start(TaskKind.OTHER, "Analysing ${PathNames.name(root)}") { ctx ->
             var last = 0L
             fun throttled(p: OperationProgress) {
@@ -83,15 +87,23 @@ class StorageAnalysis(private val vfs: Vfs, private val tasks: TaskManager, priv
      * it ends, in any state, those that no longer exist are dropped from the report. Runs in the app scope, so the
      * report is kept right even when the screen that started the task is gone.
      */
-    fun track(taskId: Long, entries: List<VfsEntry>, hide: Boolean = true) {
+    fun track(taskId: Long, entries: List<VfsEntry>, hide: Boolean = true, into: VfsPath? = null) {
         val root = _state.value.root ?: return
         val mine = entries.filter { root.isAncestorOrSelfOf(it.path) }
-        if (mine.isEmpty()) return
+        // Copied or moved into the analysed folder: that branch is scanned again once the task ends.
+        val grows = into != null && _state.value.report != null && root.isAncestorOrSelfOf(into)
+        if (mine.isEmpty() && !grows) return
         val paths = mine.map { it.path }.toSet()
         if (hide) _state.update { if (it.root == root) it.copy(hidden = it.hidden + paths) else it }
         scope.launch {
             // The list keeps a task's final state (a cleared task counts as ended too).
             tasks.tasks.first { list -> list.firstOrNull { it.id == taskId }?.active != true }
+            if (mine.isNotEmpty()) dropGone(root, mine, paths)
+            if (grows && into != null) rescanBranch(root, into)
+        }
+    }
+
+    private suspend fun dropGone(root: VfsPath, mine: List<VfsEntry>, paths: Set<VfsPath>) {
             val gone = withContext(Dispatchers.IO) {
                 goneAfterTask(mine, root) { p -> runCatching { vfs.provider(p).stat(p) != null }.getOrNull() }
             }
@@ -101,6 +113,34 @@ class StorageAnalysis(private val vfs: Vfs, private val tasks: TaskManager, priv
                 // Paths that are really gone stay hidden: the open folder's listing may still hold them.
                 prune(s, gone).copy(hidden = s.hidden - (paths - gonePaths))
             }
+    }
+
+    /**
+     * Scans again the deepest scanned folder holding [into] and puts the result in the report, so files moved or
+     * copied there count again. Junk and duplicates are not updated (a rescan does that).
+     */
+    private suspend fun rescanBranch(root: VfsPath, into: VfsPath) {
+        val base = _state.value.takeIf { it.root == root }?.report?.tree?.deepestFolderOf(into) ?: return
+        val options = ScanOptions()
+        val sub = withContext(Dispatchers.IO) { runCatching { analyzer.scan(base.path, options) }.getOrNull() } ?: return
+        _state.update { s ->
+            val r = s.report
+            if (s.root != root || r == null) return@update s
+            val old = r.tree.find(base.path) ?: return@update s
+            val tree = r.tree.replacing(sub.tree) ?: return@update s
+            fun under(p: VfsPath) = base.path.isAncestorOrSelfOf(p)
+            s.copy(
+                report = r.copy(
+                    tree = tree,
+                    totalFiles = r.totalFiles - old.files + sub.tree.files,
+                    totalFolders = r.totalFolders - old.folders + sub.tree.folders,
+                    totalBytes = r.totalBytes - old.bytes + sub.tree.bytes,
+                    largestFiles = (r.largestFiles.filterNot { under(it.path) } + sub.largestFiles)
+                        .sortedByDescending { it.size }.take(options.largestCount),
+                    newFiles = (r.newFiles.filterNot { under(it.path) } + sub.newFiles)
+                        .sortedByDescending { it.lastModified }.take(options.maxNewFiles),
+                ),
+            )
         }
     }
 

@@ -321,16 +321,16 @@ private fun DetailList(
 ) {
     val context = LocalContext.current
     // Duplicates and the review list start with every copy but the oldest of each group selected.
-    var selected by remember(items) {
-        mutableStateOf(
-            if (!groupedPreselect) emptySet()
-            else items.groupBy { it.group }.flatMap { (g, list) ->
-                if (g == null || g.startsWith("Junk")) list.map { it.entry.path } else list.sortedBy { it.entry.lastModified }.drop(1).map { it.entry.path }
-            }.toSet(),
-        )
+    val preselected = remember(items) {
+        if (!groupedPreselect) emptySet()
+        else items.groupBy { it.group }.flatMap { (g, list) ->
+            if (g == null || g.startsWith("Junk")) list.map { it.entry.path } else list.sortedBy { it.entry.lastModified }.drop(1).map { it.entry.path }
+        }.toSet()
     }
+    var selected by remember(items) { mutableStateOf(preselected) }
     var confirm by remember { mutableStateOf(false) }
-    val selecting = items.any { it.entry.path in selected }
+    // The suggested selection doesn't stop tab swiping; only one the user has changed does.
+    val selecting = selected != preselected && items.any { it.entry.path in selected }
     LaunchedEffect(selecting) { onSelectionActive(selecting) }
     DisposableEffect(Unit) { onDispose { onSelectionActive(false) } }
     if (items.isEmpty()) {

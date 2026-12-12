@@ -397,8 +397,9 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
             val n = clip.items.size
             val title = "${if (clip.cut) "Moving" else "Copying"} $n item${if (n == 1) "" else "s"} to ${target.name}"
             c.tasks.start(if (clip.cut) TaskKind.MOVE else TaskKind.COPY, title) { ctx ->
-                // Moving out of the analysed folder: the storage analysis drops what left once the task ends.
-                if (clip.cut) c.analysis.track(ctx.taskId, c.analysis.statUnderRoot(clip.items), hide = false)
+                // The storage analysis drops what a move took out of the analysed folder and counts again the folder
+                // the files went to, when that is inside it, once the task ends.
+                c.analysis.track(ctx.taskId, if (clip.cut) c.analysis.statUnderRoot(clip.items) else emptyList(), hide = false, into = target)
                 c.operations.copy(clip.items, target, clip.cut, ctx.resolver, ctx::progress)
             }
         }
