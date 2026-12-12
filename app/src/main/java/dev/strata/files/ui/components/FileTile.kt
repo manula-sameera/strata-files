@@ -139,7 +139,8 @@ fun rememberFolderBadge(entry: VfsEntry, overrides: Map<String, String> = emptyM
     // A row scrolling back in starts from the badge it had, instead of popping in again.
     val cached = badgeCache.get(key)
     val badge by produceState(cached?.badge, key) {
-        if (cached != null) return@produceState
+        // The state outlives a key change (a folder re-linked to another app): always set the new value.
+        if (cached != null) { value = cached.badge; return@produceState }
         value = withContext(Dispatchers.IO) {
             // The volume list PathNames keeps; only a path it doesn't know asks StorageManager.
             val root = PathNames.volumeRootOf(entry.path)?.path ?: StorageRoots.rootOf(context, entry.path)?.path?.path

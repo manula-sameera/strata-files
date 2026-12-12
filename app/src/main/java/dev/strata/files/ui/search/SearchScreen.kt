@@ -50,6 +50,8 @@ import dev.strata.files.vfs.VfsPath
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
 
 private val filters = listOf(
     "Images" to FileCategory.IMAGE, "Videos" to FileCategory.VIDEO, "Audio" to FileCategory.AUDIO,
@@ -83,7 +85,10 @@ fun SearchScreen(
         delay(250) // debounce typing
         running = true
         try {
+            // Items on the Hidden list (Tools › Hidden), and everything inside a hidden folder, stay out of results.
+            val hidden = context.app.settings.settings.first().hiddenPaths.toSet()
             search.search(root, SearchQuery(text = text.trim(), categories = categories, minSize = minSize))
+                .filter { e -> hidden.isEmpty() || generateSequence(e.path) { it.parent }.none { it.toString() in hidden } }
                 .flowOn(Dispatchers.IO)
                 .collect { if (results.size < 2000) results.add(it) }
         } finally {
