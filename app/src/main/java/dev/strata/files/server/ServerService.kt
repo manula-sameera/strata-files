@@ -39,12 +39,17 @@ class ServerService : Service() {
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(CHANNEL, getString(R.string.servers_channel), NotificationManager.IMPORTANCE_LOW),
         )
+        // A phone asking for the FTP login must be seen even with the app in the background: a heads-up alert.
+        getSystemService(NotificationManager::class.java).createNotificationChannel(
+            NotificationChannel(PAIRING_CHANNEL, getString(R.string.pairing_channel), NotificationManager.IMPORTANCE_HIGH),
+        )
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
             app.servers.stopAll()
         }
+        if (intent?.action == ACTION_DENY_PAIRING) app.servers.pairing.answer(false)
         val running = app.servers.running.value.values.toList()
         startInForeground(buildNotification(running))
         if (running.isEmpty()) {
@@ -61,6 +66,12 @@ class ServerService : Service() {
                     } else {
                         getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification(map.values.toList()))
                     }
+                }
+            }
+            scope.launch {
+                app.servers.pairing.request.collect { r ->
+                    val nm = getSystemService(NotificationManager::class.java)
+                    if (r == null) nm.cancel(PAIRING_NOTIFICATION_ID) else nm.notify(PAIRING_NOTIFICATION_ID, pairingNotification(r.peerName))
                 }
             }
         }
@@ -109,7 +120,25 @@ class ServerService : Service() {
             .build()
     }
 
+    /** "Allow X to connect?": tapping opens the app, where the root screen shows the code to compare. */
+    private fun pairingNotification(peerName: String): Notification {
+        val open = PendingIntent.getActivity(this, 2, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val deny = PendingIntent.getService(this, 3, Intent(this, ServerService::class.java).setAction(ACTION_DENY_PAIRING), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        return NotificationCompat.Builder(this, PAIRING_CHANNEL)
+            .setSmallIcon(R.drawable.ic_stat_task)
+            .setContentTitle(getString(R.string.pairing_notification_title, peerName))
+            .setContentText(getString(R.string.pairing_notification_text))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setAutoCancel(true)
+            .setContentIntent(open)
+            .addAction(0, getString(R.string.pairing_deny), deny)
+            .build()
+    }
+
     override fun onDestroy() {
+        getSystemService(NotificationManager::class.java).cancel(PAIRING_NOTIFICATION_ID)
         wifiLock?.release()
         wifiLock = null
         scope.cancel()
@@ -122,5 +151,8 @@ class ServerService : Service() {
         private const val CHANNEL = "servers"
         private const val NOTIFICATION_ID = 1002
         private const val ACTION_STOP = "dev.strata.files.STOP_SERVERS"
+        private const val ACTION_DENY_PAIRING = "dev.strata.files.DENY_PAIRING"
+        private const val PAIRING_CHANNEL = "pairing"
+        private const val PAIRING_NOTIFICATION_ID = 1003
     }
 }

@@ -5,6 +5,7 @@ import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.os.Build
 import android.provider.Settings
+import dev.strata.files.data.PhoneIdentity
 import dev.strata.files.net.transfer.Offer
 import dev.strata.files.net.transfer.TransferReceiver
 import dev.strata.files.net.transfer.TransferSender
@@ -47,6 +48,7 @@ class TransferManager(
     private val vfs: Vfs,
     private val tasks: TaskManager,
     private val scope: CoroutineScope,
+    private val identity: PhoneIdentity,
 ) {
     private val nsd = context.getSystemService(NsdManager::class.java)
 
@@ -94,12 +96,13 @@ class TransferManager(
                 _peers.value = _peers.value.filterNot { it.name == info.serviceName }
             }
             override fun onServiceFound(info: NsdServiceInfo) {
-                if (info.serviceName == deviceName) return // ourselves
                 @Suppress("DEPRECATION")
                 nsd.resolveService(info, object : NsdManager.ResolveListener {
                     override fun onResolveFailed(i: NsdServiceInfo, errorCode: Int) {}
                     override fun onServiceResolved(i: NsdServiceInfo) {
-                        @Suppress("DEPRECATION") val host = i.host ?: return
+                        // Ourselves: told by the install id, since another phone may have the same name.
+                        if (PhoneIdentity.idOf(i) == identity.id) return
+                        val host = PhoneIdentity.hostOf(i) ?: return
                         val peer = Peer(i.serviceName, host, i.port)
                         _peers.value = (_peers.value.filterNot { it.name == peer.name } + peer).sortedBy { it.name }
                     }
@@ -120,6 +123,7 @@ class TransferManager(
         tasks.start(TaskKind.COPY, "Sending $n item${if (n == 1) "" else "s"} to ${peer.name}") { ctx ->
             _status.value = "Connecting to ${peer.name}…"
             val socket = Socket().apply { connect(InetSocketAddress(peer.host, peer.port), 10_000) }
+            val lock = wifiLock()
             try {
                 val sent = TransferSender(vfs).send(socket, deviceName, items, { code, name -> ask(code, name, null) }) { done, total ->
                     ctx.progress(OperationProgress("", 0, n, done, total))
@@ -129,6 +133,8 @@ class TransferManager(
             } catch (e: Exception) {
                 _status.value = e.message ?: "Sending failed"
                 throw e
+            } finally {
+                lock?.let { bestEffort { it.release() } }
             }
         }
     }
@@ -161,6 +167,7 @@ class TransferManager(
     private fun receiveOne(socket: Socket, targetDir: VfsPath): CompletableDeferred<Unit> {
         val done = CompletableDeferred<Unit>()
         tasks.start(TaskKind.COPY, "Receiving files") { ctx ->
+            val lock = wifiLock()
             try {
                 val saved = TransferReceiver(vfs).receive(socket, deviceName, targetDir, { code, offer -> ask(code, offer.senderName, offer) }) { d, t ->
                     ctx.progress(OperationProgress("", 0, 1, d, t))
@@ -171,6 +178,7 @@ class TransferManager(
                 _status.value = e.message ?: "Receiving failed"
                 throw e
             } finally {
+                lock?.let { bestEffort { it.release() } }
                 done.complete(Unit)
             }
         }
@@ -193,6 +201,7 @@ class TransferManager(
             serviceName = deviceName
             serviceType = SERVICE_TYPE
             this.port = port
+            setAttribute(PhoneIdentity.ATTRIBUTE, identity.id)
         }
         val listener = object : NsdManager.RegistrationListener {
             override fun onServiceRegistered(i: NsdServiceInfo) {}
@@ -203,6 +212,18 @@ class TransferManager(
         registration = listener
         bestEffort { nsd.registerService(info, NsdManager.PROTOCOL_DNS_SD, listener) }
     }
+
+    /**
+     * Keeps the Wi-Fi radio awake and out of power save while files move, so the link isn't throttled or dropped
+     * when the screen goes off. HIGH_PERF on every version: LOW_LATENCY only acts while the app is in the
+     * foreground with the screen on, which a long transfer often isn't. HIGH_PERF is deprecated from API 34
+     * (where the system manages Wi-Fi power itself) but still honoured.
+     */
+    private fun wifiLock(): android.net.wifi.WifiManager.WifiLock? = runCatching {
+        val wifi = context.applicationContext.getSystemService(android.net.wifi.WifiManager::class.java)
+        @Suppress("DEPRECATION")
+        wifi.createWifiLock(android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF, "strata:transfer").apply { setReferenceCounted(false); acquire() }
+    }.getOrNull()
 
     companion object {
         const val SERVICE_TYPE = "_stratafiles._tcp"

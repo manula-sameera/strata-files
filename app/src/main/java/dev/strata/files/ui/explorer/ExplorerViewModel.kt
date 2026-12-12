@@ -27,6 +27,16 @@ import dev.strata.files.vfs.PlaylistItem
 import dev.strata.files.vfs.Playlists
 import dev.strata.files.vfs.VfsException
 import dev.strata.files.templates.OfficeTemplate
+import dev.strata.files.ui.clipboard.Clip
+import dev.strata.files.ui.clipboard.adding
+import dev.strata.files.ui.clipboard.afterPaste
+import dev.strata.files.ui.clipboard.pasteTarget
+import dev.strata.files.ui.main.Tab
+import dev.strata.files.ui.main.TabKind
+import dev.strata.files.ui.main.closing
+import dev.strata.files.ui.main.focusFolderOrAdd
+import dev.strata.files.ui.main.focusOrAdd
+import dev.strata.files.ui.main.initialTabs
 import dev.strata.files.vfs.sortedBy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,34 +46,25 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-data class Clipboard(val items: List<VfsPath>, val cut: Boolean)
-
 class PasswordPrompt(val archive: File, val retry: () -> Unit)
-
-data class Tab(
-    val id: Long,
-    val dir: VfsPath,
-    val entries: List<VfsEntry> = emptyList(),
-    val loading: Boolean = true,
-    val error: String? = null,
-)
 
 data class ExplorerState(
     val tabs: List<Tab>,
     val activeId: Long,
     val settings: AppSettings = AppSettings(),
     val selection: Set<VfsPath> = emptySet(),
-    val clipboard: Clipboard? = null,
+    val clips: List<Clip> = emptyList(),
     val message: String? = null,
     /** Archive waiting for a password, and what to do once it is given. */
     val passwordPrompt: PasswordPrompt? = null,
 ) {
     val tab: Tab get() = tabs.first { it.id == activeId }
-    val visible: List<VfsEntry>
-        get() {
-            val hidden = settings.hiddenPaths.toSet()
-            return tab.entries.filter { (settings.showHidden || !it.isHidden) && it.path.toString() !in hidden }.sortedBy(sort)
-        }
+    val visible: List<VfsEntry> get() = visibleOf(tab)
+
+    fun visibleOf(tab: Tab): List<VfsEntry> {
+        val hidden = settings.hiddenPaths.toSet()
+        return tab.entries.filter { (settings.showHidden || !it.isHidden) && it.path.toString() !in hidden }.sortedBy(sort)
+    }
     /** The current folder's own sort and layout, else the app-wide ones. */
     val sort: SortOrder get() = settings.sortFor(tab.dir.toString())
     val viewMode: ViewMode get() = settings.viewModeFor(tab.dir.toString())
@@ -74,49 +75,101 @@ data class ExplorerState(
 
 class ExplorerViewModel(application: Application) : AndroidViewModel(application) {
     private val c = application.app
-    private var nextTabId = 1L
+    private var nextTabId = 2L
+    private var nextClipId = 1L
+
+    /** Per-tab, per-folder scroll positions, so going back up returns to where you were. */
+    val scrollMemory = ScrollMemory()
     private val home = VfsPath.local(StorageAccess.primaryStoragePath())
 
-    private val _state = MutableStateFlow(ExplorerState(tabs = listOf(Tab(0, home)), activeId = 0))
+    private val _state = MutableStateFlow(ExplorerState(
+        tabs = initialTabs(home),
+        activeId = 0,
+    ))
     val state: StateFlow<ExplorerState> = _state.asStateFlow()
 
     init {
         viewModelScope.launch { c.settings.settings.collect { s -> _state.update { it.copy(settings = s) } } }
         viewModelScope.launch { c.tasks.finished.collect { refreshAll() } }
-        load(0, home)
+        load(1, home)
     }
 
     // ---- navigation ----
 
     fun open(dir: VfsPath) {
+        if (_state.value.tab.kind != TabKind.FOLDER) {
+            // From Home, Recent, Network...: reuse the folder tab already showing [dir] instead of piling up tabs.
+            var added: Long? = null
+            _state.update { s ->
+                val (tabs, active) = s.tabs.focusFolderOrAdd(dir, nextTabId)
+                added = if (tabs.size > s.tabs.size) nextTabId else null
+                s.copy(tabs = tabs, activeId = active, selection = emptySet())
+            }
+            added?.let { nextTabId++; load(it, dir) }
+            rememberRecent(dir)
+            return
+        }
         val id = _state.value.activeId
-        _state.update { s -> s.copy(selection = emptySet(), tabs = s.tabs.map { if (it.id == id) it.copy(dir = dir, loading = true, error = null) else it }) }
+        // The old folder's entries go: a list built on them would restore the new folder's scroll position against
+        // the wrong items (and remember the clamped result). The spinner shows until the new listing arrives.
+        _state.update { s ->
+            s.copy(selection = emptySet(), tabs = s.tabs.map {
+                if (it.id != id) it
+                else if (it.dir == dir) it.copy(loading = true, error = null)
+                else it.copy(dir = dir, entries = emptyList(), loading = true, error = null)
+            })
+        }
         load(id, dir)
         rememberRecent(dir)
     }
 
     fun openInNewTab(dir: VfsPath) {
         val id = nextTabId++
-        _state.update { it.copy(tabs = it.tabs + Tab(id, dir), activeId = id, selection = emptySet()) }
+        _state.update { it.copy(tabs = it.tabs + Tab(id, TabKind.FOLDER, dir), activeId = id, selection = emptySet()) }
         load(id, dir)
+    }
+
+    /** Focuses the single tab of [kind] (adding it if missing); FOLDER always adds a new tab. */
+    fun openTab(kind: TabKind, dir: VfsPath = home) {
+        if (kind == TabKind.FOLDER) { openInNewTab(dir); return }
+        _state.update { s ->
+            val (tabs, active) = s.tabs.focusOrAdd(kind, nextTabId, dir)
+            if (tabs.size > s.tabs.size) nextTabId++
+            s.copy(tabs = tabs, activeId = active, selection = emptySet())
+        }
     }
 
     fun switchTab(id: Long) = _state.update { it.copy(activeId = id, selection = emptySet()) }
 
-    fun closeTab(id: Long) = _state.update { s ->
-        if (s.tabs.size == 1) return@update s
-        val idx = s.tabs.indexOfFirst { it.id == id }
-        val rest = s.tabs.filterNot { it.id == id }
-        val active = if (s.activeId == id) rest[(idx - 1).coerceAtLeast(0)].id else s.activeId
-        s.copy(tabs = rest, activeId = active, selection = emptySet())
+    fun closeTab(id: Long) {
+        _state.update { s ->
+            val (rest, active) = s.tabs.closing(id, s.activeId) ?: return@update s
+            s.copy(tabs = rest, activeId = active, selection = emptySet())
+        }
+        if (_state.value.tabs.none { it.id == id }) scrollMemory.dropTab(id)
     }
 
-    /** Returns false when nothing is left to go back to, so the system handles Back. */
+    /**
+     * Clears the selection or goes up one folder. Returns false when there is nothing to do here (a storage
+     * volume root, or any non-folder tab), so a screen's own Back handling (or the system) takes over.
+     */
     fun back(): Boolean {
         val s = _state.value
         if (s.selection.isNotEmpty()) { clearSelection(); return true }
+        if (s.tab.kind != TabKind.FOLDER) return false
+        // A storage volume is the top of its tab: above it are only system folders.
+        if (PathNames.volumeKind(s.tab.dir) != null) return false
         val parent = PathNames.logicalParent(s.tab.dir) ?: return false
         open(parent)
+        return true
+    }
+
+    /** Shows the Home tab; false when it is already showing (or gone), so the system handles Back. */
+    fun backToHome(): Boolean {
+        val s = _state.value
+        val homeTab = s.tabs.firstOrNull { it.kind == TabKind.HOME } ?: return false
+        if (homeTab.id == s.activeId) return false
+        switchTab(homeTab.id)
         return true
     }
 
@@ -125,6 +178,7 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
     private fun refreshAll() = _state.value.tabs.forEach { load(it.id, it.dir) }
 
     private fun load(tabId: Long, dir: VfsPath) {
+        if (_state.value.tabs.firstOrNull { it.id == tabId }?.kind != TabKind.FOLDER) return
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) { runCatching { c.vfs.list(dir) } }
             _state.update { s ->
@@ -175,6 +229,10 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
             if (dir in s.folderViews) s.copy(folderViews = s.folderViews - dir)
             else s.copy(folderViews = s.folderViews + (dir to FolderView(s.sort, s.viewMode)))
         }
+    }
+    /** Links a local folder to an installed app for its badge; a null [pkg] clears the link. */
+    fun linkFolderToApp(folder: VfsPath, pkg: String?) = viewModelScope.launch {
+        c.settings.setFolderApp(folder.path.trimEnd('/'), pkg)
     }
     fun toggleHidden() = viewModelScope.launch { c.settings.update { it.copy(showHidden = !it.showHidden) } }
     fun toggleViewMode() = viewModelScope.launch {
@@ -312,31 +370,55 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
 
     // ---- operations ----
 
-    fun copySelection(cut: Boolean) = _state.update {
-        it.copy(clipboard = Clipboard(it.selection.toList(), cut), selection = emptySet())
+    fun copySelection(cut: Boolean) {
+        val id = nextClipId++
+        _state.update {
+            if (it.selection.isEmpty()) it
+            else it.copy(clips = it.clips.adding(Clip(id, it.selection.toList(), cut, it.tab.dir)), selection = emptySet())
+        }
     }
 
-    fun clearClipboard() = _state.update { it.copy(clipboard = null) }
+    /** Puts [paths] (listed in [from]) on the clipboard as a cut clip, for screens that select outside the explorer. */
+    fun cutPaths(paths: List<VfsPath>, from: VfsPath) {
+        if (paths.isEmpty()) return
+        val id = nextClipId++
+        _state.update { it.copy(clips = it.clips.adding(Clip(id, paths, cut = true, from = from))) }
+    }
 
-    fun paste() {
+    fun removeClip(id: Long) = _state.update { it.copy(clips = it.clips.afterPaste(setOf(id))) }
+
+    fun clearClips() = _state.update { it.copy(clips = emptyList()) }
+
+    fun paste(clipId: Long) = pasteClips { it.id == clipId }
+
+    fun pasteAll() = pasteClips { true }
+
+    private fun pasteClips(which: (Clip) -> Boolean) {
         val s = _state.value
-        val clip = s.clipboard ?: return
-        val target = s.tab.dir
-        val n = clip.items.size
-        val title = "${if (clip.cut) "Moving" else "Copying"} $n item${if (n == 1) "" else "s"} to ${target.name}"
-        c.tasks.start(if (clip.cut) TaskKind.MOVE else TaskKind.COPY, title) { ctx ->
-            c.operations.copy(clip.items, target, clip.cut, ctx.resolver, ctx::progress)
+        val target = pasteTarget(s.tab) ?: return
+        val chosen = s.clips.filter(which)
+        for (clip in chosen) {
+            val n = clip.items.size
+            val title = "${if (clip.cut) "Moving" else "Copying"} $n item${if (n == 1) "" else "s"} to ${target.name}"
+            c.tasks.start(if (clip.cut) TaskKind.MOVE else TaskKind.COPY, title) { ctx ->
+                // Moving out of the analysed folder: the storage analysis drops what left once the task ends.
+                if (clip.cut) c.analysis.track(ctx.taskId, c.analysis.statUnderRoot(clip.items), hide = false)
+                c.operations.copy(clip.items, target, clip.cut, ctx.resolver, ctx::progress)
+            }
         }
-        if (clip.cut) clearClipboard()
+        val ids = chosen.map { it.id }.toSet()
+        _state.update { it.copy(clips = it.clips.afterPaste(ids)) }
     }
 
     /** Trash when enabled and possible, otherwise permanent delete. */
     fun deleteSelection(permanent: Boolean) {
         val targets = _state.value.selection.toList()
+        val entries = _state.value.selectedEntries
         clearSelection()
         // Network locations have no recycle bin: deleting there is always permanent (the dialog says so).
         val useTrash = !permanent && _state.value.settings.useTrash && targets.none { PathNames.needsLocalCopy(it) }
-        c.startDelete(targets, useTrash, onUndo = ::refreshAll)
+        val id = c.startDelete(targets, useTrash, onUndo = ::refreshAll)
+        c.analysis.track(id, entries, hide = false)
     }
 
     /** Root explorer: remounts the partition holding the current folder (e.g. /system) read-write or read-only. */

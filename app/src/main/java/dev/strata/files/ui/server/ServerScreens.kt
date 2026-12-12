@@ -1,5 +1,7 @@
 package dev.strata.files.ui.server
 
+import androidx.compose.ui.unit.sp
+import androidx.compose.material3.AlertDialog
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
@@ -197,6 +199,31 @@ private fun ServerScreen(kind: ServerKind, onBack: () -> Unit) {
     }
 }
 
+/**
+ * Another phone asking for this phone's FTP login. Hosted at the root (like the trust dialog) so it shows over
+ * any screen; with the app in the background, [ServerService] posts a notification that opens it.
+ */
+@Composable
+fun FtpPairingDialog() {
+    val pairing = LocalContext.current.app.servers.pairing
+    val request by pairing.request.collectAsStateWithLifecycle()
+    request?.let { r ->
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text("Allow ${r.peerName}?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("It wants to connect to this phone's FTP server. Allow it only if it shows the same code:")
+                    Text(r.code, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.SemiBold, letterSpacing = 8.sp,
+                        modifier = Modifier.align(Alignment.CenterHorizontally))
+                }
+            },
+            confirmButton = { TextButton(onClick = { pairing.answer(true) }) { Text("Codes match, allow") } },
+            dismissButton = { TextButton(onClick = { pairing.answer(false) }) { Text("Deny") } },
+        )
+    }
+}
+
 @Composable
 private fun RunningCard(server: RunningServer, onStop: () -> Unit, onRenew: () -> Unit) {
     val context = LocalContext.current
@@ -243,6 +270,10 @@ private fun RunningCard(server: RunningServer, onStop: () -> Unit, onRenew: () -
                         copy(context, "Password", server.password.orEmpty(), sensitive = true)
                     }
                 }
+                Text(
+                    "Phones running Strata on this Wi-Fi can connect from Network › Strata phones nearby, after you allow them here.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
                 Text(
                     "Password and port are new every session. ${if (server.writable) "Clients can change files in “${server.rootName}”." else "Read-only: “${server.rootName}”."}",
                     style = MaterialTheme.typography.bodySmall,

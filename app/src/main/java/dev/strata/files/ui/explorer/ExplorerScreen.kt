@@ -1,30 +1,16 @@
 package dev.strata.files.ui.explorer
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -41,11 +27,9 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.CreateNewFolder
-import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MoreVert
@@ -67,17 +51,11 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.InputChip
-import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -86,23 +64,37 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.strata.files.R
 import dev.strata.files.data.ViewMode
-import dev.strata.files.ui.components.FileTile
-import dev.strata.files.ui.components.entryMeta
+import dev.strata.files.ui.clipboard.ClipboardHandle
+import dev.strata.files.ui.clipboard.ClipboardSheet
+import dev.strata.files.ui.clipboard.itemCount
+import dev.strata.files.ui.clipboard.pasteTarget
+import dev.strata.files.ui.main.Tab
+import dev.strata.files.ui.main.TabKind
+import dev.strata.files.ui.main.TabStrip
+import dev.strata.files.ui.main.swipeAllowed
+import dev.strata.files.storage.StorageAccess
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.snapshotFlow
+import dev.strata.files.ui.components.badgeEpoch
+import dev.strata.files.ui.badges.LinkAppDialog
+import dev.strata.files.badges.InstalledApps
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import dev.strata.files.ui.components.size
 import dev.strata.files.ui.properties.PropertiesSheet
 import dev.strata.files.archive.ArchiveFileSystem
@@ -136,8 +128,12 @@ fun ExplorerScreen(
     onOpenSearch: (VfsPath) -> Unit,
     onShowTasks: () -> Unit,
     onOpenFile: (VfsEntry, OpenAs) -> Unit,
+    /** "Open as…" for one file: the host asks for a type, then shows the Open with sheet. */
+    onOpenAs: (VfsEntry) -> Unit = {},
     onAnalyze: (VfsPath) -> Unit,
     onGesture: () -> Unit,
+    /** Draws a non-folder tab; the callback says whether the page has rows selected (swiping stops meanwhile). */
+    pageContent: @Composable (Tab, Modifier, onSelectionActive: (Boolean) -> Unit) -> Unit,
     modifier: Modifier = Modifier,
     onCast: (VfsEntry) -> Unit = {},
     onSendToDevice: (List<VfsPath>) -> Unit = {},
@@ -149,8 +145,10 @@ fun ExplorerScreen(
     var ringtoneFor by remember { mutableStateOf<VfsEntry?>(null) }
     var confirmDelete by remember { mutableStateOf<Boolean?>(null) } // value = permanent
     var propertiesFor by remember { mutableStateOf<List<VfsEntry>?>(null) }
+    var linkAppFor by remember { mutableStateOf<VfsEntry?>(null) }
     var compressOpen by remember { mutableStateOf(false) }
     var cryptoDialog by remember { mutableStateOf<Boolean?>(null) } // true = encrypt
+    val folderTab = state.tab.kind == TabKind.FOLDER
     val insideArchive = state.tab.dir.scheme == ArchiveFileSystem.SCHEME
     val remoteDir = PathNames.needsLocalCopy(state.tab.dir)
 
@@ -164,11 +162,56 @@ fun ExplorerScreen(
         }
     }
     val selecting = state.selection.isNotEmpty()
+    // Pages other than folders (the Analyser) keep their own selection and report it here.
+    val pageSelecting = remember { mutableStateMapOf<Long, Boolean>() }
+    var clipboardOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(state.clips.isEmpty()) { if (state.clips.isEmpty()) clipboardOpen = false }
 
-    BackHandler(enabled = selecting || PathNames.logicalParent(state.tab.dir) != null) { vm.back() }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        InstalledApps.invalidate()
+        badgeEpoch.intValue++
+    }
+    linkAppFor?.let { folder ->
+        LinkAppDialog(
+            folderName = folder.name,
+            onPick = { pkg -> vm.linkFolderToApp(folder.path, pkg); linkAppFor = null },
+            onDismiss = { linkAppFor = null },
+        )
+    }
+
+    // Selection, then up one folder (not above a storage volume), then the Home tab; Back on Home leaves the app.
+    val canGoUp = folderTab && PathNames.volumeKind(state.tab.dir) == null && PathNames.logicalParent(state.tab.dir) != null
+    val canGoHome = state.tab.kind != TabKind.HOME && state.tabs.any { it.kind == TabKind.HOME }
+    BackHandler(enabled = selecting || canGoUp || canGoHome) { if (!vm.back()) vm.backToHome() }
 
     LaunchedEffect(state.message) {
         state.message?.let { snackbar.showSnackbar(it); vm.consumeMessage() }
+    }
+
+    val tabs = state.tabs
+    val pager = rememberPagerState(initialPage = tabs.indexOfFirst { it.id == state.activeId }.coerceAtLeast(0)) { tabs.size }
+    // Pager -> active tab: a swipe that settles on another page makes that tab active. The scroll flag is part
+    // of the key so a page that settles while a fling is still starting is not missed.
+    LaunchedEffect(pager) {
+        snapshotFlow { pager.isScrollInProgress to pager.settledPage }.collect { (scrolling, page) ->
+            if (scrolling) return@collect
+            val s = vm.state.value
+            val id = s.tabs.getOrNull(page)?.id ?: return@collect
+            if (id != s.activeId) vm.switchTab(id)
+        }
+    }
+    // Active tab -> pager: chips, new tabs and closed tabs move the pager. Keyed on ids, not on the tabs
+    // themselves, so a folder finishing loading does not cancel a running scroll.
+    val tabIds = tabs.map { it.id }
+    var lastIds by remember { mutableStateOf(tabIds) }
+    LaunchedEffect(state.activeId, tabIds) {
+        val target = tabIds.indexOf(state.activeId)
+        val closed = tabIds.size < lastIds.size
+        lastIds = tabIds
+        if (target < 0) return@LaunchedEffect
+        if (target == pager.currentPage && pager.currentPageOffsetFraction == 0f) return@LaunchedEffect
+        // After a close the page under the finger is already some other tab: jump, don't slide past it.
+        if (closed) pager.scrollToPage(target) else pager.animateScrollToPage(target)
     }
 
     Box(modifier.fillMaxSize()) {
@@ -182,57 +225,72 @@ fun ExplorerScreen(
                     onInvert = vm::invertSelection,
                 )
             } else {
-                Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.padding(top = 12.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     SearchPill(
-                        dirName = PathNames.name(state.tab.dir),
-                        viewMode = state.viewMode,
+                        placeholder = if (folderTab) stringResource(R.string.search_in, PathNames.name(state.tab.dir)) else stringResource(R.string.search_all_storage),
+                        viewMode = if (folderTab) state.viewMode else null,
                         tasksRunning = tasksRunning,
                         onMenu = onOpenDrawer,
-                        onSearch = { onOpenSearch(state.tab.dir) },
+                        onSearch = { onOpenSearch(if (folderTab) state.tab.dir else VfsPath.local(StorageAccess.primaryStoragePath())) },
                         onToggleView = vm::toggleViewMode,
                         onTasks = onShowTasks,
                         overflow = { dismiss ->
-                            OverflowItems(state, vm, onNew = { nameDialog = it }, onAnalyze = { onAnalyze(state.tab.dir) }, onGesture = onGesture, dismiss = dismiss)
+                            if (folderTab) {
+                                OverflowItems(state, vm, onNew = { nameDialog = it }, onAnalyze = { onAnalyze(state.tab.dir) }, onGesture = onGesture, dismiss = dismiss)
+                            } else {
+                                DropdownMenuItem(text = { Text("Draw a gesture") }, leadingIcon = { Icon(Icons.Default.Gesture, null) }, onClick = { onGesture(); dismiss() })
+                            }
                         },
+                        modifier = Modifier.padding(horizontal = 12.dp),
                     )
-                    TabChips(state, onSwitch = vm::switchTab, onClose = vm::closeTab, onNew = { vm.openInNewTab(state.tab.dir) })
+                    TabStrip(
+                        tabs = tabs,
+                        activeId = state.activeId,
+                        onSwitch = vm::switchTab,
+                        onClose = vm::closeTab,
+                        onNew = { if (folderTab) vm.openInNewTab(state.tab.dir) else vm.openTab(TabKind.FOLDER) },
+                    )
                 }
             }
-            PathBar(
-                dir = state.tab.dir,
-                summary = state.visible.let { v ->
-                    val bytes = v.filterNot { it.isDirectory }.sumOf { it.size }
-                    "${v.size} items" + if (bytes > 0) " · ${context.size(bytes)}" else ""
-                },
-                onOpen = vm::open,
-            )
-            Surface(
-                modifier = Modifier.padding(horizontal = 12.dp).fillMaxSize(),
-                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLowest,
-            ) {
-                EntryArea(
-                    state = state,
-                    onClick = { e ->
-                        when {
-                            selecting -> vm.toggleSelect(e.path)
-                            e.isDirectory -> vm.open(e.path)
-                            insideArchive -> vm.previewArchiveEntry(e) { p ->
-                                onOpenFile(VfsEntry(p, false, java.io.File(p.path).length(), System.currentTimeMillis()), OpenAs.DEFAULT)
+            HorizontalPager(
+                state = pager,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                beyondViewportPageCount = 0,
+                userScrollEnabled = swipeAllowed(state.selection.isEmpty() && pageSelecting[state.activeId] != true, false) && !clipboardOpen,
+                key = { tabs[it].id },
+                verticalAlignment = Alignment.Top,
+            ) { page ->
+                val tab = tabs.getOrNull(page) ?: return@HorizontalPager
+                if (tab.kind == TabKind.FOLDER) {
+                    FolderPage(
+                        tab = tab,
+                        state = state,
+                        scrollMemory = vm.scrollMemory,
+                        onOpen = vm::open,
+                        onClick = { e ->
+                            val inArchive = tab.dir.scheme == ArchiveFileSystem.SCHEME
+                            when {
+                                selecting -> vm.toggleSelect(e.path)
+                                e.isDirectory -> vm.open(e.path)
+                                inArchive -> vm.previewArchiveEntry(e) { p ->
+                                    onOpenFile(VfsEntry(p, false, java.io.File(p.path).length(), System.currentTimeMillis()), OpenAs.DEFAULT)
+                                }
+                                e.path.scheme == VfsPath.SCHEME_FILE && ArchiveFormat.detect(e.name) != null -> vm.openArchive(e.path)
+                                // An archive on a server is browsed from a downloaded copy.
+                                PathNames.needsLocalCopy(e.path) && ArchiveFormat.detect(e.name) != null -> vm.fetchToCache(listOf(e)) { vm.openArchive(it.single()) }
+                                else -> onOpenFile(e, OpenAs.DEFAULT)
                             }
-                            e.path.scheme == VfsPath.SCHEME_FILE && ArchiveFormat.detect(e.name) != null -> vm.openArchive(e.path)
-                            // An archive on a server is browsed from a downloaded copy.
-                            PathNames.needsLocalCopy(e.path) && ArchiveFormat.detect(e.name) != null -> vm.fetchToCache(listOf(e)) { vm.openArchive(it.single()) }
-                            else -> onOpenFile(e, OpenAs.DEFAULT)
-                        }
-                    },
-                    onLongClick = { vm.toggleSelect(it.path) },
-                )
+                        },
+                        onLongClick = { vm.toggleSelect(it.path) },
+                    )
+                } else {
+                    pageContent(tab, Modifier.fillMaxSize()) { pageSelecting[tab.id] = it }
+                }
             }
         }
 
-        // Floating actions
-        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(16.dp)) {
+        // Floating actions (folder tabs only)
+        if (folderTab) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(16.dp)) {
             when {
                 selecting -> SelectionToolbar(
                     modifier = Modifier.align(Alignment.BottomCenter),
@@ -258,7 +316,6 @@ fun ExplorerScreen(
                     onDeleteForever = { confirmDelete = true },
                     onRename = { state.selectedEntries.singleOrNull()?.let { nameDialog = NameDialog.Rename(it.path) } },
                     onProperties = { propertiesFor = state.selectedEntries },
-                    onOpenWith = { withLocal(state.selectedEntries.take(1)) { FileOpener.open(context, it.single(), chooser = true) } },
                     onBookmark = { state.selectedEntries.singleOrNull()?.let { vm.toggleBookmark(it.path) }; vm.clearSelection() },
                     onNewTab = { state.selectedEntries.singleOrNull()?.let { vm.openInNewTab(it.path) } },
                     canExtract = insideArchive || !remoteDir && state.selectedEntries.singleOrNull()?.let { !it.isDirectory && ArchiveFormat.detect(it.name) != null } == true,
@@ -269,33 +326,53 @@ fun ExplorerScreen(
                     onEncrypt = if (insideArchive || state.selectedEntries.any { it.isDirectory || it.extension == FileCrypto.EXTENSION }) null else ({ cryptoDialog = true }),
                     onDecrypt = if (insideArchive || state.selectedEntries.any { it.isDirectory || it.extension != FileCrypto.EXTENSION }) null else ({ cryptoDialog = false }),
                     onHide = if (insideArchive) null else vm::hideSelection,
+                    onLinkApp = state.selectedEntries.singleOrNull()
+                        ?.takeIf { it.isDirectory && it.path.scheme == VfsPath.SCHEME_FILE && !insideArchive }
+                        ?.let { e -> { vm.clearSelection(); linkAppFor = e } },
                     onPinShortcut = {
                         state.selectedEntries.singleOrNull()?.let {
                             if (!Shortcuts.pinFolder(context, it.path, it.name)) vm.toast("Your launcher doesn't support shortcuts")
                         }
                         vm.clearSelection()
                     },
-                    onOpenAs = if (insideArchive) null else ({ how -> state.selectedEntries.singleOrNull()?.let { vm.clearSelection(); onOpenFile(it, how) } }),
+                    onOpenAs = if (insideArchive) null else ({ state.selectedEntries.singleOrNull()?.let { vm.clearSelection(); onOpenAs(it) } }),
                 )
-                state.clipboard != null -> Row(
+                state.clips.isNotEmpty() && pasteTarget(state.tab) != null -> Row(
                     Modifier.align(Alignment.BottomEnd),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Surface(onClick = vm::clearClipboard, shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                    Surface(onClick = vm::clearClips, shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                         Icon(Icons.Default.Close, stringResource(R.string.cancel), Modifier.padding(12.dp))
                     }
-                    val n = state.clipboard!!.items.size
                     ExtendedFloatingActionButton(
-                        onClick = vm::paste,
+                        onClick = vm::pasteAll,
                         icon = { Icon(Icons.Default.ContentPaste, null) },
-                        text = { Text("${if (state.clipboard!!.cut) "Move" else "Paste"} $n here") },
+                        text = { Text("Paste ${state.clips.itemCount} here") },
                     )
                 }
                 else -> NewFab(Modifier.align(Alignment.BottomEnd), onNew = { nameDialog = it })
             }
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 88.dp))
+        if (state.clips.isNotEmpty() && !clipboardOpen) {
+            ClipboardHandle(state.clips.itemCount, onOpen = { clipboardOpen = true }, modifier = Modifier.align(Alignment.CenterEnd))
+        }
+        if (clipboardOpen && state.clips.isNotEmpty()) {
+            // Sizes only from listings already loaded in tabs; never stat on the main thread.
+            val known = remember(state.tabs) { state.tabs.flatMap { it.entries }.associateBy { it.path } }
+            ClipboardSheet(
+                clips = state.clips,
+                target = pasteTarget(state.tab),
+                onPaste = { vm.paste(it) },
+                onRemove = vm::removeClip,
+                onPasteAll = { vm.pasteAll(); clipboardOpen = false },
+                onClearAll = { vm.clearClips(); clipboardOpen = false },
+                onDismiss = { clipboardOpen = false },
+                sizeOf = { p -> known[p]?.let { e -> if (e.isDirectory) null else e.size } },
+                isFolder = { p -> known[p]?.isDirectory },
+            )
+        }
     }
 
     ringtoneFor?.let { e ->
@@ -390,22 +467,23 @@ fun ExplorerScreen(
 
 @Composable
 private fun SearchPill(
-    dirName: String,
-    viewMode: ViewMode,
+    placeholder: String,
+    viewMode: ViewMode?,
     tasksRunning: Int,
     onMenu: () -> Unit,
     onSearch: () -> Unit,
     onToggleView: () -> Unit,
     onTasks: () -> Unit,
     overflow: @Composable (dismiss: () -> Unit) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     var menu by remember { mutableStateOf(false) }
-    Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().height(56.dp)) {
+    Surface(shape = RoundedCornerShape(26.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = modifier.fillMaxWidth().height(52.dp)) {
         Row(Modifier.padding(start = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onMenu) { Icon(Icons.Default.Menu, "Open drawer") }
             Text(
-                stringResource(R.string.search_in, dirName),
-                modifier = Modifier.weight(1f).clickable(onClick = onSearch).padding(vertical = 16.dp),
+                placeholder,
+                modifier = Modifier.weight(1f).clickable(onClick = onSearch).padding(vertical = 14.dp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -418,8 +496,11 @@ private fun SearchPill(
                     }
                 }
             }
-            IconButton(onClick = onToggleView) {
-                Icon(if (viewMode == ViewMode.LIST) Icons.Default.GridView else Icons.AutoMirrored.Filled.ViewList, "Switch view")
+            // Grid/list only makes sense on folder tabs.
+            if (viewMode != null) {
+                IconButton(onClick = onToggleView) {
+                    Icon(if (viewMode == ViewMode.LIST) Icons.Default.GridView else Icons.AutoMirrored.Filled.ViewList, "Switch view")
+                }
             }
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "More options") }
@@ -473,132 +554,6 @@ private fun OverflowItems(state: ExplorerState, vm: ExplorerViewModel, onNew: (N
             trailingIcon = { if (state.hasOwnView) Icon(Icons.Default.Check, null) },
             onClick = { vm.toggleOwnView(); dismiss() },
         )
-    }
-}
-
-@Composable
-private fun TabChips(state: ExplorerState, onSwitch: (Long) -> Unit, onClose: (Long) -> Unit, onNew: () -> Unit) {
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        state.tabs.forEach { tab ->
-            val active = tab.id == state.activeId
-            if (active) {
-                InputChip(
-                    selected = true,
-                    onClick = {},
-                    label = { Text(PathNames.name(tab.dir), fontWeight = FontWeight.SemiBold, maxLines = 1) },
-                    leadingIcon = { Icon(Icons.Default.Folder, null, Modifier.size(InputChipDefaults.IconSize)) },
-                    trailingIcon = if (state.tabs.size > 1) ({
-                        Icon(Icons.Default.Close, stringResource(R.string.close_tab), Modifier.size(InputChipDefaults.IconSize).clickable { onClose(tab.id) })
-                    }) else null,
-                    shape = RoundedCornerShape(18.dp),
-                )
-            } else {
-                FilterChip(
-                    selected = false,
-                    onClick = { onSwitch(tab.id) },
-                    label = { Text(PathNames.name(tab.dir), maxLines = 1) },
-                    shape = RoundedCornerShape(18.dp),
-                    colors = FilterChipDefaults.filterChipColors(),
-                )
-            }
-        }
-        OutlinedIconButton(onClick = onNew, modifier = Modifier.size(36.dp), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
-            Icon(Icons.Default.Add, stringResource(R.string.new_tab), Modifier.size(18.dp))
-        }
-    }
-}
-
-@Composable
-private fun PathBar(dir: VfsPath, summary: String, onOpen: (VfsPath) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 16.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        val crumbScroll = rememberScrollState()
-        // Keep the current folder (last crumb) in view.
-        LaunchedEffect(dir, crumbScroll.maxValue) { crumbScroll.scrollTo(crumbScroll.maxValue) }
-        Row(Modifier.weight(1f).horizontalScroll(crumbScroll), verticalAlignment = Alignment.CenterVertically) {
-            val lineage = PathNames.lineage(dir)
-            lineage.forEachIndexed { i, p ->
-                if (i > 0) Icon(Icons.Default.ChevronRight, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.outline)
-                val last = i == lineage.lastIndex
-                Text(
-                    PathNames.name(p),
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = if (last) FontWeight.SemiBold else null,
-                    color = if (last) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(if (last) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surface)
-                        .clickable { onOpen(p) }
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                )
-            }
-        }
-        Spacer(Modifier.width(8.dp))
-        Text(summary, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun EntryArea(state: ExplorerState, onClick: (VfsEntry) -> Unit, onLongClick: (VfsEntry) -> Unit) {
-    val tab = state.tab
-    Box(Modifier.fillMaxSize()) {
-        when {
-            tab.loading && tab.entries.isEmpty() -> CircularProgressIndicator(Modifier.align(Alignment.Center))
-            tab.error != null -> Text(tab.error, Modifier.align(Alignment.Center).padding(24.dp), textAlign = TextAlign.Center)
-            state.visible.isEmpty() -> Text(stringResource(R.string.empty_folder), Modifier.align(Alignment.Center), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            state.viewMode == ViewMode.GRID -> LazyVerticalGrid(
-                columns = GridCells.Adaptive(104.dp),
-                contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 112.dp),
-            ) {
-                items(state.visible, key = { it.path.toString() }) { e ->
-                    GridCell(e, e.path in state.selection, state.settings.thumbnails, { onClick(e) }, { onLongClick(e) })
-                }
-            }
-            else -> LazyColumn(contentPadding = PaddingValues(top = 4.dp, bottom = 112.dp)) {
-                items(state.visible, key = { it.path.toString() }) { e ->
-                    ListRow(e, e.path in state.selection, state.settings.thumbnails, { onClick(e) }, { onLongClick(e) })
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun ListRow(e: VfsEntry, selected: Boolean, thumbs: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
-    val context = LocalContext.current
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLowest)
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        FileTile(e, selected, thumbs)
-        Column(Modifier.weight(1f)) {
-            Text(e.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
-            Text(context.entryMeta(e), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun GridCell(e: VfsEntry, selected: Boolean, thumbs: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
-    Column(
-        Modifier
-            .padding(4.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLowest)
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        FileTile(e, selected, thumbs, size = 72.dp)
-        Text(e.name, style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
     }
 }
 

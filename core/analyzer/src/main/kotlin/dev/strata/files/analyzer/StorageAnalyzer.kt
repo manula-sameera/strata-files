@@ -3,6 +3,7 @@ package dev.strata.files.analyzer
 import dev.strata.files.vfs.Vfs
 import dev.strata.files.vfs.VfsEntry
 import dev.strata.files.vfs.VfsPath
+import dev.strata.files.vfs.isAncestorOrSelfOf
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
@@ -12,6 +13,65 @@ enum class JunkKind { EMPTY_FOLDER, CACHE, THUMBNAILS, APK, TEMP }
 data class JunkItem(val entry: VfsEntry, val kind: JunkKind, val bytes: Long)
 
 data class FolderSize(val path: VfsPath, val bytes: Long, val files: Int)
+
+/**
+ * One folder of the scanned tree. [files] and [folders] count everything below (recursively);
+ * [children] are the subfolders, biggest first.
+ */
+data class FolderNode(
+    val path: VfsPath,
+    val name: String,
+    val bytes: Long,
+    val files: Int,
+    val folders: Int,
+    val children: List<FolderNode>,
+)
+
+/** The node for [path] in this tree, or null. */
+fun FolderNode.find(path: VfsPath): FolderNode? {
+    if (this.path == path) return this
+    for (c in children) {
+        if (c.path.isAncestorOrSelfOf(path)) return c.find(path)
+    }
+    return null
+}
+
+/**
+ * A copy without the folders in [paths] (and what is below them). Their bytes and counts are subtracted from every
+ * ancestor, as are the files in [removedFileBytes] (path to size) from their parent chain. Only changed branches are rebuilt.
+ */
+fun FolderNode.without(paths: Collection<VfsPath>, removedFileBytes: Map<VfsPath, Long> = emptyMap()): FolderNode {
+    // A file inside a removed folder is already counted in that folder.
+    val files = removedFileBytes.filterKeys { f -> paths.none { it.isAncestorOrSelfOf(f) } }
+    if (paths.isEmpty() && files.isEmpty()) return this
+
+    fun rebuild(n: FolderNode): FolderNode {
+        var bytes = n.bytes
+        var fileCount = n.files
+        var folderCount = n.folders
+        var changed = false
+        val kept = ArrayList<FolderNode>(n.children.size)
+        for (c in n.children) {
+            if (c.path in paths) {
+                bytes -= c.bytes; fileCount -= c.files; folderCount -= 1 + c.folders
+                changed = true
+            } else if (paths.any { c.path.isAncestorOrSelfOf(it) } || files.keys.any { c.path.isAncestorOrSelfOf(it) }) {
+                val r = rebuild(c)
+                bytes -= c.bytes - r.bytes; fileCount -= c.files - r.files; folderCount -= c.folders - r.folders
+                kept += r
+                changed = true
+            } else {
+                kept += c
+            }
+        }
+        for ((f, size) in files) {
+            if (f.parent == n.path) { bytes -= size; fileCount--; changed = true }
+        }
+        if (!changed) return n
+        return n.copy(bytes = bytes, files = fileCount, folders = folderCount, children = kept.sortedByDescending { it.bytes })
+    }
+    return rebuild(this)
+}
 
 data class ScanProgress(val folders: Int, val files: Int, val bytes: Long, val current: String)
 
@@ -62,6 +122,8 @@ data class ScanReport(
     val sameSizeGroups: List<List<VfsEntry>>,
     /** Folders that could not be listed (permission denied, I/O error). */
     val unreadableFolders: Int,
+    /** Folder sizes for drilling down; the root is [root]. */
+    val tree: FolderNode,
 ) {
     val junkBytes: Long get() = junk.sumOf { it.bytes }
     val newFileBytes: Long get() = newFiles.sumOf { it.size }
@@ -154,7 +216,13 @@ class StorageAnalyzer(private val vfs: Vfs) {
             newFiles = newest.sortedDescending(),
             sameSizeGroups = bySize.values.filter { it.size > 1 }.sortedByDescending { it.first().size * (it.size - 1) },
             unreadableFolders = unreadable,
+            tree = rootNode.toFolderNode(),
         )
+    }
+
+    private fun Node.toFolderNode(): FolderNode {
+        val kids = subfolders.map { it.toFolderNode() }.sortedByDescending { it.bytes }
+        return FolderNode(entry.path, entry.name, bytes, files, kids.sumOf { 1 + it.folders }, kids)
     }
 
     /**

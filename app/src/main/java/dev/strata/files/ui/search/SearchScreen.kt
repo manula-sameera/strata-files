@@ -60,11 +60,17 @@ private val filters = listOf(
 private val sizeFilters: List<Pair<String, Long>> = listOf("> 10 MB" to (10L shl 20), "> 100 MB" to (100L shl 20), "> 1 GB" to (1L shl 30))
 
 @Composable
-fun SearchScreen(root: VfsPath, onBack: () -> Unit, onOpenFolder: (VfsPath) -> Unit, onOpenFile: (VfsEntry) -> Unit) {
+fun SearchScreen(
+    root: VfsPath,
+    onBack: () -> Unit,
+    onOpenFolder: (VfsPath) -> Unit,
+    onOpenFile: (VfsEntry) -> Unit,
+    initialCategories: Set<FileCategory> = emptySet(),
+) {
     val context = LocalContext.current
     val search = context.app.search
     var text by remember { mutableStateOf("") }
-    var categories by remember { mutableStateOf(setOf<FileCategory>()) }
+    var categories by remember { mutableStateOf(initialCategories) }
     var minSize by remember { mutableStateOf<Long?>(null) }
     var running by remember { mutableStateOf(false) }
     val results = remember { mutableStateListOf<VfsEntry>() }

@@ -1,5 +1,6 @@
 package dev.strata.files.ui.network
 
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -81,8 +82,14 @@ fun NetworkScreen(
     var editor by remember { mutableStateOf<EditorRequest?>(null) }
     var deleting by remember { mutableStateOf<RemoteLocation?>(null) }
 
+    val strataPhones by vm.strataPhones.collectAsStateWithLifecycle()
+    val pairing by vm.pairing.collectAsStateWithLifecycle()
+
     // Leaving the tab stops discovery (and its multicast lock).
-    DisposableEffect(Unit) { onDispose { vm.stopScan() } }
+    DisposableEffect(Unit) {
+        vm.startStrataDiscovery()
+        onDispose { vm.stopScan(); vm.stopStrataDiscovery() }
+    }
 
     LazyColumn(
         modifier.fillMaxSize(),
@@ -144,6 +151,32 @@ fun NetworkScreen(
             }
         }
         item {
+            Group("Strata phones nearby", if (strataPhones.isEmpty()) "" else strataPhones.size.toString()) {
+                if (strataPhones.isEmpty()) {
+                    Text(
+                        "Start the FTP server on another phone running Strata Files, on this Wi-Fi, and it shows up here: no address or password to type.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    )
+                }
+                strataPhones.forEach { phone ->
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 16.dp, end = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        Icon(Icons.Default.PhonelinkRing, null, tint = MaterialTheme.colorScheme.primary)
+                        Column(Modifier.weight(1f)) {
+                            Text(phone.name, style = MaterialTheme.typography.bodyLarge)
+                            Text("FTP server · Strata Files", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        TextButton(onClick = { vm.pair(phone) { loc -> onOpen(loc.root) } }) { Text("Connect") }
+                    }
+                }
+            }
+        }
+        item {
             val note = when {
                 scanning -> "Scanning ${subnet ?: ""}…"
                 hosts.isNotEmpty() -> "${hosts.size} found"
@@ -172,6 +205,8 @@ fun NetworkScreen(
             }
         }
     }
+
+    pairing?.let { state -> PairingDialog(state, onMatch = vm::answerPairing, onDismiss = vm::dismissPairing) }
 
     editor?.let { req ->
         LocationEditor(existing = req.existing, discovered = req.discovered, onDismiss = { editor = null })
@@ -293,4 +328,47 @@ private fun HostRow(host: LanHost, saved: Boolean, onClick: () -> Unit) {
         }
         Tag(if (saved) "Saved" else "New", highlight = saved)
     }
+}
+
+@Composable
+private fun PairingDialog(state: PairingState, onMatch: (Boolean) -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                when (state) {
+                    is PairingState.Failed -> "Couldn't connect"
+                    else -> "Connect to ${state.phoneName}"
+                },
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                when (state) {
+                    is PairingState.Connecting -> { Text("Connecting…"); LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                    is PairingState.Code -> {
+                        Text("Check that ${state.phoneName} shows this code, then allow this phone there.")
+                        Text(state.code, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.SemiBold, letterSpacing = 8.sp,
+                            modifier = Modifier.align(Alignment.CenterHorizontally))
+                    }
+                    is PairingState.Waiting -> { Text("Waiting for ${state.phoneName} to allow this phone…"); LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                    is PairingState.Failed -> Text(state.message)
+                }
+            }
+        },
+        confirmButton = {
+            when (state) {
+                is PairingState.Code -> TextButton(onClick = { onMatch(true) }) { Text("Codes match") }
+                is PairingState.Failed -> TextButton(onClick = onDismiss) { Text("OK") }
+                else -> {}
+            }
+        },
+        dismissButton = {
+            when (state) {
+                is PairingState.Code -> TextButton(onClick = { onMatch(false) }) { Text("Codes differ") }
+                is PairingState.Failed -> {}
+                else -> TextButton(onClick = onDismiss) { Text("Cancel") }
+            }
+        },
+    )
 }

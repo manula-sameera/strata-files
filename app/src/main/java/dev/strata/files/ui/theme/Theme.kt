@@ -104,6 +104,9 @@ data class TypeTint(val container: Color, val content: Color)
 @Immutable
 class TypeTints(private val map: Map<FileCategory, TypeTint>) {
     operator fun get(c: FileCategory): TypeTint = map[c] ?: map.getValue(FileCategory.OTHER)
+
+    /** Folders follow the colour scheme (Material You / dynamic colour) instead of a fixed blue. */
+    fun withFolder(tint: TypeTint) = TypeTints(map + (FileCategory.FOLDER to tint))
 }
 
 private val LightTints = TypeTints(
@@ -167,7 +170,11 @@ fun StrataTheme(
         }
         else -> AccentColors.all.getOrElse(accent) { AccentColors.all[0] }.let { if (dark) it.dark else it.light }
     }
-    androidx.compose.runtime.CompositionLocalProvider(LocalTypeTints provides if (dark) DarkTints else LightTints) {
+    androidx.compose.runtime.CompositionLocalProvider(
+        LocalTypeTints provides androidx.compose.runtime.remember(dark, scheme) {
+            (if (dark) DarkTints else LightTints).withFolder(TypeTint(scheme.primaryContainer, scheme.onPrimaryContainer))
+        },
+    ) {
         MaterialTheme(colorScheme = scheme, shapes = StrataShapes, content = content)
     }
 }

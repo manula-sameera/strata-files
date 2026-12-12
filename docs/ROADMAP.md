@@ -200,3 +200,46 @@ Known gaps:
   existing one.
 - Still open from earlier milestones: tablet two-pane layout (designed on the canvas, not built), the ringtone
   picker role for other apps, Chromecast, and the remaining items listed under M1–M4.
+
+## M6 — redesign (done; two-phone features checked on the emulator only)
+
+New navigation and look from the design canvas (Material You): every section is a tab with swipe between tabs and
+no bottom bar, plus the screens below.
+
+- [x] Tabs for every section (Home, folders, Recent, Network, Tools, Analyser), swipe between them
+- [x] Home tab: storage cards, categories, recent files, tools grid
+- [x] Folder badges: system folders and the app that owns a folder (Android/data and similar, with per-folder override)
+- [x] Clipboard: right-edge handle and sheet; several clips, paste each or all
+- [x] Analyser "All files": drill down through the scan's folder sizes, share bars behind rows, breadcrumb, folder vs
+      used vs free bar, multi-select Move (puts a cut clip on the clipboard) and Delete (recycle bin task; sizes
+      update without a rescan)
+- [x] Memory check: 20 folder tabs (20 different folders) open and swiped through, `dumpsys meminfo` TOTAL PSS
+      186 MB (Java heap 26 MB, native heap 31 MB) on the emulator, against about 205 MB for the reference app.
+      Measured on a debug build (debuggable, no R8); not measured on a release build yet.
+- [x] Built-in Open with window: tapping a file asks (Strata's viewer first, then installed apps), with "Always use
+      this for <type> files" (Settings › Default apps resets). "Open as…" picks Text, Audio, Video, Image or Other first
+- [x] Folders use the colour scheme (dynamic colour); hidden items are drawn faded; each tab remembers the scroll
+      position of every folder it visited
+- [x] Transfer: progress throttled (it froze the notification at the first few bytes: Android drops updates above
+      ~5 a second), 30 s idle timeout once accepted on both sides (the sender closes the link when its writes stop
+      moving), Cancel closes the connection at once, Wi-Fi lock while files move
+- [x] FTP pairing: phones running Strata see each other's FTP server under Network › Strata phones nearby and connect
+      after the server phone allows them on a matching 4-digit code (no address or password to type); the Allow
+      dialog shows over any screen and as a notification in the background. Phones are told apart by a random
+      per-install id in the NSD record, so two phones with the same name don't hide each other
+
+Known gaps:
+- From the final review, left for later: a folder re-linked to an app can show its previous badge until it scrolls
+  off (badge cache hit doesn't refresh); moving files within the analysed folder lowers the analyser totals until a
+  rescan; a rescan that runs during a delete can show deleted rows again; Duplicates and Review start with rows
+  selected, so tab swiping stays off there until Clear; the pairing notification also shows while the app is open.
+- Home data refreshes only when the Home page recomposes, not while it stays on screen.
+- The clipboard handle is 30 dp wide, below the 48 dp touch target.
+- All files: the open folder's files are listed from disk when it opens and are not re-read if they change outside the
+  app; percentages are relative to the current scan root, so they rise after a delete.
+- The owner has run the redesign on phones. Still emulator-only: FTP pairing and phone-to-phone transfer, which need
+  two phones; on the emulator they were checked against a peer on the build machine. A saved paired server stops working when the other phone's FTP session ends (new password);
+  connect again from Strata phones nearby.
+- The design canvas has not been updated: the build differs from the "Analyser: All files" artboard in using the
+  top bar's back arrow (to the summary) instead of a second one in the breadcrumb row. The Open with sheet, the
+  Open as dialog, Network › Strata phones nearby and the pairing dialogs were built without canvas artboards.
