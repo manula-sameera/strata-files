@@ -121,7 +121,12 @@ class TaskManager(private val context: Context, private val scope: CoroutineScop
     /** Drops finished tasks from the list. */
     fun clearFinished() = _tasks.update { list -> list.filter { it.active } }
 
-    internal fun updateProgress(id: Long, p: OperationProgress) = update(id) { it.copy(progress = p) }
+    private val progressGate = ProgressGate(PROGRESS_INTERVAL_MS)
+
+    /** At most ~10 updates a second per task: copies call this per buffer, which would flood the UI and notification. */
+    internal fun updateProgress(id: Long, p: OperationProgress) {
+        if (progressGate.shouldEmit(id, p, android.os.SystemClock.elapsedRealtime())) update(id) { it.copy(progress = p) }
+    }
 
     internal fun update(id: Long, f: (TaskInfo) -> TaskInfo) =
         _tasks.update { list -> list.map { if (it.id == id) f(it) else it } }
@@ -136,4 +141,19 @@ class TaskManager(private val context: Context, private val scope: CoroutineScop
                 _conflict.update { if (it === pending) null else it }
             }
         }
+}
+
+private const val PROGRESS_INTERVAL_MS = 100L
+
+/** Lets a task's progress through at most once per [intervalMs], and always when it reaches the end. */
+class ProgressGate(private val intervalMs: Long) {
+    private val last = java.util.concurrent.ConcurrentHashMap<Long, Long>()
+
+    fun shouldEmit(id: Long, p: OperationProgress, nowMs: Long): Boolean {
+        val complete = (p.bytesTotal > 0 && p.bytesDone >= p.bytesTotal) || (p.bytesTotal == 0L && p.filesTotal > 0 && p.filesDone >= p.filesTotal)
+        val prev = last[id]
+        if (!complete && prev != null && nowMs - prev < intervalMs) return false
+        last[id] = nowMs
+        return true
+    }
 }

@@ -20,6 +20,7 @@ import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.IOException
 import java.net.Socket
+import java.net.SocketTimeoutException
 import java.nio.ByteBuffer
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -120,10 +121,16 @@ internal class SecureChannel(private val input: DataInputStream, private val out
     fun flush() = output.flush()
 
     fun receive(): Pair<Int, ByteArray> {
-        val type = input.readUnsignedByte()
-        val len = input.readInt()
-        if (len < 16 || len > Protocol.MAX_FRAME + 16) throw TransferException("Bad frame from the other device")
-        val ct = ByteArray(len).also { input.readFully(it) }
+        val type: Int
+        val ct: ByteArray
+        try {
+            type = input.readUnsignedByte()
+            val len = input.readInt()
+            if (len < 16 || len > Protocol.MAX_FRAME + 16) throw TransferException("Bad frame from the other device")
+            ct = ByteArray(len).also { input.readFully(it) }
+        } catch (e: SocketTimeoutException) {
+            throw TransferException("The other phone stopped responding", e)
+        }
         val c = Cipher.getInstance("AES/GCM/NoPadding")
         c.init(Cipher.DECRYPT_MODE, recvKey, GCMParameterSpec(128, nonce(recvCounter++)))
         c.updateAAD(byteArrayOf(type.toByte()))
@@ -164,6 +171,7 @@ class TransferSender(private val vfs: Vfs) {
         myName: String,
         items: List<VfsPath>,
         confirmCode: suspend (code: String, peerName: String) -> Boolean,
+        idleTimeoutMs: Int = IDLE_TIMEOUT_MS,
         onProgress: (Long, Long) -> Unit = { _, _ -> },
     ): Int = withContext(Dispatchers.IO) {
         val files = mutableListOf<Pair<VfsEntry, String>>()
@@ -180,10 +188,14 @@ class TransferSender(private val vfs: Vfs) {
             val keys = Protocol.handshake(input, output, myName, isSender = true)
             if (!confirmCode(keys.code, keys.peerName)) throw TransferException("Pairing cancelled")
             val ch = SecureChannel(input, output, keys)
+            // The receiver's person may still be reading the code, so allow them the prompt's time to answer…
+            s.soTimeout = PROMPT_TIMEOUT_MS
 
             ch.send(Protocol.T_OFFER, encodeOffer(Offer(myName, files.map { (e, rel) -> OfferedFile(rel, e.size) })))
             ch.flush()
             if (ch.expect(Protocol.T_ANSWER).firstOrNull() != 1.toByte()) throw TransferException("${keys.peerName} declined the files")
+            // …then a quiet link means it dropped: fail with a message instead of waiting forever.
+            s.soTimeout = idleTimeoutMs
 
             val total = files.sumOf { it.first.size }
             var done = 0L
@@ -221,6 +233,7 @@ class TransferReceiver(private val vfs: Vfs) {
         myName: String,
         targetDir: VfsPath,
         decide: suspend (code: String, offer: Offer) -> Boolean,
+        idleTimeoutMs: Int = IDLE_TIMEOUT_MS,
         onProgress: (Long, Long) -> Unit = { _, _ -> },
     ): List<VfsPath> = withContext(Dispatchers.IO) {
         socket.use { s ->
@@ -233,6 +246,7 @@ class TransferReceiver(private val vfs: Vfs) {
             ch.send(Protocol.T_ANSWER, byteArrayOf(if (ok) 1 else 0))
             ch.flush()
             if (!ok) return@withContext emptyList()
+            s.soTimeout = idleTimeoutMs
 
             val provider = vfs.provider(targetDir)
             val saved = mutableListOf<VfsPath>()
@@ -275,6 +289,12 @@ class TransferReceiver(private val vfs: Vfs) {
         }
     }
 }
+
+/** A data phase with no bytes for this long counts as a dropped link. */
+const val IDLE_TIMEOUT_MS = 30_000
+
+/** How long the sender waits for the receiving person to accept (matches the app's prompt expiry, plus slack). */
+internal const val PROMPT_TIMEOUT_MS = 150_000
 
 internal fun encodeOffer(o: Offer): ByteArray = ByteArrayOutputStream().also { bos ->
     DataOutputStream(bos).use { d ->

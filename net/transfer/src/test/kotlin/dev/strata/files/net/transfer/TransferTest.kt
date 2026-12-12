@@ -17,6 +17,7 @@ import java.io.InputStream
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
+import kotlinx.coroutines.launch
 import kotlin.random.Random
 
 class TransferTest {
@@ -99,6 +100,40 @@ class TransferTest {
         val decoded = decodeOffer(encodeOffer(Offer("p", listOf(OfferedFile("../evil.sh", 3)))))
         assertEquals("evil.sh", decoded.files.single().path)
     }
+
+    @Test fun receiverGivesUpWhenSenderStallsMidFile() {
+        val src = tmp.newFolder("stall")
+        File(src, "big.bin").writeBytes(Random(4).nextBytes(2_000_000))
+        val inbox = tmp.newFolder("stall-inbox")
+        val result = runBlocking(Dispatchers.IO) {
+            ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { server ->
+                val recv = async {
+                    runCatching {
+                        TransferReceiver(vfs).receive(server.accept(), "Tablet", local(inbox), { _, _ -> true }, idleTimeoutMs = 500)
+                    }
+                }
+                // The sender's link goes quiet after ~300 KB, as a dropped Wi-Fi link would.
+                val socket = Socket(InetAddress.getLoopbackAddress(), server.localPort)
+                val stalling = object : Socket() {
+                    override fun getInputStream() = socket.getInputStream()
+                    override fun getOutputStream() = object : java.io.FilterOutputStream(socket.getOutputStream()) {
+                        var sent = 0L
+                        override fun write(b: ByteArray, off: Int, len: Int) {
+                            if (sent > 300_000) { Thread.sleep(3_000); throw java.io.IOException("link down") }
+                            sent += len; out.write(b, off, len)
+                        }
+                        override fun write(b: Int) = write(byteArrayOf(b.toByte()), 0, 1)
+                    }
+                    override fun close() = socket.close()
+                }
+                launch { runCatching { TransferSender(vfs).send(stalling, "Phone", listOf(local(File(src, "big.bin"))), { _, _ -> true }) } }
+                recv.await()
+            }
+        }
+        val e = result.exceptionOrNull()
+        assertTrue("expected a timeout failure, got $result", e is TransferException && e.message!!.contains("stopped responding"))
+        assertTrue("no half file left", inbox.listFiles().isNullOrEmpty())
+    }
 }
 
 /** Socket whose output stream flips one byte at [flipAt], to simulate tampering on the network. */
@@ -114,5 +149,6 @@ private class CorruptingSocket(private val inner: Socket, private val flipAt: Lo
         }
     }
     override fun close() = inner.close()
+
 }
 

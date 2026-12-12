@@ -19,7 +19,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Foreground service that exists only while [TaskManager] has running tasks. */
@@ -47,13 +47,16 @@ class TaskService : Service() {
         if (!started) {
             started = true
             scope.launch {
-                app.tasks.tasks.collectLatest { list ->
+                // StateFlow hands a slow collector only the latest list; the pause after each post keeps us under
+                // Android's ~5 notification updates a second (above that it drops them and the bar freezes).
+                app.tasks.tasks.collect { list ->
                     val running = list.filter { it.active }
                     if (running.isEmpty()) {
                         ServiceCompat.stopForeground(this@TaskService, ServiceCompat.STOP_FOREGROUND_REMOVE)
                         stopSelf()
                     } else {
                         getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification(running))
+                        delay(NOTIFY_INTERVAL_MS)
                     }
                 }
             }
@@ -117,3 +120,5 @@ class TaskService : Service() {
         private const val EXTRA_ID = "id"
     }
 }
+
+private const val NOTIFY_INTERVAL_MS = 400L

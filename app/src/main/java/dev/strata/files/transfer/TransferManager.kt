@@ -120,6 +120,7 @@ class TransferManager(
         tasks.start(TaskKind.COPY, "Sending $n item${if (n == 1) "" else "s"} to ${peer.name}") { ctx ->
             _status.value = "Connecting to ${peer.name}…"
             val socket = Socket().apply { connect(InetSocketAddress(peer.host, peer.port), 10_000) }
+            val lock = wifiLock()
             try {
                 val sent = TransferSender(vfs).send(socket, deviceName, items, { code, name -> ask(code, name, null) }) { done, total ->
                     ctx.progress(OperationProgress("", 0, n, done, total))
@@ -129,6 +130,8 @@ class TransferManager(
             } catch (e: Exception) {
                 _status.value = e.message ?: "Sending failed"
                 throw e
+            } finally {
+                lock?.let { bestEffort { it.release() } }
             }
         }
     }
@@ -161,6 +164,7 @@ class TransferManager(
     private fun receiveOne(socket: Socket, targetDir: VfsPath): CompletableDeferred<Unit> {
         val done = CompletableDeferred<Unit>()
         tasks.start(TaskKind.COPY, "Receiving files") { ctx ->
+            val lock = wifiLock()
             try {
                 val saved = TransferReceiver(vfs).receive(socket, deviceName, targetDir, { code, offer -> ask(code, offer.senderName, offer) }) { d, t ->
                     ctx.progress(OperationProgress("", 0, 1, d, t))
@@ -171,6 +175,7 @@ class TransferManager(
                 _status.value = e.message ?: "Receiving failed"
                 throw e
             } finally {
+                lock?.let { bestEffort { it.release() } }
                 done.complete(Unit)
             }
         }
@@ -203,6 +208,14 @@ class TransferManager(
         registration = listener
         bestEffort { nsd.registerService(info, NsdManager.PROTOCOL_DNS_SD, listener) }
     }
+
+    /** Keeps Wi-Fi out of power save while files move, so a dimmed screen doesn't throttle the link. */
+    private fun wifiLock(): android.net.wifi.WifiManager.WifiLock? = runCatching {
+        val wifi = context.applicationContext.getSystemService(android.net.wifi.WifiManager::class.java)
+        @Suppress("DEPRECATION")
+        val mode = if (Build.VERSION.SDK_INT >= 29) android.net.wifi.WifiManager.WIFI_MODE_FULL_LOW_LATENCY else android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF
+        wifi.createWifiLock(mode, "strata:transfer").apply { setReferenceCounted(false); acquire() }
+    }.getOrNull()
 
     companion object {
         const val SERVICE_TYPE = "_stratafiles._tcp"
