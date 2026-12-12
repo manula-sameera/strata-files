@@ -54,6 +54,11 @@ data class RunningServer(
  * stop when that network goes away or nobody has used the server for the idle timeout.
  */
 class ServerManager(private val context: Context, private val scope: CoroutineScope) {
+    /** Lets phones running Strata on this Wi-Fi get the FTP login after the user allows them. */
+    val pairing = FtpPairingHost(context, scope) {
+        runCatching { android.provider.Settings.Global.getString(context.contentResolver, android.provider.Settings.Global.DEVICE_NAME) }.getOrNull()
+            ?.takeIf { it.isNotBlank() } ?: android.os.Build.MODEL
+    }
     private val prefs = context.getSharedPreferences("servers", Context.MODE_PRIVATE)
 
     private val _running = MutableStateFlow<Map<ServerKind, RunningServer>>(emptyMap())
@@ -99,6 +104,11 @@ class ServerManager(private val context: Context, private val scope: CoroutineSc
                     throw VfsException("The FTP server could not start: ${e.message}", e)
                 }
                 ftp = server
+                pairing.start(net.address) {
+                    _running.value[ServerKind.FTP]?.let { r ->
+                        dev.strata.files.net.transfer.SharedLogin(server.port, r.user.orEmpty(), r.password.orEmpty(), r.rootName, r.writable)
+                    }
+                }
                 RunningServer(kind, "ftp://${net.address.hostAddress}:${server.port}", net.label, "strata", password, root.name, p.writable, System.currentTimeMillis())
             }
             ServerKind.HTTP -> {
@@ -129,7 +139,7 @@ class ServerManager(private val context: Context, private val scope: CoroutineSc
     @Synchronized
     fun stop(kind: ServerKind, reason: String? = null) {
         when (kind) {
-            ServerKind.FTP -> { ftp?.stop(); ftp = null }
+            ServerKind.FTP -> { pairing.stop(); ftp?.stop(); ftp = null }
             ServerKind.HTTP -> { http?.stop(); http = null }
         }
         _running.update { it - kind }

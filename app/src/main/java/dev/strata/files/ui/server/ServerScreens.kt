@@ -1,5 +1,7 @@
 package dev.strata.files.ui.server
 
+import androidx.compose.ui.unit.sp
+import androidx.compose.material3.AlertDialog
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
@@ -195,6 +197,25 @@ private fun ServerScreen(kind: ServerKind, onBack: () -> Unit) {
             }
         }
     }
+
+    if (kind == ServerKind.FTP) {
+        val request by servers.pairing.request.collectAsStateWithLifecycle()
+        request?.let { r ->
+            AlertDialog(
+                onDismissRequest = {},
+                title = { Text("Allow ${r.peerName}?") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("It wants to connect to this FTP server. Allow it only if it shows the same code:")
+                        Text(r.code, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.SemiBold, letterSpacing = 8.sp,
+                            modifier = Modifier.align(Alignment.CenterHorizontally))
+                    }
+                },
+                confirmButton = { TextButton(onClick = { servers.pairing.answer(true) }) { Text("Codes match, allow") } },
+                dismissButton = { TextButton(onClick = { servers.pairing.answer(false) }) { Text("Deny") } },
+            )
+        }
+    }
 }
 
 @Composable
@@ -243,6 +264,10 @@ private fun RunningCard(server: RunningServer, onStop: () -> Unit, onRenew: () -
                         copy(context, "Password", server.password.orEmpty(), sensitive = true)
                     }
                 }
+                Text(
+                    "Phones running Strata on this Wi-Fi can connect from Network › Strata phones nearby, after you allow them here.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
                 Text(
                     "Password and port are new every session. ${if (server.writable) "Clients can change files in “${server.rootName}”." else "Read-only: “${server.rootName}”."}",
                     style = MaterialTheme.typography.bodySmall,

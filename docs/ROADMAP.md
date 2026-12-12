@@ -216,6 +216,14 @@ no bottom bar, plus the screens below.
 - [x] Memory check: 20 folder tabs (20 different folders) open and swiped through, `dumpsys meminfo` TOTAL PSS
       186 MB (Java heap 26 MB, native heap 31 MB) on the emulator, against about 205 MB for the reference app.
       Measured on a debug build (debuggable, no R8); a release build uses less.
+- [x] Built-in Open with window: tapping a file asks (Strata's viewer first, then installed apps), with "Always use
+      this for <type> files" (Settings › Default apps resets). "Open as…" picks Text, Audio, Video, Image or Other first
+- [x] Folders use the colour scheme (dynamic colour); hidden items are drawn faded; each tab remembers the scroll
+      position of every folder it visited
+- [x] Transfer: progress throttled (it froze the notification at the first few bytes: Android drops updates above
+      ~5 a second), 30 s idle timeout once accepted, Wi-Fi lock while files move
+- [x] FTP pairing: phones running Strata see each other's FTP server under Network › Strata phones nearby and connect
+      after the server phone allows them on a matching 4-digit code (no address or password to type)
 
 Known gaps:
 - Folder badges resolve per row and are not cached by path, so they pop in when scrolling a large folder.
@@ -226,5 +234,8 @@ Known gaps:
 - All files: the open folder's files are listed from disk when it opens and are not re-read if they change outside the
   app; percentages are relative to the current scan root, so they rise after a delete.
 - Not run on a device yet: everything above is checked on the emulator only.
+- FTP pairing and phone-to-phone transfer need two phones; on the emulator they were checked against a peer on the
+  build machine. A saved paired server stops working when the other phone's FTP session ends (new password);
+  connect again from Strata phones nearby.
 - The design canvas has not been updated: the build differs from the "Analyser: All files" artboard in using the
   top bar's back arrow (to the summary) instead of a second one in the breadcrumb row.

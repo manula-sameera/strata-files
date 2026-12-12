@@ -39,6 +39,14 @@ FTP password is never put in a code.
   person must confirm it matches before anything is sent, which defeats a machine in the middle. Data travels in
   AES-256-GCM frames (key per direction, counter nonces), so changed, replayed or reordered data stops the
   transfer. Received paths are sanitised and sizes enforced; failed files are deleted.
+  Once both people have accepted, a link that stays quiet for 30 s is treated as dropped and the transfer fails.
+- FTP pairing: while the FTP server runs, it also advertises a pairing service (`_strataftp._tcp`) on the same Wi-Fi
+  address. A phone running Strata connects to it, does the same X25519 exchange and 4-digit code as transfer (under
+  its own protocol name), and the server phone's owner must tap Allow, and should do so only if both screens show
+  the same code. Only then does the FTP login (port, user, session password) travel, inside the encrypted channel;
+  the requesting phone saves it as a server with the password sealed like any other. Typing the code on the
+  requesting phone alone would not be enough: a stranger's app sees the same code on its own leg, so approval
+  always happens on the server phone. The pairing service stops with the FTP server.
 
 ## Credentials
 

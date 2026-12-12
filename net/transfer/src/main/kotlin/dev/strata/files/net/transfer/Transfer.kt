@@ -62,17 +62,17 @@ internal object Protocol {
     class Keys(val sendKey: ByteArray, val recvKey: ByteArray, val code: String, val peerName: String)
 
     /** [isSender] decides which derived key is used in which direction. */
-    fun handshake(input: DataInputStream, output: DataOutputStream, myName: String, isSender: Boolean): Keys {
+    fun handshake(input: DataInputStream, output: DataOutputStream, myName: String, isSender: Boolean, magic: String = MAGIC): Keys {
         val random = SecureRandom()
         val priv = X25519PrivateKeyParameters(random)
         val pub = priv.generatePublicKey().encoded
-        output.writeUTF(MAGIC)
+        output.writeUTF(magic)
         output.writeBoolean(isSender)
         output.write(pub)
         output.writeUTF(myName.take(64))
         output.flush()
 
-        if (input.readUTF() != MAGIC) throw TransferException("The other device isn't running a compatible Strata Files")
+        if (input.readUTF() != magic) throw TransferException("The other device isn't running a compatible Strata Files")
         val peerIsSender = input.readBoolean()
         if (peerIsSender == isSender) throw TransferException("Both devices are trying to ${if (isSender) "send" else "receive"}")
         val peerPub = ByteArray(32).also { input.readFully(it) }
@@ -85,7 +85,7 @@ internal object Protocol {
         val senderPub = if (isSender) pub else peerPub
         val receiverPub = if (isSender) peerPub else pub
         val transcript = MessageDigest.getInstance("SHA-256").run {
-            update(MAGIC.toByteArray()); update(senderPub); update(receiverPub); digest()
+            update(magic.toByteArray()); update(senderPub); update(receiverPub); digest()
         }
         val keys = hkdf(shared, transcript, "keys", 64)
         val s2r = keys.copyOfRange(0, 32)
