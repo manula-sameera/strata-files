@@ -15,8 +15,8 @@ android {
         applicationId = "dev.strata.files"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
 
         // OAuth app registrations for cloud drives come from gradle properties (~/.gradle/gradle.properties or
         // -P flags), never from the repository. A provider with no client id is shown as "not set up in this build".

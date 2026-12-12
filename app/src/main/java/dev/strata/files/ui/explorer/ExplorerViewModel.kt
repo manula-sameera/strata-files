@@ -235,16 +235,12 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
         c.settings.setFolderApp(folder.path.trimEnd('/'), pkg)
     }
     fun toggleHidden() = viewModelScope.launch { c.settings.update { it.copy(showHidden = !it.showHidden) } }
-    fun toggleViewMode() = viewModelScope.launch {
+    /** Sets the layout of the current folder when it has its own view, else the app-wide layout. */
+    fun setViewMode(mode: ViewMode) = viewModelScope.launch {
         val dir = _state.value.tab.dir.toString()
         c.settings.update { s ->
             val own = s.folderViews[dir]
-            if (own != null) {
-                val next = if (own.viewMode == ViewMode.LIST) ViewMode.GRID else ViewMode.LIST
-                s.copy(folderViews = s.folderViews - dir + (dir to own.copy(viewMode = next)))
-            } else {
-                s.copy(viewMode = if (s.viewMode == ViewMode.LIST) ViewMode.GRID else ViewMode.LIST)
-            }
+            if (own != null) s.copy(folderViews = s.folderViews - dir + (dir to own.copy(viewMode = mode))) else s.copy(viewMode = mode)
         }
     }
 
@@ -401,8 +397,9 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
             val n = clip.items.size
             val title = "${if (clip.cut) "Moving" else "Copying"} $n item${if (n == 1) "" else "s"} to ${target.name}"
             c.tasks.start(if (clip.cut) TaskKind.MOVE else TaskKind.COPY, title) { ctx ->
-                // Moving out of the analysed folder: the storage analysis drops what left once the task ends.
-                if (clip.cut) c.analysis.track(ctx.taskId, c.analysis.statUnderRoot(clip.items), hide = false)
+                // The storage analysis drops what a move took out of the analysed folder and counts again the folder
+                // the files went to, when that is inside it, once the task ends.
+                c.analysis.track(ctx.taskId, if (clip.cut) c.analysis.statUnderRoot(clip.items) else emptyList(), hide = false, into = target)
                 c.operations.copy(clip.items, target, clip.cut, ctx.resolver, ctx::progress)
             }
         }

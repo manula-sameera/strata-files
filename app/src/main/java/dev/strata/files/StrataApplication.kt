@@ -1,6 +1,9 @@
 package dev.strata.files
 
+import android.app.Activity
 import android.app.Application
+import android.os.Bundle
+import kotlinx.coroutines.flow.MutableStateFlow
 import android.content.Context
 import coil3.ImageLoader
 import coil3.PlatformContext
@@ -69,6 +72,8 @@ class AppContainer(private val context: Context) {
     val archiveOps = ArchiveOperations(vfs)
     val search = FileSearch(vfs)
     val settings = SettingsRepository(context)
+    /** True while any of the app's screens is started (visible), so notifications can stay out of the way. */
+    val appVisible = MutableStateFlow(false)
 
     init {
         appScope.launch { settings.settings.collect { rootEnabled = it.rootEnabled } }
@@ -109,6 +114,7 @@ class StrataApplication : Application(), SingletonImageLoader.Factory {
         SftpFileSystem.installFullBouncyCastle()
         RootAccess.init()
         container = AppContainer(this)
+        registerActivityLifecycleCallbacks(VisibilityTracker(container.appVisible))
         dev.strata.files.util.PathNames.refresh(this)
         dev.strata.files.util.PathNames.cloudName = { id -> container.cloud.label(id) }
         dev.strata.files.util.PathNames.locationName = { id -> container.locations.location(id)?.displayName }
@@ -123,6 +129,18 @@ class StrataApplication : Application(), SingletonImageLoader.Factory {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) add(AnimatedImageDecoder.Factory()) else add(GifDecoder.Factory())
             }
             .build()
+}
+
+/** Counts started activities into [visible]. */
+private class VisibilityTracker(private val visible: MutableStateFlow<Boolean>) : Application.ActivityLifecycleCallbacks {
+    private var started = 0
+    override fun onActivityStarted(activity: Activity) { started++; visible.value = true }
+    override fun onActivityStopped(activity: Activity) { started = (started - 1).coerceAtLeast(0); visible.value = started > 0 }
+    override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {}
+    override fun onActivityResumed(activity: Activity) {}
+    override fun onActivityPaused(activity: Activity) {}
+    override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
+    override fun onActivityDestroyed(activity: Activity) {}
 }
 
 val Context.app: AppContainer get() = (applicationContext as StrataApplication).container

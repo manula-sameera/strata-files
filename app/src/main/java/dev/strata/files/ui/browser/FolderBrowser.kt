@@ -2,9 +2,7 @@ package dev.strata.files.ui.browser
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -25,6 +24,8 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.filled.History
+import dev.strata.files.util.PathNames
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -57,8 +58,17 @@ import dev.strata.files.app
 import dev.strata.files.data.AppSettings
 import dev.strata.files.storage.StorageAccess
 import dev.strata.files.storage.StorageRoots
-import dev.strata.files.ui.components.FileTile
-import dev.strata.files.ui.components.entryMeta
+import dev.strata.files.data.FolderView
+import dev.strata.files.ui.components.EntryGridCell
+import dev.strata.files.ui.components.EntryRow
+import dev.strata.files.ui.components.ViewDialog
+import dev.strata.files.ui.components.ViewModeGlyph
+import dev.strata.files.ui.components.gridCellWidth
+import dev.strata.files.ui.components.rememberFolderBadge
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import dev.strata.files.vfs.VfsEntry
 import dev.strata.files.vfs.VfsPath
 import dev.strata.files.vfs.sortedBy
@@ -80,6 +90,8 @@ fun FolderBrowser(
     mode: BrowseMode,
     confirmLabel: String,
     start: VfsPath = VfsPath.local(StorageAccess.primaryStoragePath()),
+    /** Folders offered as chips next to the storage volumes, such as the recent "Save to" folders. */
+    quickFolders: List<VfsPath> = emptyList(),
     onCancel: () -> Unit,
     onConfirm: (folder: VfsPath, files: List<VfsEntry>) -> Unit,
 ) {
@@ -93,6 +105,7 @@ fun FolderBrowser(
     var selected by remember { mutableStateOf(setOf<VfsPath>()) }
     var reload by remember { mutableIntStateOf(0) }
     var newFolder by remember { mutableStateOf(false) }
+    var viewDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) { c.settings.settings.collect { settings = it } }
     LaunchedEffect(dir, reload) {
@@ -111,7 +124,7 @@ fun FolderBrowser(
                 is BrowseMode.Files -> e.isDirectory || mode.mimeFilter(dev.strata.files.util.FileOpener.mimeFor(e.name))
             }
         }
-        .sortedBy(settings.sort)
+        .sortedBy(settings.sortFor(dir.toString()))
 
     Scaffold(
         topBar = {
@@ -119,6 +132,7 @@ fun FolderBrowser(
                 title = { Text(title) },
                 navigationIcon = { IconButton(onClick = onCancel) { Icon(Icons.Default.Close, "Cancel") } },
                 actions = {
+                    IconButton(onClick = { viewDialog = true }) { ViewModeGlyph(settings.viewModeFor(dir.toString()), Modifier.semantics { contentDescription = "View and sort" }) }
                     if (mode == BrowseMode.Folder) IconButton(onClick = { newFolder = true }) { Icon(Icons.Default.CreateNewFolder, "New folder") }
                 },
             )
@@ -148,6 +162,14 @@ fun FolderBrowser(
                         }
                     }
                 }
+                quickFolders.forEach { f ->
+                    Surface(onClick = { dir = f; selected = emptySet() }, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.tertiaryContainer) {
+                        Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Icon(Icons.Default.History, null, Modifier.size(16.dp))
+                            Text(PathNames.name(f), style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
+                }
             }
             Row(Modifier.horizontalScroll(rememberScrollState(Int.MAX_VALUE)).padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 dir.lineage().forEachIndexed { i, p ->
@@ -164,33 +186,42 @@ fun FolderBrowser(
                     entries == null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
                     error != null -> Text(error!!, Modifier.align(Alignment.Center).padding(24.dp))
                     visible.isEmpty() -> Text("Nothing here", Modifier.align(Alignment.Center), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    else -> LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
-                        items(visible, key = { it.path.toString() }) { e ->
+                    else -> {
+                        val viewMode = settings.viewModeFor(dir.toString())
+                        val onClick: (VfsEntry) -> Unit = { e ->
                             val isSel = e.path in selected
-                            Row(
-                                Modifier.fillMaxWidth()
-                                    .background(if (isSel) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface)
-                                    .combinedClickable(
-                                        onClick = {
-                                            when {
-                                                e.isDirectory -> { dir = e.path; selected = emptySet() }
-                                                mode is BrowseMode.Files && mode.multiple && selected.isNotEmpty() ->
-                                                    selected = if (isSel) selected - e.path else selected + e.path
-                                                mode is BrowseMode.Files -> onConfirm(dir, listOf(e))
-                                            }
-                                        },
-                                        onLongClick = {
-                                            if (!e.isDirectory && mode is BrowseMode.Files && mode.multiple) selected = if (isSel) selected - e.path else selected + e.path
-                                        },
-                                    )
-                                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            when {
+                                e.isDirectory -> { dir = e.path; selected = emptySet() }
+                                mode is BrowseMode.Files && mode.multiple && selected.isNotEmpty() ->
+                                    selected = if (isSel) selected - e.path else selected + e.path
+                                mode is BrowseMode.Files -> onConfirm(dir, listOf(e))
+                            }
+                        }
+                        val onLongClick: (VfsEntry) -> Unit = { e ->
+                            if (!e.isDirectory && mode is BrowseMode.Files && mode.multiple) {
+                                selected = if (e.path in selected) selected - e.path else selected + e.path
+                            }
+                        }
+                        val background = MaterialTheme.colorScheme.surface
+                        if (viewMode.isGrid) {
+                            LazyVerticalGrid(
+                                columns = GridCells.Adaptive(gridCellWidth(viewMode.size)),
+                                contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 24.dp),
                             ) {
-                                FileTile(e, isSel, settings.thumbnails)
-                                Column(Modifier.weight(1f)) {
-                                    Text(e.name, maxLines = 1, overflow = TextOverflow.MiddleEllipsis, style = MaterialTheme.typography.bodyLarge)
-                                    Text(context.entryMeta(e), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                gridItems(visible, key = { it.path.toString() }) { e ->
+                                    EntryGridCell(
+                                        e, viewMode.size, e.path in selected, settings.thumbnails, rememberFolderBadge(e, settings.folderApps),
+                                        background, { onClick(e) }, { onLongClick(e) },
+                                    )
+                                }
+                            }
+                        } else {
+                            LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+                                items(visible, key = { it.path.toString() }) { e ->
+                                    EntryRow(
+                                        e, viewMode, e.path in selected, settings.thumbnails, rememberFolderBadge(e, settings.folderApps),
+                                        background, { onClick(e) }, { onLongClick(e) },
+                                    )
                                 }
                             }
                         }
@@ -198,6 +229,16 @@ fun FolderBrowser(
                 }
             }
         }
+    }
+
+    if (viewDialog) {
+        ViewDialog(
+            mode = settings.viewModeFor(dir.toString()),
+            sort = settings.sortFor(dir.toString()),
+            onMode = { m -> scope.launch { c.settings.update { s -> s.withView(dir.toString()) { it.copy(viewMode = m) } } } },
+            onSort = { o -> scope.launch { c.settings.update { s -> s.withView(dir.toString()) { it.copy(sort = o) } } } },
+            onDismiss = { viewDialog = false },
+        )
     }
 
     if (newFolder) {
@@ -219,4 +260,12 @@ fun FolderBrowser(
             dismissButton = { TextButton(onClick = { newFolder = false }) { Text("Cancel") } },
         )
     }
+}
+
+/** Changes [dir]'s own view when it has one, else the app-wide sort and layout. */
+private fun AppSettings.withView(dir: String, change: (FolderView) -> FolderView): AppSettings {
+    val own = folderViews[dir]
+    if (own != null) return copy(folderViews = folderViews - dir + (dir to change(own)))
+    val next = change(FolderView(sort, viewMode))
+    return copy(sort = next.sort, viewMode = next.viewMode)
 }

@@ -163,6 +163,24 @@ class StorageAnalyzerTest {
         assertTrue(pruned.children[0].children[0].children.isEmpty())
     }
 
+    @Test fun replacingGraftsARescannedFolder() = runTest {
+        file("DCIM/Camera/a.jpg", 5000); file("DCIM/b.jpg", 1000); file("Music/s.mp3", 300)
+        val t = analyzer.scan(root, ScanOptions(now = now)).tree
+        // Files move into DCIM/Camera/New after the scan; only that branch is scanned again.
+        file("DCIM/Camera/New/c.jpg", 2000); file("DCIM/Camera/New/d.jpg", 100)
+        val camera = VfsPath.local(File(tmp.root, "DCIM/Camera").absolutePath)
+        val target = VfsPath.local(File(tmp.root, "DCIM/Camera/New").absolutePath)
+        assertEquals(camera, t.deepestFolderOf(target)!!.path)
+        val fresh = analyzer.scan(camera, ScanOptions(now = now)).tree
+        val grafted = t.replacing(fresh)!!
+        assertEquals(8400L, grafted.bytes); assertEquals(5, grafted.files); assertEquals(t.folders + 1, grafted.folders)
+        val dcim = grafted.children.first { it.name == "DCIM" }
+        assertEquals(8100L, dcim.bytes)
+        assertEquals("Camera", dcim.children.single().name)
+        assertEquals(7100L, dcim.children.single().bytes)
+        assertEquals(null, t.replacing(analyzer.scan(VfsPath.local(tmp.newFolder("elsewhere").absolutePath), ScanOptions(now = now)).tree))
+    }
+
     @Test fun topNKeepsLargest() {
         val t = TopN<Int>(3, naturalOrder())
         listOf(5, 1, 9, 3, 7, 2).forEach(t::offer)

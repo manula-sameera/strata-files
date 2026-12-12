@@ -64,12 +64,10 @@ import dev.strata.files.vfs.VfsPath
 fun ClipboardHandle(count: Int, onOpen: () -> Unit, modifier: Modifier = Modifier) {
     val threshold = with(LocalDensity.current) { 24.dp.toPx() }
     val label = pluralStringResource(R.plurals.clipboard_handle, count, count)
-    Surface(
-        color = MaterialTheme.colorScheme.primary,
-        contentColor = MaterialTheme.colorScheme.onPrimary,
-        shape = RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp),
-        modifier = modifier
-            .size(width = 30.dp, height = 76.dp)
+    // The tab is drawn 30 dp wide but takes touches over 48 dp, the minimum touch target.
+    Box(
+        modifier
+            .size(width = 48.dp, height = 76.dp)
             .systemGestureExclusion()
             .semantics { contentDescription = label }
             .pointerInput(threshold) {
@@ -83,11 +81,19 @@ fun ClipboardHandle(count: Int, onOpen: () -> Unit, modifier: Modifier = Modifie
                     },
                 )
             }
-            .clickable(role = Role.Button, onClick = onOpen),
+            .clickable(role = Role.Button, interactionSource = null, indication = null, onClick = onOpen),
+        contentAlignment = Alignment.CenterEnd,
     ) {
-        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(Icons.Default.ContentPaste, null, Modifier.size(16.dp))
-            Text(count.toString(), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+        Surface(
+            color = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+            shape = RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp),
+            modifier = Modifier.size(width = 30.dp, height = 76.dp),
+        ) {
+            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(Icons.Default.ContentPaste, null, Modifier.size(16.dp))
+                Text(count.toString(), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+            }
         }
     }
 }
@@ -160,7 +166,7 @@ fun ClipboardSheet(
                                             if (clip.items.size > 1) stringResource(R.string.clipboard_and_more, first.name, clip.items.size - 1) else first.name,
                                             style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                         )
-                                        val itemsText = context.resources.getQuantityString(R.plurals.clipboard_items, clip.items.size, clip.items.size)
+                                        val itemsText = pluralStringResource(R.plurals.clipboard_items, clip.items.size, clip.items.size)
                                         Text(
                                             if (total != null) "$itemsText · ${context.size(total)}" else itemsText,
                                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -2,6 +2,16 @@ package dev.strata.files.ui.home
 
 import android.content.Context
 import android.os.StatFs
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
+import android.provider.MediaStore
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.callbackFlow
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -103,6 +113,16 @@ private fun loadVolumes(context: Context): List<Volume> = StorageRoots.list(cont
     Volume(root, (total - free).coerceAtLeast(0), total)
 }
 
+/** Emits when MediaStore's file index changes (files added, removed or renamed), while collected. */
+private fun mediaStoreChanges(context: Context) = callbackFlow {
+    val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+        override fun onChange(selfChange: Boolean) { trySend(Unit) }
+    }
+    val uri = MediaStore.Files.getContentUri("external")
+    runCatching { context.contentResolver.registerContentObserver(uri, true, observer) }
+    awaitClose { context.contentResolver.unregisterContentObserver(observer) }
+}
+
 /** The Home tab: storage volumes, file categories, the newest files and a tools grid. */
 @Composable
 fun HomeScreen(
@@ -117,7 +137,15 @@ fun HomeScreen(
     val settings by context.app.settings.settings.collectAsStateWithLifecycle(AppSettings())
     var volumes by remember { mutableStateOf<List<Volume>>(emptyList()) }
     var recent by remember { mutableStateOf<List<VfsEntry>>(emptyList()) }
-    LaunchedEffect(Unit) {
+    // Reloads when the app comes back, when a task (copy, delete...) ends and when MediaStore sees new files,
+    // so the cards stay current while Home stays on screen.
+    var reload by remember { mutableIntStateOf(0) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { reload++ }
+    LaunchedEffect(Unit) { context.app.tasks.finished.collect { reload++ } }
+    LaunchedEffect(Unit) { mediaStoreChanges(context).collect { reload++ } }
+    LaunchedEffect(reload) {
+        // Several changes in a row (a copy of many files) reload once.
+        delay(300)
         volumes = withContext(Dispatchers.IO) { loadVolumes(context) }
         recent = runCatching { RecentFiles.load(context, 4) }.getOrDefault(emptyList())
     }

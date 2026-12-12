@@ -73,6 +73,37 @@ fun FolderNode.without(paths: Collection<VfsPath>, removedFileBytes: Map<VfsPath
     return rebuild(this)
 }
 
+/**
+ * A copy with the folder at [node]'s path replaced by [node] (a fresh scan of that folder), its ancestors taking
+ * the difference in bytes and counts. Null when this tree has no folder at that path.
+ */
+fun FolderNode.replacing(node: FolderNode): FolderNode? {
+    fun rebuild(n: FolderNode): FolderNode? {
+        if (n.path == node.path) return node.copy(name = n.name)
+        val i = n.children.indexOfFirst { it.path.isAncestorOrSelfOf(node.path) }
+        if (i < 0) return null
+        val old = n.children[i]
+        val new = rebuild(old) ?: return null
+        val children = n.children.toMutableList().also { it[i] = new }.sortedByDescending { it.bytes }
+        return n.copy(
+            bytes = n.bytes - old.bytes + new.bytes,
+            files = n.files - old.files + new.files,
+            folders = n.folders - old.folders + new.folders,
+            children = children,
+        )
+    }
+    return rebuild(this)
+}
+
+/** The deepest folder of this tree that is [path] or holds it, or null when [path] is outside the tree. */
+fun FolderNode.deepestFolderOf(path: VfsPath): FolderNode? {
+    if (!this.path.isAncestorOrSelfOf(path)) return null
+    for (c in children) {
+        if (c.path.isAncestorOrSelfOf(path)) return c.deepestFolderOf(path)
+    }
+    return this
+}
+
 data class ScanProgress(val folders: Int, val files: Int, val bytes: Long, val current: String)
 
 data class ScanOptions(
