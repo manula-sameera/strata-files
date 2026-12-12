@@ -1,9 +1,7 @@
 package dev.strata.files.ui.explorer
 
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,7 +35,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,12 +42,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.strata.files.R
 import dev.strata.files.data.ViewMode
-import dev.strata.files.ui.components.FileTile
-import dev.strata.files.ui.components.entryMeta
+import dev.strata.files.ui.components.EntryGridCell
+import dev.strata.files.ui.components.EntryRow
+import dev.strata.files.ui.components.gridCellWidth
 import dev.strata.files.ui.components.rememberFolderBadge
 import dev.strata.files.ui.components.size
 import dev.strata.files.ui.main.Tab
@@ -155,12 +152,13 @@ private fun EntryArea(
     onLongClick: (VfsEntry) -> Unit,
 ) {
     val loading = rememberUpdatedState(tab.loading)
+    val background = MaterialTheme.colorScheme.surfaceContainerLowest
     Box(Modifier.fillMaxSize()) {
         when {
             tab.loading && tab.entries.isEmpty() -> CircularProgressIndicator(Modifier.align(Alignment.Center))
             tab.error != null -> Text(tab.error, Modifier.align(Alignment.Center).padding(24.dp), textAlign = TextAlign.Center)
             visible.isEmpty() -> Text(stringResource(R.string.empty_folder), Modifier.align(Alignment.Center), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            viewMode == ViewMode.GRID -> key(tab.id, tab.dir) {
+            viewMode.isGrid -> key(tab.id, tab.dir) {
                 val (index, offset) = scrollMemory.get(tab.id, tab.dir)
                 val grid = rememberLazyGridState(index, offset)
                 LaunchedEffect(grid) {
@@ -169,13 +167,16 @@ private fun EntryArea(
                         .collect { (i, o, busy) -> if (!busy) scrollMemory.put(tab.id, tab.dir, i to o) }
                 }
                 LazyVerticalGrid(
-                state = grid,
-                columns = GridCells.Adaptive(104.dp),
-                contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 112.dp),
-            ) {
-                items(visible, key = { it.path.toString() }) { e ->
-                    GridCell(e, e.path in selection, thumbnails, folderApps, { onClick(e) }, { onLongClick(e) })
-                }
+                    state = grid,
+                    columns = GridCells.Adaptive(gridCellWidth(viewMode.size)),
+                    contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 112.dp),
+                ) {
+                    items(visible, key = { it.path.toString() }) { e ->
+                        EntryGridCell(
+                            e, viewMode.size, e.path in selection, thumbnails, rememberFolderBadge(e, folderApps),
+                            background, { onClick(e) }, { onLongClick(e) },
+                        )
+                    }
                 }
             }
             else -> key(tab.id, tab.dir) {
@@ -187,54 +188,13 @@ private fun EntryArea(
                 }
                 LazyColumn(state = list, contentPadding = PaddingValues(top = 4.dp, bottom = 112.dp)) {
                     items(visible, key = { it.path.toString() }) { e ->
-                        ListRow(e, e.path in selection, thumbnails, folderApps, { onClick(e) }, { onLongClick(e) })
+                        EntryRow(
+                            e, viewMode, e.path in selection, thumbnails, rememberFolderBadge(e, folderApps),
+                            background, { onClick(e) }, { onLongClick(e) },
+                        )
                     }
                 }
             }
         }
     }
 }
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun ListRow(e: VfsEntry, selected: Boolean, thumbs: Boolean, folderApps: Map<String, String>, onClick: () -> Unit, onLongClick: () -> Unit) {
-    val context = LocalContext.current
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLowest)
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        // Hidden entries (shown because "Show hidden" is on) are drawn faded.
-        val fade = Modifier.alpha(if (e.isHidden && !selected) HIDDEN_ALPHA else 1f)
-        FileTile(e, selected, thumbs, modifier = fade, badge = rememberFolderBadge(e, folderApps))
-        Column(fade.weight(1f)) {
-            Text(e.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
-            Text(context.entryMeta(e), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun GridCell(e: VfsEntry, selected: Boolean, thumbs: Boolean, folderApps: Map<String, String>, onClick: () -> Unit, onLongClick: () -> Unit) {
-    Column(
-        Modifier
-            .padding(4.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLowest)
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        val fade = Modifier.alpha(if (e.isHidden && !selected) HIDDEN_ALPHA else 1f)
-        FileTile(e, selected, thumbs, size = 72.dp, modifier = fade, badge = rememberFolderBadge(e, folderApps))
-        Text(e.name, fade, style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-    }
-}
-
-private const val HIDDEN_ALPHA = 0.5f

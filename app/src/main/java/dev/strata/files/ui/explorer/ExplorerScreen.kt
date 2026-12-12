@@ -30,7 +30,6 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.CreateNewFolder
-import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.automirrored.filled.NoteAdd
@@ -42,9 +41,7 @@ import dev.strata.files.root.RootFileSystem
 import dev.strata.files.crypto.FileCrypto
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SelectAll
-import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.SyncAlt
-import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -78,6 +75,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.strata.files.R
 import dev.strata.files.data.ViewMode
+import dev.strata.files.ui.components.ViewDialog
+import dev.strata.files.ui.components.ViewModeGlyph
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import dev.strata.files.ui.clipboard.ClipboardHandle
 import dev.strata.files.ui.clipboard.ClipboardSheet
 import dev.strata.files.ui.clipboard.itemCount
@@ -105,7 +106,6 @@ import dev.strata.files.util.PathNames
 import dev.strata.files.util.Shortcuts
 import dev.strata.files.vfs.FileTypes
 import dev.strata.files.vfs.FileCategory
-import dev.strata.files.vfs.SortKey
 import dev.strata.files.vfs.VfsEntry
 import dev.strata.files.vfs.VfsPath
 import dev.strata.files.vfs.Playlists
@@ -147,6 +147,7 @@ fun ExplorerScreen(
     var propertiesFor by remember { mutableStateOf<List<VfsEntry>?>(null) }
     var linkAppFor by remember { mutableStateOf<VfsEntry?>(null) }
     var compressOpen by remember { mutableStateOf(false) }
+    var viewDialog by remember { mutableStateOf(false) }
     var cryptoDialog by remember { mutableStateOf<Boolean?>(null) } // true = encrypt
     val folderTab = state.tab.kind == TabKind.FOLDER
     val insideArchive = state.tab.dir.scheme == ArchiveFileSystem.SCHEME
@@ -232,11 +233,11 @@ fun ExplorerScreen(
                         tasksRunning = tasksRunning,
                         onMenu = onOpenDrawer,
                         onSearch = { onOpenSearch(if (folderTab) state.tab.dir else VfsPath.local(StorageAccess.primaryStoragePath())) },
-                        onToggleView = vm::toggleViewMode,
+                        onView = { viewDialog = true },
                         onTasks = onShowTasks,
                         overflow = { dismiss ->
                             if (folderTab) {
-                                OverflowItems(state, vm, onNew = { nameDialog = it }, onAnalyze = { onAnalyze(state.tab.dir) }, onGesture = onGesture, dismiss = dismiss)
+                                OverflowItems(state, vm, onView = { viewDialog = true }, onNew = { nameDialog = it }, onAnalyze = { onAnalyze(state.tab.dir) }, onGesture = onGesture, dismiss = dismiss)
                             } else {
                                 DropdownMenuItem(text = { Text("Draw a gesture") }, leadingIcon = { Icon(Icons.Default.Gesture, null) }, onClick = { onGesture(); dismiss() })
                             }
@@ -460,6 +461,18 @@ fun ExplorerScreen(
         )
     }
 
+    if (viewDialog && folderTab) {
+        ViewDialog(
+            mode = state.viewMode,
+            sort = state.sort,
+            onMode = vm::setViewMode,
+            onSort = { vm.setSort(it) },
+            onDismiss = { viewDialog = false },
+            ownView = state.hasOwnView,
+            onToggleOwnView = { vm.toggleOwnView() },
+        )
+    }
+
     state.passwordPrompt?.let { prompt ->
         PasswordDialog(archiveName = prompt.archive.name, onDismiss = vm::dismissPassword, onConfirm = vm::submitPassword)
     }
@@ -472,7 +485,7 @@ private fun SearchPill(
     tasksRunning: Int,
     onMenu: () -> Unit,
     onSearch: () -> Unit,
-    onToggleView: () -> Unit,
+    onView: () -> Unit,
     onTasks: () -> Unit,
     overflow: @Composable (dismiss: () -> Unit) -> Unit,
     modifier: Modifier = Modifier,
@@ -496,11 +509,9 @@ private fun SearchPill(
                     }
                 }
             }
-            // Grid/list only makes sense on folder tabs.
+            // Layout and sort only make sense on folder tabs.
             if (viewMode != null) {
-                IconButton(onClick = onToggleView) {
-                    Icon(if (viewMode == ViewMode.LIST) Icons.Default.GridView else Icons.AutoMirrored.Filled.ViewList, "Switch view")
-                }
+                IconButton(onClick = onView) { ViewModeGlyph(viewMode, Modifier.semantics { contentDescription = "View and sort" }) }
             }
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "More options") }
@@ -511,50 +522,27 @@ private fun SearchPill(
 }
 
 @Composable
-private fun OverflowItems(state: ExplorerState, vm: ExplorerViewModel, onNew: (NameDialog) -> Unit, onAnalyze: () -> Unit, onGesture: () -> Unit, dismiss: () -> Unit) {
-    var sortOpen by remember { mutableStateOf(false) }
-    if (!sortOpen) {
-        DropdownMenuItem(text = { Text(stringResource(R.string.sort)) }, leadingIcon = { Icon(Icons.AutoMirrored.Filled.Sort, null) }, onClick = { sortOpen = true })
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.show_hidden)) },
-            leadingIcon = { Icon(Icons.Default.Visibility, null) },
-            trailingIcon = { if (state.settings.showHidden) Icon(Icons.Default.Check, null) },
-            onClick = { vm.toggleHidden(); dismiss() },
-        )
-        DropdownMenuItem(
-            text = { Text(if (state.isBookmarked) "Remove bookmark" else stringResource(R.string.bookmark)) },
-            leadingIcon = { Icon(if (state.isBookmarked) Icons.Default.Bookmark else Icons.Default.BookmarkBorder, null) },
-            onClick = { vm.toggleBookmark(); dismiss() },
-        )
-        DropdownMenuItem(text = { Text(stringResource(R.string.new_file)) }, leadingIcon = { Icon(Icons.AutoMirrored.Filled.NoteAdd, null) }, onClick = { onNew(NameDialog.NewFile); dismiss() })
-        if (state.tab.dir.scheme == RootFileSystem.SCHEME) {
-            DropdownMenuItem(text = { Text("Mount read-write") }, leadingIcon = { Icon(Icons.Default.LockOpen, null) }, onClick = { vm.remount(true); dismiss() })
-            DropdownMenuItem(text = { Text("Mount read-only") }, leadingIcon = { Icon(Icons.Default.Lock, null) }, onClick = { vm.remount(false); dismiss() })
-        }
-        if (!insideArchive(state)) DropdownMenuItem(text = { Text("Analyse this folder") }, leadingIcon = { Icon(Icons.Default.PieChart, null) }, onClick = { onAnalyze(); dismiss() })
-        DropdownMenuItem(text = { Text("Draw a gesture") }, leadingIcon = { Icon(Icons.Default.Gesture, null) }, onClick = { onGesture(); dismiss() })
-        DropdownMenuItem(text = { Text("Refresh") }, leadingIcon = { Icon(Icons.Default.Refresh, null) }, onClick = { vm.refresh(); dismiss() })
-    } else {
-        SortKey.entries.forEach { key ->
-            val active = state.sort.key == key
-            DropdownMenuItem(
-                text = { Text(key.name.lowercase().replaceFirstChar { it.uppercase() }, fontWeight = if (active) FontWeight.Bold else null) },
-                trailingIcon = { if (active) Icon(Icons.Default.SwapVert, if (state.sort.descending) "Descending" else "Ascending") },
-                onClick = { vm.setSort(state.sort.copy(key = key, descending = active && !state.sort.descending)); dismiss() },
-            )
-        }
-        HorizontalDivider()
-        DropdownMenuItem(
-            text = { Text("Folders first") },
-            trailingIcon = { if (state.sort.foldersFirst) Icon(Icons.Default.Check, null) },
-            onClick = { vm.setSort(state.sort.copy(foldersFirst = !state.sort.foldersFirst)); dismiss() },
-        )
-        DropdownMenuItem(
-            text = { Text("Only for this folder") },
-            trailingIcon = { if (state.hasOwnView) Icon(Icons.Default.Check, null) },
-            onClick = { vm.toggleOwnView(); dismiss() },
-        )
+private fun OverflowItems(state: ExplorerState, vm: ExplorerViewModel, onView: () -> Unit, onNew: (NameDialog) -> Unit, onAnalyze: () -> Unit, onGesture: () -> Unit, dismiss: () -> Unit) {
+    DropdownMenuItem(text = { Text("View and sort") }, leadingIcon = { Icon(Icons.AutoMirrored.Filled.Sort, null) }, onClick = { onView(); dismiss() })
+    DropdownMenuItem(
+        text = { Text(stringResource(R.string.show_hidden)) },
+        leadingIcon = { Icon(Icons.Default.Visibility, null) },
+        trailingIcon = { if (state.settings.showHidden) Icon(Icons.Default.Check, null) },
+        onClick = { vm.toggleHidden(); dismiss() },
+    )
+    DropdownMenuItem(
+        text = { Text(if (state.isBookmarked) "Remove bookmark" else stringResource(R.string.bookmark)) },
+        leadingIcon = { Icon(if (state.isBookmarked) Icons.Default.Bookmark else Icons.Default.BookmarkBorder, null) },
+        onClick = { vm.toggleBookmark(); dismiss() },
+    )
+    DropdownMenuItem(text = { Text(stringResource(R.string.new_file)) }, leadingIcon = { Icon(Icons.AutoMirrored.Filled.NoteAdd, null) }, onClick = { onNew(NameDialog.NewFile); dismiss() })
+    if (state.tab.dir.scheme == RootFileSystem.SCHEME) {
+        DropdownMenuItem(text = { Text("Mount read-write") }, leadingIcon = { Icon(Icons.Default.LockOpen, null) }, onClick = { vm.remount(true); dismiss() })
+        DropdownMenuItem(text = { Text("Mount read-only") }, leadingIcon = { Icon(Icons.Default.Lock, null) }, onClick = { vm.remount(false); dismiss() })
     }
+    if (!insideArchive(state)) DropdownMenuItem(text = { Text("Analyse this folder") }, leadingIcon = { Icon(Icons.Default.PieChart, null) }, onClick = { onAnalyze(); dismiss() })
+    DropdownMenuItem(text = { Text("Draw a gesture") }, leadingIcon = { Icon(Icons.Default.Gesture, null) }, onClick = { onGesture(); dismiss() })
+    DropdownMenuItem(text = { Text("Refresh") }, leadingIcon = { Icon(Icons.Default.Refresh, null) }, onClick = { vm.refresh(); dismiss() })
 }
 
 @Composable

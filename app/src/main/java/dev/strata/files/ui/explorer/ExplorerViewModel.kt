@@ -235,16 +235,12 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
         c.settings.setFolderApp(folder.path.trimEnd('/'), pkg)
     }
     fun toggleHidden() = viewModelScope.launch { c.settings.update { it.copy(showHidden = !it.showHidden) } }
-    fun toggleViewMode() = viewModelScope.launch {
+    /** Sets the layout of the current folder when it has its own view, else the app-wide layout. */
+    fun setViewMode(mode: ViewMode) = viewModelScope.launch {
         val dir = _state.value.tab.dir.toString()
         c.settings.update { s ->
             val own = s.folderViews[dir]
-            if (own != null) {
-                val next = if (own.viewMode == ViewMode.LIST) ViewMode.GRID else ViewMode.LIST
-                s.copy(folderViews = s.folderViews - dir + (dir to own.copy(viewMode = next)))
-            } else {
-                s.copy(viewMode = if (s.viewMode == ViewMode.LIST) ViewMode.GRID else ViewMode.LIST)
-            }
+            if (own != null) s.copy(folderViews = s.folderViews - dir + (dir to own.copy(viewMode = mode))) else s.copy(viewMode = mode)
         }
     }
 
