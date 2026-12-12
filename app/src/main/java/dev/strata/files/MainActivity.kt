@@ -13,6 +13,11 @@ import dev.strata.files.ui.LaunchRequest
 import dev.strata.files.ui.StrataRoot
 import dev.strata.files.ui.theme.StrataTheme
 import dev.strata.files.vfs.VfsPath
+import android.os.Environment
+import dev.strata.files.storage.StorageAccess
+import dev.strata.files.util.Shortcuts
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     /** Set by notification taps; StrataRoot consumes it. */
@@ -21,12 +26,27 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        if (savedInstanceState == null) request.value = intent.toRequest()
+        if (savedInstanceState == null) {
+            request.value = intent.toRequest()
+            publishSaveTargets()
+        }
         setContent {
             val settings by app.settings.settings.collectAsStateWithLifecycle(AppSettings())
             StrataTheme(mode = settings.themeMode, dynamic = settings.dynamicColor, accent = settings.accent) {
                 StrataRoot(request = request.value, onRequestHandled = { request.value = null })
             }
+        }
+    }
+
+    /** Keeps "Save to" share targets in the share sheet: the recent save folders, or Download before the first save. */
+    private fun publishSaveTargets() {
+        val c = app
+        c.appScope.launch {
+            val saved = c.settings.settings.first().saveFolders.mapNotNull { runCatching { VfsPath.parse(it) }.getOrNull() }
+            val folders = saved.ifEmpty {
+                listOf(VfsPath.local(StorageAccess.primaryStoragePath()).child(Environment.DIRECTORY_DOWNLOADS))
+            }
+            Shortcuts.publishSaveTargets(applicationContext, folders)
         }
     }
 
