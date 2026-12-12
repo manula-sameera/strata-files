@@ -166,7 +166,7 @@ fun ClipboardSheet(
                                             if (clip.items.size > 1) stringResource(R.string.clipboard_and_more, first.name, clip.items.size - 1) else first.name,
                                             style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                         )
-                                        val itemsText = context.resources.getQuantityString(R.plurals.clipboard_items, clip.items.size, clip.items.size)
+                                        val itemsText = pluralStringResource(R.plurals.clipboard_items, clip.items.size, clip.items.size)
                                         Text(
                                             if (total != null) "$itemsText · ${context.size(total)}" else itemsText,
                                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
