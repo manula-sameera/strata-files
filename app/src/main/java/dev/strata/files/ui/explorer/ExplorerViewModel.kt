@@ -110,7 +110,15 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
             return
         }
         val id = _state.value.activeId
-        _state.update { s -> s.copy(selection = emptySet(), tabs = s.tabs.map { if (it.id == id) it.copy(dir = dir, loading = true, error = null) else it }) }
+        // The old folder's entries go: a list built on them would restore the new folder's scroll position against
+        // the wrong items (and remember the clamped result). The spinner shows until the new listing arrives.
+        _state.update { s ->
+            s.copy(selection = emptySet(), tabs = s.tabs.map {
+                if (it.id != id) it
+                else if (it.dir == dir) it.copy(loading = true, error = null)
+                else it.copy(dir = dir, entries = emptyList(), loading = true, error = null)
+            })
+        }
         load(id, dir)
         rememberRecent(dir)
     }
@@ -133,9 +141,12 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
 
     fun switchTab(id: Long) = _state.update { it.copy(activeId = id, selection = emptySet()) }
 
-    fun closeTab(id: Long) = _state.update { s ->
-        val (rest, active) = s.tabs.closing(id, s.activeId) ?: return@update s
-        s.copy(tabs = rest, activeId = active, selection = emptySet())
+    fun closeTab(id: Long) {
+        _state.update { s ->
+            val (rest, active) = s.tabs.closing(id, s.activeId) ?: return@update s
+            s.copy(tabs = rest, activeId = active, selection = emptySet())
+        }
+        if (_state.value.tabs.none { it.id == id }) scrollMemory.dropTab(id)
     }
 
     /**

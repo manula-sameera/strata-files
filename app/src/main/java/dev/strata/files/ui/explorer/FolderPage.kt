@@ -35,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.Alignment
@@ -66,6 +67,8 @@ class ScrollMemory {
     private fun key(tabId: Long, dir: VfsPath) = "$tabId|$dir"
     fun get(tabId: Long, dir: VfsPath): Pair<Int, Int> = map[key(tabId, dir)] ?: (0 to 0)
     fun put(tabId: Long, dir: VfsPath, position: Pair<Int, Int>) { map[key(tabId, dir)] = position }
+    /** Forgets a closed tab's positions. */
+    fun dropTab(tabId: Long) { map.keys.removeAll { it.startsWith("$tabId|") } }
 }
 
 /** One FOLDER tab in the pager: breadcrumb and the folder's entries, in its own sort and layout. */
@@ -151,6 +154,7 @@ private fun EntryArea(
     onClick: (VfsEntry) -> Unit,
     onLongClick: (VfsEntry) -> Unit,
 ) {
+    val loading = rememberUpdatedState(tab.loading)
     Box(Modifier.fillMaxSize()) {
         when {
             tab.loading && tab.entries.isEmpty() -> CircularProgressIndicator(Modifier.align(Alignment.Center))
@@ -160,8 +164,9 @@ private fun EntryArea(
                 val (index, offset) = scrollMemory.get(tab.id, tab.dir)
                 val grid = rememberLazyGridState(index, offset)
                 LaunchedEffect(grid) {
-                    snapshotFlow { grid.firstVisibleItemIndex to grid.firstVisibleItemScrollOffset }
-                        .collect { scrollMemory.put(tab.id, tab.dir, it) }
+                    // Not while (re)loading: a list clamped against a partial listing must not overwrite the position.
+                    snapshotFlow { Triple(grid.firstVisibleItemIndex, grid.firstVisibleItemScrollOffset, loading.value) }
+                        .collect { (i, o, busy) -> if (!busy) scrollMemory.put(tab.id, tab.dir, i to o) }
                 }
                 LazyVerticalGrid(
                 state = grid,
@@ -177,8 +182,8 @@ private fun EntryArea(
                 val (index, offset) = scrollMemory.get(tab.id, tab.dir)
                 val list = rememberLazyListState(index, offset)
                 LaunchedEffect(list) {
-                    snapshotFlow { list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset }
-                        .collect { scrollMemory.put(tab.id, tab.dir, it) }
+                    snapshotFlow { Triple(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset, loading.value) }
+                        .collect { (i, o, busy) -> if (!busy) scrollMemory.put(tab.id, tab.dir, i to o) }
                 }
                 LazyColumn(state = list, contentPadding = PaddingValues(top = 4.dp, bottom = 112.dp)) {
                     items(visible, key = { it.path.toString() }) { e ->
