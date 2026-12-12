@@ -126,7 +126,7 @@ Known gaps:
   set time because Android batches background work.
 - Encryption: single files only (encrypt a folder by compressing it first); PBKDF2 rather than Argon2.
 - Gestures: single-stroke only, opened from the Browse menu (no system-wide edge gesture).
-- Hidden list hides items in the explorer and pickers but not from search results or other apps.
+- Hidden list hides items in the explorer, pickers and (since M7) search, but not from other apps.
 
 ## M4 — cloud, cast, transfer, media editing (done, pending a test on a real device)
 
@@ -228,18 +228,46 @@ no bottom bar, plus the screens below.
       dialog shows over any screen and as a notification in the background. Phones are told apart by a random
       per-install id in the NSD record, so two phones with the same name don't hide each other
 
-Known gaps:
-- From the final review, left for later: a folder re-linked to an app can show its previous badge until it scrolls
-  off (badge cache hit doesn't refresh); moving files within the analysed folder lowers the analyser totals until a
-  rescan; a rescan that runs during a delete can show deleted rows again; Duplicates and Review start with rows
-  selected, so tab swiping stays off there until Clear; the pairing notification also shows while the app is open.
-- Home data refreshes only when the Home page recomposes, not while it stays on screen.
-- The clipboard handle is 30 dp wide, below the 48 dp touch target.
-- All files: the open folder's files are listed from disk when it opens and are not re-read if they change outside the
-  app; percentages are relative to the current scan root, so they rise after a delete.
+Known gaps (the final review items, the Home refresh and the clipboard handle size were fixed in M7):
 - The owner has run the redesign on phones. Still emulator-only: FTP pairing and phone-to-phone transfer, which need
   two phones; on the emulator they were checked against a peer on the build machine. A saved paired server stops working when the other phone's FTP session ends (new password);
   connect again from Strata phones nearby.
+- All files: the open folder's files are listed from disk when it opens and are not re-read if they change outside the
+  app; percentages are relative to the current scan root, so they rise after a delete.
 - The design canvas has not been updated: the build differs from the "Analyser: All files" artboard in using the
   top bar's back arrow (to the summary) instead of a second one in the breadcrumb row. The Open with sheet, the
   Open as dialog, Network › Strata phones nearby and the pairing dialogs were built without canvas artboards.
+
+## M7 — viewing and sharing polish (done, build- and lint-checked; not yet run on a phone)
+
+Owner requests after running v0.2.0, plus gaps left by M6.
+
+- [x] Video player: the top bar (back, edit, cast) fades out with the player controls while a video plays, and
+      the status and navigation bars hide with it; a rotate button switches portrait/landscape until the player
+      closes. `MainActivity` now handles rotation itself, so turning the phone no longer closes an open viewer
+- [x] View dialog (search pill button, or More › View and sort): icons, list or details, each large, medium or
+      small, plus Name / Type / Size / Modified ascending or descending, folders first and "Only for this folder".
+      Details show item counts for local folders, the type and the full date and time. The Save to and picker
+      screens use the same layouts and dialog
+- [x] Save to: the last four folders files were saved to are Direct Share targets in the share sheet's top row
+      ("Save to Download"; Download before the first save). Picking one opens the save screen in that folder; the
+      screen starts in the last folder used and lists recent ones as chips. Shared files are opened before the
+      screen closes, so a large copy no longer loses its read permission part-way
+- [x] M6 gaps: a re-linked folder shows its new badge at once; the clipboard handle takes touches over 48 dp; Home
+      reloads on resume, after tasks and on MediaStore changes; Duplicates and Review swipe between tabs with the
+      suggested selection; a rescan during a delete keeps deleted rows hidden; moving or copying into a folder inside
+      the analysed one rescans just that branch (`FolderNode.replacing`), so totals stay right; the pairing
+      notification shows only while the app is in the background
+- [x] M3 gap: the Hidden list now also hides items (and the contents of hidden folders) from search results
+
+Tests: `FolderNode.replacing` / `deepestFolderOf` in `:core:analyzer:test`.
+
+Known gaps:
+- Not run on a phone yet. Direct Share ranking is up to the system: some launchers and Android versions show only
+  a few targets per app, or none until the app has been used to share a few times.
+- The rotate button locks the orientation until the video player closes; there is no "follow the video's aspect"
+  automatic mode.
+- Item counts in the details layouts are for local folders only (counting on a server would list every folder).
+- After a move into the analysed folder, junk and duplicates are not updated for the rescanned branch (a full
+  rescan does that).
+- The View dialog and the Save to chips were built without design canvas artboards.

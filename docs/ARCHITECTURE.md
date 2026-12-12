@@ -188,7 +188,16 @@ Everything that does not need Android APIs lives in a JVM module so it can be te
   (`ExplorerViewModel.fetchToCache`, a normal task). `ExplorerViewModel` owns tabs, selection, clipboard
   and archive actions.
 - External entry points: `PickerActivity` (GET_CONTENT / PICK), `SaveToActivity` (SEND share target),
-  `MainActivity` VIEW intents and folder shortcuts.
+  `MainActivity` VIEW intents and folder shortcuts. `res/xml/shortcuts.xml` declares a Direct Share target;
+  `Shortcuts.publishSaveTargets` pushes the recent save folders (`AppSettings.saveFolders`) as long-lived dynamic
+  shortcuts with ids `save:<vfs uri>` (location ids only, never credentials), hidden from the launcher.
+  `SaveToActivity` opens the shared streams before it finishes, since their read grants end with it.
+- `MainActivity` handles orientation and screen-size changes itself (`configChanges`), so overlays held in
+  `StrataRoot` state survive a rotation; the video player's rotate button sets `requestedOrientation` and
+  restores it on close.
+- Folder layouts: `ViewMode` is a `ViewStyle` (icon, list, detail) at a `ViewSize`; `EntryGridCell` and
+  `EntryRow` (`ui/components/EntryLayouts.kt`) draw them for the explorer and `FolderBrowser`, and `ViewDialog`
+  picks the layout and sort. Stored `LIST`/`GRID` values read as `LIST_MEDIUM`/`ICON_MEDIUM`.
 - `util/PathNames` gives readable names: volume labels instead of `/storage/emulated/0`, archive names
   instead of encoded authorities, saved-location names instead of location ids.
 

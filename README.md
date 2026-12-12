@@ -7,7 +7,8 @@ but everything here is written from scratch. Every feature is free: no ads, acco
 ## Features (milestone M1)
 
 - **Browse:** tabs, drawer with storage volumes (internal, SD card, USB OTG), standard folders and bookmarks,
-  list or grid view with image and video thumbnails, sorting, hidden files, recent files and folders.
+  nine layouts (icons, list or details, each large, medium or small) with image and video thumbnails, sorting,
+  hidden files, recent files and folders.
 - **File operations:** copy, move, rename, delete, new file/folder, multi-select. Long operations run in a
   foreground service with a progress notification; name conflicts offer replace, keep both or skip.
 - **Recycle bin** per volume, with restore, purge and undo.
@@ -16,8 +17,8 @@ but everything here is written from scratch. Every feature is free: no ads, acco
 - **Archives:** open zip, 7z, RAR (1.5 to 4), tar, tar.gz/.bz2/.xz as folders; extract all or selected items,
   with password prompts; create zip (optional AES-256), 7z and tar archives.
 - **Viewers:** images (zoom, swipe, set as wallpaper), video, music with background playback, text editor, hex viewer.
-- **System integration:** file picker for other apps, "Save to Strata Files" share target, open files from other
-  apps, home-screen shortcuts to folders.
+- **System integration:** file picker for other apps, "Save to Strata Files" share target (the folders you last
+  saved to also appear in the share sheet's top row), open files from other apps, home-screen shortcuts to folders.
 
 ## Features (milestone M2: network)
 
