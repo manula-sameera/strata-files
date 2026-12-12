@@ -1,5 +1,7 @@
 package dev.strata.files.ui.settings
 
+import dev.strata.files.R
+import androidx.compose.ui.res.stringResource
 import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -101,6 +103,19 @@ fun SettingsScreen(onBack: () -> Unit) {
             Toggle("Show hidden files", "Files and folders starting with a dot", s.showHidden) { v -> set { it.copy(showHidden = v) } }
             Toggle("Thumbnails", "Previews for images and videos", s.thumbnails) { v -> set { it.copy(thumbnails = v) } }
             Toggle("Folders first", null, s.sort.foldersFirst) { v -> set { it.copy(sort = it.sort.copy(foldersFirst = v)) } }
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.default_apps)) },
+                supportingContent = {
+                    Text(
+                        if (s.openDefaults.isEmpty()) stringResource(R.string.default_apps_none)
+                        else stringResource(R.string.default_apps_some, s.openDefaults.size),
+                    )
+                },
+                modifier = Modifier.clickable(enabled = s.openDefaults.isNotEmpty()) {
+                    set { it.copy(openDefaults = emptyMap()) }
+                    Toast.makeText(context, R.string.default_apps_cleared, Toast.LENGTH_SHORT).show()
+                },
+            )
 
             Header("Deleting")
             Toggle("Use recycle bin", "Deleted items can be restored from Tools › Recycle bin", s.useTrash) { v -> set { it.copy(useTrash = v) } }

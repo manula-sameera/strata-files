@@ -118,4 +118,23 @@
     <string name="analyzer_delete_trash">They go to the recycle bin, where you can restore them.</string>
     <string name="analyzer_delete_permanent">This can\'t be undone.</string>
     <string name="analyzer_cancel">Cancel</string>
+    <string name="open_as">Open as…</string>
+    <string name="open_as_title">Open as</string>
+    <string name="open_kind_text">Text</string>
+    <string name="open_kind_audio">Audio</string>
+    <string name="open_kind_video">Video</string>
+    <string name="open_kind_image">Image</string>
+    <string name="open_kind_other">Other</string>
+    <string name="builtin_text_editor">Text editor</string>
+    <string name="builtin_music_player">Music player</string>
+    <string name="builtin_video_player">Video player</string>
+    <string name="builtin_image_viewer">Image viewer</string>
+    <string name="builtin_hex_viewer">Hex viewer</string>
+    <string name="builtin_subtitle">Built into Strata</string>
+    <string name="open_no_apps">No other app on this phone opens this type.</string>
+    <string name="open_always">Always use this for %1$s files</string>
+    <string name="default_apps">Default apps</string>
+    <string name="default_apps_none">Every file asks which app to open it with</string>
+    <string name="default_apps_some">%1$d file types open without asking. Tap to reset.</string>
+    <string name="default_apps_cleared">Files will ask which app to use again</string>
 </resources>

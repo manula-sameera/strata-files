@@ -67,14 +67,14 @@ fun SelectionToolbar(
     onDeleteForever: () -> Unit,
     onRename: () -> Unit,
     onProperties: () -> Unit,
-    onOpenWith: () -> Unit,
     onBookmark: () -> Unit,
     onNewTab: () -> Unit,
     canExtract: Boolean,
     onExtractHere: () -> Unit,
     onExtractToFolder: () -> Unit,
     onCompress: (() -> Unit)?,
-    onOpenAs: ((OpenAs) -> Unit)?,
+    /** "Open as…": pick a type, then an app or built-in viewer. Null hides it. */
+    onOpenAs: (() -> Unit)?,
     onPinShortcut: () -> Unit,
     onBluetooth: (() -> Unit)? = null,
     onEncrypt: (() -> Unit)? = null,
@@ -108,10 +108,8 @@ fun SelectionToolbar(
                             DropdownMenuItem(text = { Text(stringResource(R.string.bookmark)) }, leadingIcon = { Icon(Icons.Default.BookmarkAdd, null) }, onClick = { more = false; onBookmark() })
                             DropdownMenuItem(text = { Text("Add to home screen") }, leadingIcon = { Icon(Icons.AutoMirrored.Filled.AddToHomeScreen, null) }, onClick = { more = false; onPinShortcut() })
                         } else {
-                            DropdownMenuItem(text = { Text(stringResource(R.string.open_with)) }, leadingIcon = { Icon(Icons.AutoMirrored.Filled.OpenInNew, null) }, onClick = { more = false; onOpenWith() })
                             if (onOpenAs != null) {
-                                DropdownMenuItem(text = { Text("Open as text") }, leadingIcon = { Icon(Icons.Default.EditNote, null) }, onClick = { more = false; onOpenAs(OpenAs.TEXT) })
-                                DropdownMenuItem(text = { Text("Open as hex") }, leadingIcon = { Icon(Icons.Default.DataObject, null) }, onClick = { more = false; onOpenAs(OpenAs.HEX) })
+                                DropdownMenuItem(text = { Text(stringResource(R.string.open_as)) }, leadingIcon = { Icon(Icons.AutoMirrored.Filled.OpenInNew, null) }, onClick = { more = false; onOpenAs() })
                             }
                         }
                     }

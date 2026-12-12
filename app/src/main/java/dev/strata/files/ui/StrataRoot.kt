@@ -89,6 +89,10 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import dev.strata.files.archive.ArchiveFormat
 import dev.strata.files.util.IncomingFiles
+import dev.strata.files.ui.open.AppTarget
+import dev.strata.files.ui.open.OpenAsDialog
+import dev.strata.files.ui.open.OpenKind
+import dev.strata.files.ui.open.OpenWithSheet
 
 sealed interface LaunchRequest {
     data object Tasks : LaunchRequest
@@ -98,7 +102,11 @@ sealed interface LaunchRequest {
     data class ViewUri(val uri: android.net.Uri, val mime: String?) : LaunchRequest
 }
 
-enum class OpenAs { DEFAULT, TEXT, HEX }
+/** How to open a file: DEFAULT asks (or uses the remembered choice); the others pick a built-in viewer. */
+enum class OpenAs { DEFAULT, TEXT, HEX, IMAGE, VIDEO, AUDIO }
+
+/** A file waiting for the user to pick a viewer or app in the Open with sheet. */
+private data class OpenRequest(val entry: VfsEntry, val kind: OpenKind, val mime: String, val offerAlways: Boolean)
 
 /** Full-screen pages stacked over the tabs. */
 private sealed interface Overlay {
@@ -165,6 +173,8 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
     var overlay by remember { mutableStateOf<Overlay?>(null) }
     var showTasks by rememberSaveable { mutableStateOf(false) }
     var castRequest by remember { mutableStateOf<CastRequest?>(null) }
+    var openRequest by remember { mutableStateOf<OpenRequest?>(null) }
+    var openAsFor by remember { mutableStateOf<VfsEntry?>(null) }
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val primary = VfsPath.local(StorageAccess.primaryStoragePath())
@@ -182,7 +192,28 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
      * Routes a file to the built-in viewer for its type; others go to an external app.
      * Network files are downloaded to the cache first and opened as read-only copies.
      */
+    /** Opens [e] in another app; network files are downloaded to the cache first. */
+    fun openExternally(e: VfsEntry, component: android.content.ComponentName, mime: String) {
+        when {
+            PathNames.needsLocalCopy(e.path) -> explorer.fetchToCache(listOf(e)) { local -> FileOpener.openWith(context, local.single(), component, mime) }
+            e.path.scheme != VfsPath.SCHEME_FILE -> explorer.toast("Open this from local storage")
+            else -> FileOpener.openWith(context, e.path, component, mime)
+        }
+    }
+
     fun openFile(e: VfsEntry, how: OpenAs = OpenAs.DEFAULT, snapshot: Boolean = false) {
+        // A plain tap: use the remembered choice for this kind of file, else ask in the Open with sheet.
+        if (how == OpenAs.DEFAULT && !Playlists.isPlaylist(e.name) && FileTypes.categoryOf(e.name) != FileCategory.APK) {
+            val kind = OpenKind.of(FileTypes.categoryOf(e.name))
+            val mime = FileOpener.mimeFor(e.name)
+            val remembered = explorerState.settings.openDefaults[kind.name]
+            val builtIn = kind.builtIns.firstOrNull()?.takeIf { kind != OpenKind.OTHER }
+            when {
+                remembered == AppTarget.BUILT_IN && builtIn != null -> { openFile(e, builtIn.openAs, snapshot); return }
+                remembered != null && AppTarget.fromId(remembered) != null -> { openExternally(e, AppTarget.fromId(remembered)!!, mime); return }
+                else -> { openRequest = OpenRequest(e, kind, mime, offerAlways = true); return }
+            }
+        }
         if (how == OpenAs.DEFAULT && Playlists.isPlaylist(e.name)) {
             scope.launch {
                 val tracks = withContext(Dispatchers.IO) {
@@ -199,8 +230,12 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
         /** Songs or videos of the folder, without playlists, so the player can go on to the next one. */
         fun playable(cat: FileCategory): List<VfsEntry> =
             explorerState.visible.filter { FileTypes.category(it) == cat && !Playlists.isPlaylist(it.name) }
-        val media = FileTypes.categoryOf(e.name).takeIf { it == FileCategory.VIDEO || it == FileCategory.AUDIO }
-        if (how == OpenAs.DEFAULT && media != null && MediaStreams.canStream(e.path)) {
+        val media = when (how) {
+            OpenAs.VIDEO -> FileCategory.VIDEO
+            OpenAs.AUDIO -> FileCategory.AUDIO
+            else -> null
+        }
+        if (media != null && MediaStreams.canStream(e.path)) {
             // Streamed from where it is (network, cloud, root, archive): no download first.
             val inFolder = if (e.path.parent == explorerState.tab.dir) playable(media) else emptyList()
             val list = inFolder.ifEmpty { listOf(e) }
@@ -224,6 +259,9 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
         overlay = when (how) {
             OpenAs.TEXT -> Overlay.Editor(e.path, readOnly = snapshot)
             OpenAs.HEX -> Overlay.Hex(e.path)
+            OpenAs.IMAGE -> siblings(FileCategory.IMAGE).let { (l, i) -> Overlay.Images(l, i) }
+            OpenAs.VIDEO -> siblings(FileCategory.VIDEO).let { (l, i) -> Overlay.Video(l, i) }
+            OpenAs.AUDIO -> siblings(FileCategory.AUDIO).let { (l, i) -> Overlay.Audio(l.map(AudioTrack::of), i) }
             OpenAs.DEFAULT -> when (FileTypes.categoryOf(e.name)) {
                 FileCategory.IMAGE -> siblings(FileCategory.IMAGE).let { (l, i) -> Overlay.Images(l, i) }
                 FileCategory.VIDEO -> siblings(FileCategory.VIDEO).let { (l, i) -> Overlay.Video(l, i) }
@@ -271,7 +309,11 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
                         // A cache copy of someone else's file: editing it would not change the original.
                         FileTypes.isTextLike(entry.name) || r.mime?.startsWith("text/") == true ->
                             overlay = Overlay.Editor(entry.path, readOnly = local.isCopy)
-                        else -> openFile(entry)
+                        // Another app chose Strata for this file: open our own viewer without asking again.
+                        else -> {
+                            val kind = OpenKind.of(FileTypes.categoryOf(entry.name))
+                            openFile(entry, if (kind == OpenKind.OTHER) OpenAs.DEFAULT else kind.builtIns.first().openAs)
+                        }
                     }
                 }
             }
@@ -344,6 +386,7 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
                     onOpenSearch = { overlay = Overlay.Search(it) },
                     onShowTasks = { showTasks = true },
                     onOpenFile = { e, how -> openFile(e, how) },
+                    onOpenAs = { openAsFor = it },
                     onAnalyze = { explorer.openTab(TabKind.ANALYZER, it) },
                     onGesture = { overlay = Overlay.DrawGesture },
                     onCast = { castRequest = CastRequest(it) },
@@ -417,6 +460,28 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
     }
 
     if (showTasks) TasksSheet(onDismiss = { showTasks = false })
+    openAsFor?.let { e ->
+        OpenAsDialog(e.name, onPick = { kind -> openAsFor = null; openRequest = OpenRequest(e, kind, kind.mime, offerAlways = false) }, onDismiss = { openAsFor = null })
+    }
+    openRequest?.let { req ->
+        OpenWithSheet(
+            fileName = req.entry.name,
+            kind = req.kind,
+            mime = req.mime,
+            offerAlways = req.offerAlways,
+            onBuiltIn = { viewer, always ->
+                openRequest = null
+                if (always) scope.launch { context.app.settings.setOpenDefault(req.kind.name, AppTarget.BUILT_IN) }
+                openFile(req.entry, viewer.openAs)
+            },
+            onApp = { app, always ->
+                openRequest = null
+                if (always) scope.launch { context.app.settings.setOpenDefault(req.kind.name, app.id) }
+                openExternally(req.entry, app.component, req.mime)
+            },
+            onDismiss = { openRequest = null },
+        )
+    }
     castRequest?.let { req -> CastSheet(req.entry, onDismiss = { castRequest = null }) }
     // Host key / certificate questions can come from any screen that touches a server.
     TrustDialog()

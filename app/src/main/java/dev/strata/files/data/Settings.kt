@@ -39,6 +39,8 @@ data class AppSettings(
     val folderViews: Map<String, FolderView> = emptyMap(),
     /** Folders (paths) the user linked to an installed app: path to package name. */
     val folderApps: Map<String, String> = emptyMap(),
+    /** Remembered "always open with" per file kind (OpenKind name → "builtin" or package/activity). */
+    val openDefaults: Map<String, String> = emptyMap(),
 ) {
     fun sortFor(dir: String): SortOrder = folderViews[dir]?.sort ?: sort
     fun viewModeFor(dir: String): ViewMode = folderViews[dir]?.viewMode ?: viewMode
@@ -69,6 +71,7 @@ class SettingsRepository(private val context: Context) {
         val hiddenPaths = stringPreferencesKey("hidden_paths")
         val folderViews = stringPreferencesKey("folder_views")
         val folderApps = stringPreferencesKey("folder_apps")
+        val openDefaults = stringPreferencesKey("open_defaults")
     }
 
     val settings: Flow<AppSettings> = context.store.data.map { it.toSettings() }
@@ -96,10 +99,17 @@ class SettingsRepository(private val context: Context) {
             }
             // One folder per line: path, package name (tab-separated).
             prefs[K.folderApps] = next.folderApps.entries.toList().takeLast(AppSettings.MAX_FOLDER_VIEWS).joinToString("\n") { (dir, pkg) -> "$dir\t$pkg" }
+            // One file kind per line: kind, target (tab-separated).
+            prefs[K.openDefaults] = next.openDefaults.entries.joinToString("\n") { (kind, target) -> "$kind\t$target" }
         }
     }
 
     /** Links [dir] to an installed app, or clears the link when [pkg] is null. */
+    /** Remembers (or with null forgets) the app a kind of file opens with. */
+    suspend fun setOpenDefault(kind: String, target: String?) = update { s ->
+        s.copy(openDefaults = if (target == null) s.openDefaults - kind else s.openDefaults + (kind to target))
+    }
+
     suspend fun setFolderApp(dir: String, pkg: String?) = update { s ->
         s.copy(folderApps = if (pkg == null) s.folderApps - dir else s.folderApps - dir + (dir to pkg))
     }
@@ -132,6 +142,10 @@ class SettingsRepository(private val context: Context) {
             val f = line.split('\t')
             if (f.size != 2 || f[0].isEmpty() || f[1].isEmpty()) null else f[0] to f[1]
         }.toMap(LinkedHashMap()),
+        openDefaults = this[K.openDefaults].splitLines().mapNotNull { line ->
+            val f = line.split('\t')
+            if (f.size != 2 || f[0].isEmpty() || f[1].isEmpty()) null else f[0] to f[1]
+        }.toMap(),
     )
 
     private fun String?.splitLines() = this?.split('\n')?.filter { it.isNotBlank() } ?: emptyList()

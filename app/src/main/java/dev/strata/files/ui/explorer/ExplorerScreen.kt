@@ -127,6 +127,8 @@ fun ExplorerScreen(
     onOpenSearch: (VfsPath) -> Unit,
     onShowTasks: () -> Unit,
     onOpenFile: (VfsEntry, OpenAs) -> Unit,
+    /** "Open as…" for one file: the host asks for a type, then shows the Open with sheet. */
+    onOpenAs: (VfsEntry) -> Unit = {},
     onAnalyze: (VfsPath) -> Unit,
     onGesture: () -> Unit,
     pageContent: @Composable (Tab, Modifier) -> Unit,
@@ -310,7 +312,6 @@ fun ExplorerScreen(
                     onDeleteForever = { confirmDelete = true },
                     onRename = { state.selectedEntries.singleOrNull()?.let { nameDialog = NameDialog.Rename(it.path) } },
                     onProperties = { propertiesFor = state.selectedEntries },
-                    onOpenWith = { withLocal(state.selectedEntries.take(1)) { FileOpener.open(context, it.single(), chooser = true) } },
                     onBookmark = { state.selectedEntries.singleOrNull()?.let { vm.toggleBookmark(it.path) }; vm.clearSelection() },
                     onNewTab = { state.selectedEntries.singleOrNull()?.let { vm.openInNewTab(it.path) } },
                     canExtract = insideArchive || !remoteDir && state.selectedEntries.singleOrNull()?.let { !it.isDirectory && ArchiveFormat.detect(it.name) != null } == true,
@@ -330,7 +331,7 @@ fun ExplorerScreen(
                         }
                         vm.clearSelection()
                     },
-                    onOpenAs = if (insideArchive) null else ({ how -> state.selectedEntries.singleOrNull()?.let { vm.clearSelection(); onOpenFile(it, how) } }),
+                    onOpenAs = if (insideArchive) null else ({ state.selectedEntries.singleOrNull()?.let { vm.clearSelection(); onOpenAs(it) } }),
                 )
                 state.clips.isNotEmpty() && pasteTarget(state.tab) != null -> Row(
                     Modifier.align(Alignment.BottomEnd),
