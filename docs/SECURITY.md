@@ -39,14 +39,22 @@ FTP password is never put in a code.
   person must confirm it matches before anything is sent, which defeats a machine in the middle. Data travels in
   AES-256-GCM frames (key per direction, counter nonces), so changed, replayed or reordered data stops the
   transfer. Received paths are sanitised and sizes enforced; failed files are deleted.
-  Once both people have accepted, a link that stays quiet for 30 s is treated as dropped and the transfer fails.
+  Once both people have accepted, a link that stays quiet for 30 s is treated as dropped and the transfer fails:
+  on the receiving side a read that waits that long, on the sending side writes that make no progress for that long
+  (the other phone stopped reading); the socket is then closed. Cancelling a transfer closes its socket at once.
 - FTP pairing: while the FTP server runs, it also advertises a pairing service (`_strataftp._tcp`) on the same Wi-Fi
   address. A phone running Strata connects to it, does the same X25519 exchange and 4-digit code as transfer (under
   its own protocol name), and the server phone's owner must tap Allow, and should do so only if both screens show
   the same code. Only then does the FTP login (port, user, session password) travel, inside the encrypted channel;
   the requesting phone saves it as a server with the password sealed like any other. Typing the code on the
   requesting phone alone would not be enough: a stranger's app sees the same code on its own leg, so approval
-  always happens on the server phone. The pairing service stops with the FTP server.
+  always happens on the server phone. The pairing service stops with the FTP server. The key exchange must finish
+  within 10 s; only the wait for the owner's answer gets the longer prompt time. The Allow dialog shows over any
+  screen, and a notification ("Allow X to connect?", no code or login in it) brings it up from the background.
+- Discovery on the local network: while Receive is open or the FTP server runs, the phone announces itself over
+  mDNS/NSD with its device name (Settings › About › Device name, else the model) and a random per-install id, so
+  anyone on that Wi-Fi can see the name. The id is a random UUID made on first use, not tied to the hardware or
+  account, and only tells phones with the same name apart; it changes after a reinstall.
 
 ## Credentials
 

@@ -227,7 +227,13 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
             val builtIn = kind.tapBuiltIns.firstOrNull()
             when {
                 remembered == AppTarget.BUILT_IN && builtIn != null -> { openFile(e, builtIn.openAs, snapshot); return }
-                remembered != null && AppTarget.fromId(remembered) != null -> { openExternally(e, AppTarget.fromId(remembered)!!, mime); return }
+                remembered != null && remembered != AppTarget.BUILT_IN -> {
+                    val app = AppTarget.fromId(remembered)
+                    if (app != null && FileOpener.resolves(context, app)) { openExternally(e, app, mime); return }
+                    // The remembered app was uninstalled (or the value is unusable): forget it and ask again.
+                    scope.launch { context.app.settings.setOpenDefault(category.name, null) }
+                    openRequest = OpenRequest(e, kind, mime, category); return
+                }
                 else -> { openRequest = OpenRequest(e, kind, mime, category); return }
             }
         }
@@ -414,7 +420,8 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
                             TabKind.HOME -> HomeScreen(
                                 onOpenFolder = ::browse,
                                 onOpenFile = { openFile(it) },
-                                onSearchCategory = { overlay = Overlay.Search(primary, setOf(it)) },
+                                // "Docs" covers PDFs too.
+                                onSearchCategory = { overlay = Overlay.Search(primary, if (it == FileCategory.DOCUMENT) setOf(FileCategory.DOCUMENT, FileCategory.PDF) else setOf(it)) },
                                 onSeeAllRecent = { explorer.openTab(TabKind.RECENT) },
                                 onTool = { tool ->
                                     when (tool) {

@@ -19,6 +19,7 @@ import dev.strata.files.badges.InstalledApps
 import dev.strata.files.badges.SystemFolder
 import dev.strata.files.badges.resolveBadge
 import dev.strata.files.storage.StorageRoots
+import dev.strata.files.util.PathNames
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.foundation.layout.Box
@@ -134,14 +135,25 @@ fun rememberFolderBadge(entry: VfsEntry, overrides: Map<String, String> = emptyM
     val path = entry.path.path
     val epoch = badgeEpoch.intValue
     val override = overrides[path.trimEnd('/')]
-    val badge by produceState<FolderBadge?>(null, path, override, epoch) {
+    val key = "$epoch|$path|$override"
+    // A row scrolling back in starts from the badge it had, instead of popping in again.
+    val cached = badgeCache.get(key)
+    val badge by produceState(cached?.badge, key) {
+        if (cached != null) return@produceState
         value = withContext(Dispatchers.IO) {
-            val root = StorageRoots.rootOf(context, entry.path)?.path?.path ?: return@withContext null
-            resolveBadge(path, root, InstalledApps.index(context), overrides)
-        }
+            // The volume list PathNames keeps; only a path it doesn't know asks StorageManager.
+            val root = PathNames.volumeRootOf(entry.path)?.path ?: StorageRoots.rootOf(context, entry.path)?.path?.path
+            root?.let { resolveBadge(path, it, InstalledApps.index(context), overrides) }
+        }.also { badgeCache.put(key, CachedBadge(it)) }
     }
     return badge
 }
+
+/** A resolved badge, null meaning "no badge" (LruCache can't hold nulls). */
+private class CachedBadge(val badge: FolderBadge?)
+
+/** Recently resolved folder badges, by epoch, path and app override. */
+private val badgeCache = android.util.LruCache<String, CachedBadge>(512)
 
 @Composable
 private fun FolderBadgeMark(badge: FolderBadge, size: Dp, modifier: Modifier) {

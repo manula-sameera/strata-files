@@ -35,6 +35,10 @@ object FileOpener {
         start(context, if (chooser) Intent.createChooser(intent, path.name) else intent)
     }
 
+    /** Whether [component] is still an installed, enabled activity (a remembered app may have been uninstalled). */
+    fun resolves(context: Context, component: android.content.ComponentName): Boolean =
+        runCatching { context.packageManager.getActivityInfo(component, 0).enabled }.getOrDefault(false)
+
     /** Opens a local file in one chosen app ([component]), as [mime]. */
     fun openWith(context: Context, path: VfsPath, component: android.content.ComponentName, mime: String) {
         val intent = Intent(Intent.ACTION_VIEW)

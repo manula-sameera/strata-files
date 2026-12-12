@@ -1,6 +1,7 @@
 package dev.strata.files.ui.settings
 
 import dev.strata.files.R
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import android.os.Build
 import androidx.compose.foundation.background
@@ -108,7 +109,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                 supportingContent = {
                     Text(
                         if (s.openDefaults.isEmpty()) stringResource(R.string.default_apps_none)
-                        else stringResource(R.string.default_apps_some, s.openDefaults.size),
+                        else pluralStringResource(R.plurals.default_apps_some, s.openDefaults.size, s.openDefaults.size),
                     )
                 },
                 modifier = Modifier.clickable(enabled = s.openDefaults.isNotEmpty()) {

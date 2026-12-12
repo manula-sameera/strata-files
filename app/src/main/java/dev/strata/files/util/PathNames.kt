@@ -8,6 +8,7 @@ import dev.strata.files.root.RootFileSystem
 import dev.strata.files.storage.RootKind
 import dev.strata.files.storage.StorageRoots
 import dev.strata.files.vfs.VfsPath
+import dev.strata.files.vfs.isAncestorOrSelfOf
 
 /** User-facing names for paths whose raw form is not readable (volume roots, archive roots). */
 object PathNames {
@@ -20,6 +21,10 @@ object PathNames {
         volumes = roots.associate { it.path to it.label }
         volumeKinds = roots.associate { it.path to it.kind }
     }
+
+    /** Root of the known storage volume holding [path] (from the cached volume list: no system call), or null. */
+    fun volumeRootOf(path: VfsPath): VfsPath? =
+        volumes.keys.filter { it.isAncestorOrSelfOf(path) }.maxByOrNull { it.path.length }
 
     /** The kind of storage volume whose root is exactly [path], or null when it is not a volume root. */
     fun volumeKind(path: VfsPath): RootKind? = volumeKinds[path]

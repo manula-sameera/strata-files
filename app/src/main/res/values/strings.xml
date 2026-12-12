@@ -83,7 +83,10 @@
     <string name="clipboard_note">Clips stay here until you paste or remove them.</string>
     <string name="clipboard_clear_all">Clear all</string>
     <string name="clipboard_paste_all">Paste all here</string>
-    <string name="clipboard_handle">Clipboard, %1$d items</string>
+    <plurals name="clipboard_handle">
+        <item quantity="one">Clipboard, %1$d item</item>
+        <item quantity="other">Clipboard, %1$d items</item>
+    </plurals>
     <string name="analyzer_all_files">All files</string>
     <string name="analyzer_all_files_meta">Folders by size, largest first</string>
     <string name="analyzer_this_folder">This folder %1$s</string>
@@ -139,7 +142,10 @@
     <string name="open_always">Always use this for %1$s files</string>
     <string name="default_apps">Default apps</string>
     <string name="default_apps_none">Every file asks which app to open it with</string>
-    <string name="default_apps_some">%1$d file types open without asking. Tap to reset.</string>
+    <plurals name="default_apps_some">
+        <item quantity="one">%1$d file type opens without asking. Tap to reset.</item>
+        <item quantity="other">%1$d file types open without asking. Tap to reset.</item>
+    </plurals>
     <string name="default_apps_cleared">Files will ask which app to use again</string>
     <string name="type_image">image</string>
     <string name="type_video">video</string>

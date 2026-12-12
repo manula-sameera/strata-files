@@ -122,9 +122,12 @@ class StorageAnalysis(private val vfs: Vfs, private val tasks: TaskManager, priv
         // Folders are the entries that are nodes in the tree; the rest are files with their own size.
         val folders = paths.filter { r.tree.find(it) != null }
         val files = entries.filter { it.path !in folders }.associate { it.path to it.size }
+        val tree = r.tree.without(folders, files)
         return s.copy(
             report = r.copy(
-                tree = r.tree.without(folders, files),
+                tree = tree,
+                totalFiles = r.totalFiles - (r.tree.files - tree.files),
+                totalBytes = r.totalBytes - (r.tree.bytes - tree.bytes),
                 largestFiles = r.largestFiles.filterNot { gone(it.path) },
                 junk = r.junk.filterNot { gone(it.entry.path) },
                 newFiles = r.newFiles.filterNot { gone(it.path) },

@@ -28,4 +28,11 @@ class ProgressGateTest {
         assertTrue(g.shouldEmit(1, p(10), 1_000))
         assertTrue(g.shouldEmit(2, p(10), 1_001))
     }
+
+    @Test fun aForgottenTaskStartsOver() {
+        val g = ProgressGate(100)
+        assertTrue(g.shouldEmit(1, p(10), 1_000))
+        g.forget(1)
+        assertTrue(g.shouldEmit(1, p(20), 1_010))
+    }
 }

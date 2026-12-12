@@ -63,7 +63,7 @@ import dev.strata.files.vfs.VfsPath
 @Composable
 fun ClipboardHandle(count: Int, onOpen: () -> Unit, modifier: Modifier = Modifier) {
     val threshold = with(LocalDensity.current) { 24.dp.toPx() }
-    val label = stringResource(R.string.clipboard_handle, count)
+    val label = pluralStringResource(R.plurals.clipboard_handle, count, count)
     Surface(
         color = MaterialTheme.colorScheme.primary,
         contentColor = MaterialTheme.colorScheme.onPrimary,

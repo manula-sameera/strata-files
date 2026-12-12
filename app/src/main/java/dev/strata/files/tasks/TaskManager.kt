@@ -101,6 +101,7 @@ class TaskManager(private val context: Context, private val scope: CoroutineScop
                 TaskState.FAILED to (e.message ?: e.javaClass.simpleName)
             }
             update(id) { it.copy(state = end.first, summary = end.second) }
+            progressGate.forget(id)
             _conflict.update { if (it?.taskId == id) null else it }
             synchronized(jobs) { jobs.remove(id) }
             _tasks.value.firstOrNull { it.id == id }?.let { _finished.tryEmit(it) }
@@ -156,4 +157,7 @@ class ProgressGate(private val intervalMs: Long) {
         last[id] = nowMs
         return true
     }
+
+    /** Drops a finished task's entry. */
+    fun forget(id: Long) { last.remove(id) }
 }

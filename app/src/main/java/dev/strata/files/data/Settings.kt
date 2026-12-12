@@ -39,7 +39,7 @@ data class AppSettings(
     val folderViews: Map<String, FolderView> = emptyMap(),
     /** Folders (paths) the user linked to an installed app: path to package name. */
     val folderApps: Map<String, String> = emptyMap(),
-    /** Remembered "always open with" per file kind (OpenKind name → "builtin" or package/activity). */
+    /** Remembered "always open with" per file type ([dev.strata.files.vfs.FileCategory] name → "builtin" or package/activity). */
     val openDefaults: Map<String, String> = emptyMap(),
 ) {
     fun sortFor(dir: String): SortOrder = folderViews[dir]?.sort ?: sort
@@ -104,12 +104,12 @@ class SettingsRepository(private val context: Context) {
         }
     }
 
-    /** Links [dir] to an installed app, or clears the link when [pkg] is null. */
-    /** Remembers (or with null forgets) the app a kind of file opens with. */
+    /** Remembers (or with null forgets) the app a file type opens with; [kind] is a FileCategory name. */
     suspend fun setOpenDefault(kind: String, target: String?) = update { s ->
         s.copy(openDefaults = if (target == null) s.openDefaults - kind else s.openDefaults + (kind to target))
     }
 
+    /** Links [dir] to an installed app, or clears the link when [pkg] is null. */
     suspend fun setFolderApp(dir: String, pkg: String?) = update { s ->
         s.copy(folderApps = if (pkg == null) s.folderApps - dir else s.folderApps - dir + (dir to pkg))
     }
