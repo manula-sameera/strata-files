@@ -148,6 +148,7 @@ fun ExplorerScreen(
     var linkAppFor by remember { mutableStateOf<VfsEntry?>(null) }
     var compressOpen by remember { mutableStateOf(false) }
     var viewDialog by remember { mutableStateOf(false) }
+    var batchRename by remember { mutableStateOf<List<VfsEntry>?>(null) }
     var cryptoDialog by remember { mutableStateOf<Boolean?>(null) } // true = encrypt
     val folderTab = state.tab.kind == TabKind.FOLDER
     val insideArchive = state.tab.dir.scheme == ArchiveFileSystem.SCHEME
@@ -316,6 +317,7 @@ fun ExplorerScreen(
                     onTrash = { confirmDelete = remoteDir },
                     onDeleteForever = { confirmDelete = true },
                     onRename = { state.selectedEntries.singleOrNull()?.let { nameDialog = NameDialog.Rename(it.path) } },
+                    onBatchRename = { batchRename = state.selectedEntries },
                     onProperties = { propertiesFor = state.selectedEntries },
                     onBookmark = { state.selectedEntries.singleOrNull()?.let { vm.toggleBookmark(it.path) }; vm.clearSelection() },
                     onNewTab = { state.selectedEntries.singleOrNull()?.let { vm.openInNewTab(it.path) } },
@@ -374,6 +376,15 @@ fun ExplorerScreen(
                 isFolder = { p -> known[p]?.isDirectory },
             )
         }
+    }
+
+    batchRename?.let { entries ->
+        BatchRenameDialog(
+            entries = entries,
+            vfs = vm.vfs,
+            onDismiss = { batchRename = null },
+            onRename = { plans -> batchRename = null; vm.batchRename(plans) },
+        )
     }
 
     ringtoneFor?.let { e ->

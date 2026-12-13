@@ -16,6 +16,8 @@ import dev.strata.files.data.FolderView
 import dev.strata.files.storage.StorageAccess
 import dev.strata.files.tasks.TaskKind
 import dev.strata.files.tasks.startDelete
+import dev.strata.files.tasks.startBatchRename
+import dev.strata.files.rename.RenamePlan
 import dev.strata.files.tasks.startDecrypt
 import dev.strata.files.tasks.startEncrypt
 import dev.strata.files.vfs.ConflictResolver
@@ -474,6 +476,14 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
         if (p.stat(target) != null) throw VfsException("“$fileName” already exists")
         val text = Playlists.writeM3u(songs.map { PlaylistItem(null, it.path, null) }, target)
         p.openOutput(target).use { it.write(text.toByteArray()) }
+    }
+
+    val vfs get() = c.vfs
+
+    /** Renames the ready plans of a batch rename as an undoable task. */
+    fun batchRename(plans: List<RenamePlan>) {
+        clearSelection()
+        c.startBatchRename(plans, onUndo = ::refreshAll)
     }
 
     fun rename(path: VfsPath, newName: String) = quick("Rename") { c.vfs.provider(path).rename(path, newName) }

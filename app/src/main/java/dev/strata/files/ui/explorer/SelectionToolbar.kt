@@ -66,6 +66,8 @@ fun SelectionToolbar(
     onTrash: () -> Unit,
     onDeleteForever: () -> Unit,
     onRename: () -> Unit,
+    /** Several items: rename them with a pattern. Null hides it. */
+    onBatchRename: (() -> Unit)? = null,
     onProperties: () -> Unit,
     onBookmark: () -> Unit,
     onNewTab: () -> Unit,
@@ -112,6 +114,9 @@ fun SelectionToolbar(
                                 DropdownMenuItem(text = { Text(stringResource(R.string.open_as)) }, leadingIcon = { Icon(Icons.AutoMirrored.Filled.OpenInNew, null) }, onClick = { more = false; onOpenAs() })
                             }
                         }
+                    }
+                    if (single == null && onBatchRename != null && !readOnly) {
+                        DropdownMenuItem(text = { Text("Rename…") }, leadingIcon = { Icon(Icons.Default.DriveFileRenameOutline, null) }, onClick = { more = false; onBatchRename() })
                     }
                     if (onLinkApp != null && !readOnly) {
                         DropdownMenuItem(text = { Text("Link to app…") }, leadingIcon = { Icon(Icons.Default.Link, null) }, onClick = { more = false; onLinkApp() })
