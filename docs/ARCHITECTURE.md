@@ -7,7 +7,7 @@ app ──> core:archive ──────────────> core:vfs
   ├──> core:analyzer, core:root, core:backup, core:crypto ──> core:vfs
   ├──> core:gesture, core:syntax, core:templates   (no dependency on core:vfs)
   ├──> net:smb / net:ftp / net:sftp / net:webdav ──> net:common ──> core:vfs
-  ├──> net:cloud, net:download, net:transfer ──> core:vfs
+  ├──> net:cloud, net:download, net:transfer, net:update ──> core:vfs
   ├──> server:http ──> core:vfs   (the stream server reads any provider)
   ├──> net:upnp                  (no dependency on core:vfs)
   └──> server:ftp                (no dependency on core:vfs)
@@ -22,6 +22,7 @@ app ──> core:archive ──────────────> core:vfs
   the phone.
 - **core:analyzer, core:root, core:backup, core:crypto, core:gesture** (Kotlin/JVM): the M3 tools, see "Tools" below.
 - **net:cloud, net:upnp, net:transfer, net:download** (Kotlin/JVM): the M4 engines, see "Cloud, cast, transfer" below.
+- **net:update** (Kotlin/JVM): self-update from GitHub releases, see "App updates" below.
 - **core:syntax, core:templates** (Kotlin/JVM): editor highlighting and blank office files, see "Viewers and
   editors (M5)" below.
 - **app** (Android): UI, services and Android-only parts (Keystore, NSD, connectivity, foreground services).
@@ -143,6 +144,22 @@ Everything that does not need Android APIs lives in a JVM module so it can be te
   in `downloads.json`, one task per download), `ui/downloads/DownloadsScreen`.
 - Video tools: `media/VideoEdits` (Media3 Transformer on the main looper, progress polling) and
   `ui/viewer/VideoEditScreen`.
+
+## App updates (`net:update`, `app/update`)
+
+- The app updates itself from the GitHub releases of `BuildConfig.UPDATE_REPO` (Gradle property `strata.update.repo`,
+  default `manula-sameera/strata-files`). The release workflow (`.github/workflows/release.yml`) attaches the signed
+  `strata-files-vX.Y.Z.apk` to the release of each `v*` tag; that is the whole publishing step.
+- `net:update`: `ReleaseUpdates.latest()` reads `GET /repos/{repo}/releases` without signing in and keeps the newest
+  release that is not a draft or pre-release, has a version tag (`v1.2.3`) and an APK served from the repository's own
+  release downloads (debug APKs ignored, `strata-files-*` preferred). `isNewer` compares dotted numbers.
+  `download()` refuses HTTPS-to-HTTP redirects, caps the size at 256 MiB and checks the size and the SHA-256
+  `digest` GitHub reports. A private repository answers 404, which reads as "no update": releases must be public.
+- App side: `update/AppUpdater` (in `AppContainer` as `updater`) checks once per start unless Settings › Updates ›
+  automatic check is off, downloads through `TaskManager` into `cacheDir/updates`, then requires the same package, a
+  higher `versionCode` and the same signing key (or a rotation of it) before opening the system installer through
+  the `.files` `FileProvider`. Every release must therefore raise `versionCode` and be signed with the release key.
+  `ui/update/UpdateUi`: the Home banner and the Settings rows.
 
 ## Viewers and editors (M5)
 
