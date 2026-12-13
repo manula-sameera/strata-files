@@ -271,3 +271,36 @@ Known gaps:
 - After a move into the analysed folder, junk and duplicates are not updated for the rescanned branch (a full
   rescan does that).
 - The View dialog and the Save to chips were built without design canvas artboards.
+
+## M8 — power tools and privacy (in progress)
+
+First batch, in order of priority. New screens are on the design canvas (page "v2", row "M8: power tools").
+
+- [ ] Batch rename (`core:rename`): pattern with `{name}`, `{ext}`, `{n}` counters (start, step, padding),
+      `{date}` / `{taken}` dates, find/replace (plain or regex), case changes and a new extension; a live
+      before → after preview that flags clashes and invalid names; runs as a task, renaming through a temporary
+      name so swaps (a → b, b → a) work
+- [ ] PDF viewer: Android `PdfRenderer`, page strip, pinch zoom, go to page; PDFs on servers and cloud drives open
+      through a cancellable download to the cache
+- [ ] Home-screen widgets (storage usage, bookmarked folders) and Quick Settings tiles (FTP server, share link)
+- [ ] App lock: fingerprint/face/device credential (`BiometricPrompt`) when the app opens and after a chosen time
+      in the background, with the window hidden from recents and screenshots while locked
+- [ ] Folder compare (`core:compare`) between any two backends: only left, only right, newer, different size,
+      same; copy chosen differences either way as one task
+- [ ] Tablet two-pane layout (already on the canvas)
+
+Later in M8 or M9:
+
+- Secure vault: a `vault://` provider of per-file AES-GCM files on top of `core:crypto`, so browsing, copy and search
+  work inside it; folder encryption
+- Two-way sync and mirror deletes for `core:backup` jobs, built on `core:compare`
+- Favourites, tags and colour labels keyed by `VfsPath` (work on network paths too); a Tags section on Home
+- More backends: S3-compatible (AWS, B2, R2, MinIO), pCloud, NFS; WebDAV Digest; Box chunked upload; Drive
+  shared drives
+- Media library views: photos by date and album, music by artist and album, videos with resume position
+- Viewers: Markdown preview, CSV/TSV table, EPUB, read-only SQLite browser, APK inspector; keep EXIF on crop
+- Automation rules (move/delete/sort by age, type or name on a schedule), a USB-plugged-in backup trigger and
+  watched folders (`FileObserver`)
+- Content search with an optional index; folder sizes in list rows from a cached scan; a terminal (`su` only in
+  root mode); a root-aware recycle bin
+- Transfer: resume, several receivers, Wi-Fi Direct; FTPS for the on-device server; an upload page for the HTTP share
