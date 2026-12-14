@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DriveFileRenameOutline
+import androidx.compose.material.icons.automirrored.filled.CompareArrows
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Share
@@ -68,6 +69,8 @@ fun SelectionToolbar(
     onRename: () -> Unit,
     /** Several items: rename them with a pattern. Null hides it. */
     onBatchRename: (() -> Unit)? = null,
+    /** One or two folders: compare them (with one, the user picks the other). Null hides it. */
+    onCompare: (() -> Unit)? = null,
     onProperties: () -> Unit,
     onBookmark: () -> Unit,
     onNewTab: () -> Unit,
@@ -117,6 +120,13 @@ fun SelectionToolbar(
                     }
                     if (single == null && onBatchRename != null && !readOnly) {
                         DropdownMenuItem(text = { Text("Rename…") }, leadingIcon = { Icon(Icons.Default.DriveFileRenameOutline, null) }, onClick = { more = false; onBatchRename() })
+                    }
+                    if (onCompare != null) {
+                        DropdownMenuItem(
+                            text = { Text(if (single == null) "Compare folders" else "Compare with…") },
+                            leadingIcon = { Icon(Icons.AutoMirrored.Filled.CompareArrows, null) },
+                            onClick = { more = false; onCompare() },
+                        )
                     }
                     if (onLinkApp != null && !readOnly) {
                         DropdownMenuItem(text = { Text("Link to app…") }, leadingIcon = { Icon(Icons.Default.Link, null) }, onClick = { more = false; onLinkApp() })

@@ -125,6 +125,7 @@ private sealed interface Overlay {
     data object Trash : Overlay
     data object Settings : Overlay
     data object AppLock : Overlay
+    data class Compare(val left: VfsPath, val right: VfsPath) : Overlay
     data class Images(val items: List<VfsEntry>, val index: Int) : Overlay
     data class Video(val items: List<VfsEntry>, val index: Int) : Overlay
     data class Audio(val queue: List<AudioTrack>?, val index: Int) : Overlay
@@ -390,6 +391,7 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
             is Overlay.Pdf -> PdfViewer(o.path, o.title, onBack = { overlay = null })
             Overlay.Trash -> TrashScreen(onBack = { overlay = null })
             Overlay.Settings -> SettingsScreen(onBack = { overlay = null }, onAppLock = { overlay = Overlay.AppLock })
+            is Overlay.Compare -> dev.strata.files.ui.compare.CompareScreen(o.left, o.right, onBack = { overlay = null })
             Overlay.AppLock -> dev.strata.files.ui.lock.AppLockScreen(onBack = { overlay = Overlay.Settings })
             Overlay.FtpServer -> FtpServerScreen(onBack = { overlay = null })
             Overlay.HttpShare -> HttpShareScreen(onBack = { overlay = null })
@@ -424,6 +426,7 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
                     onGesture = { overlay = Overlay.DrawGesture },
                     onCast = { castRequest = CastRequest(it) },
                     onSendToDevice = { overlay = Overlay.Transfer(it) },
+                    onCompare = { l, r -> overlay = Overlay.Compare(l, r) },
                     modifier = Modifier.padding(padding).consumeWindowInsets(padding),
                     pageContent = { tab, m, onSelectionActive ->
                         when (tab.kind) {

@@ -56,6 +56,11 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import dev.strata.files.ui.browser.FolderBrowser
+import dev.strata.files.app
+import dev.strata.files.ui.browser.BrowseMode
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -137,6 +142,7 @@ fun ExplorerScreen(
     modifier: Modifier = Modifier,
     onCast: (VfsEntry) -> Unit = {},
     onSendToDevice: (List<VfsPath>) -> Unit = {},
+    onCompare: (left: VfsPath, right: VfsPath) -> Unit = { _, _ -> },
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -148,6 +154,8 @@ fun ExplorerScreen(
     var linkAppFor by remember { mutableStateOf<VfsEntry?>(null) }
     var compressOpen by remember { mutableStateOf(false) }
     var viewDialog by remember { mutableStateOf(false) }
+    /** The left folder of a compare, waiting for the user to pick the right one. */
+    var compareFrom by remember { mutableStateOf<VfsPath?>(null) }
     var batchRename by remember { mutableStateOf<List<VfsEntry>?>(null) }
     var cryptoDialog by remember { mutableStateOf<Boolean?>(null) } // true = encrypt
     val folderTab = state.tab.kind == TabKind.FOLDER
@@ -318,6 +326,12 @@ fun ExplorerScreen(
                     onDeleteForever = { confirmDelete = true },
                     onRename = { state.selectedEntries.singleOrNull()?.let { nameDialog = NameDialog.Rename(it.path) } },
                     onBatchRename = { batchRename = state.selectedEntries },
+                    onCompare = state.selectedEntries.takeIf { sel -> !insideArchive && sel.size in 1..2 && sel.all { it.isDirectory } }?.let { sel ->
+                        {
+                            vm.clearSelection()
+                            if (sel.size == 2) onCompare(sel[0].path, sel[1].path) else compareFrom = sel[0].path
+                        }
+                    },
                     onProperties = { propertiesFor = state.selectedEntries },
                     onBookmark = { state.selectedEntries.singleOrNull()?.let { vm.toggleBookmark(it.path) }; vm.clearSelection() },
                     onNewTab = { state.selectedEntries.singleOrNull()?.let { vm.openInNewTab(it.path) } },
@@ -375,6 +389,23 @@ fun ExplorerScreen(
                 sizeOf = { p -> known[p]?.let { e -> if (e.isDirectory) null else e.size } },
                 isFolder = { p -> known[p]?.isDirectory },
             )
+        }
+    }
+
+    compareFrom?.let { from ->
+        Dialog(onDismissRequest = { compareFrom = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            Surface(Modifier.fillMaxSize()) {
+                FolderBrowser(
+                    title = "Compare “${from.name}” with",
+                    mode = BrowseMode.Folder,
+                    confirmLabel = "Compare",
+                    start = from.parent ?: from,
+                    // Saved servers, so a phone folder can be compared with one on a NAS.
+                    quickFolders = context.app.locations.locations.value.map { it.root },
+                    onCancel = { compareFrom = null },
+                    onConfirm = { folder, _ -> compareFrom = null; onCompare(from, folder) },
+                )
+            }
         }
     }
 
