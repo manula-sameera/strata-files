@@ -27,6 +27,7 @@ import androidx.compose.material.icons.automirrored.filled.TextSnippet
 import androidx.compose.material.icons.filled.Audiotrack
 import androidx.compose.material.icons.filled.DataObject
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
@@ -68,6 +69,7 @@ enum class OpenKind(val label: Int, val mime: String, val icon: ImageVector, val
     AUDIO(R.string.open_kind_audio, "audio/*", Icons.Default.Audiotrack, listOf(BuiltInViewer.MUSIC_PLAYER)),
     VIDEO(R.string.open_kind_video, "video/*", Icons.Default.Movie, listOf(BuiltInViewer.VIDEO_PLAYER)),
     IMAGE(R.string.open_kind_image, "image/*", Icons.Default.Image, listOf(BuiltInViewer.IMAGE_VIEWER)),
+    PDF(R.string.open_kind_pdf, "application/pdf", Icons.Default.PictureAsPdf, listOf(BuiltInViewer.PDF_VIEWER)),
     OTHER(R.string.open_kind_other, "*/*", Icons.AutoMirrored.Filled.InsertDriveFile, listOf(BuiltInViewer.HEX_VIEWER));
 
     /** Viewers offered on a plain tap: the hex viewer only makes sense when asked for through "Open as…". */
@@ -79,6 +81,7 @@ enum class OpenKind(val label: Int, val mime: String, val icon: ImageVector, val
             FileCategory.VIDEO -> VIDEO
             FileCategory.AUDIO -> AUDIO
             FileCategory.TEXT, FileCategory.CODE -> TEXT
+            FileCategory.PDF -> PDF
             else -> OTHER
         }
     }
@@ -91,6 +94,7 @@ enum class BuiltInViewer(val label: Int, val icon: ImageVector, val openAs: Open
     VIDEO_PLAYER(R.string.builtin_video_player, Icons.Default.Movie, OpenAs.VIDEO),
     IMAGE_VIEWER(R.string.builtin_image_viewer, Icons.Default.Image, OpenAs.IMAGE),
     HEX_VIEWER(R.string.builtin_hex_viewer, Icons.Default.DataObject, OpenAs.HEX),
+    PDF_VIEWER(R.string.builtin_pdf_viewer, Icons.Default.PictureAsPdf, OpenAs.PDF),
 }
 
 /** Another installed app that can view a file. [id] is what "always use" stores. */

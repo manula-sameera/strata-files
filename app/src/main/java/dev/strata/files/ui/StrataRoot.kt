@@ -95,6 +95,7 @@ import dev.strata.files.ui.open.AppTarget
 import dev.strata.files.ui.open.OpenAsDialog
 import dev.strata.files.ui.open.OpenKind
 import dev.strata.files.ui.open.OpenWithSheet
+import dev.strata.files.ui.viewer.PdfViewer
 
 sealed interface LaunchRequest {
     data object Tasks : LaunchRequest
@@ -105,7 +106,7 @@ sealed interface LaunchRequest {
 }
 
 /** How to open a file: DEFAULT asks (or uses the remembered choice); the others pick a built-in viewer. */
-enum class OpenAs { DEFAULT, TEXT, HEX, IMAGE, VIDEO, AUDIO }
+enum class OpenAs { DEFAULT, TEXT, HEX, IMAGE, VIDEO, AUDIO, PDF }
 
 /** A file waiting for the user to pick a viewer or app in the Open with sheet. */
 private data class OpenRequest(
@@ -126,6 +127,7 @@ private sealed interface Overlay {
     data class Audio(val queue: List<AudioTrack>?, val index: Int) : Overlay
     data class Editor(val path: VfsPath, val readOnly: Boolean = false) : Overlay
     data class Hex(val path: VfsPath) : Overlay
+    data class Pdf(val path: VfsPath, val title: String) : Overlay
     data object FtpServer : Overlay
     data object HttpShare : Overlay
     data object Apps : Overlay
@@ -282,6 +284,7 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
         overlay = when (how) {
             OpenAs.TEXT -> Overlay.Editor(e.path, readOnly = snapshot)
             OpenAs.HEX -> Overlay.Hex(e.path)
+            OpenAs.PDF -> Overlay.Pdf(e.path, e.name)
             OpenAs.IMAGE -> siblings(FileCategory.IMAGE).let { (l, i) -> Overlay.Images(l, i) }
             OpenAs.VIDEO -> siblings(FileCategory.VIDEO).let { (l, i) -> Overlay.Video(l, i) }
             OpenAs.AUDIO -> siblings(FileCategory.AUDIO).let { (l, i) -> Overlay.Audio(l.map(AudioTrack::of), i) }
@@ -290,6 +293,7 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
                 FileCategory.VIDEO -> siblings(FileCategory.VIDEO).let { (l, i) -> Overlay.Video(l, i) }
                 FileCategory.AUDIO -> siblings(FileCategory.AUDIO).let { (l, i) -> Overlay.Audio(l.map(AudioTrack::of), i) }
                 FileCategory.TEXT, FileCategory.CODE -> Overlay.Editor(e.path, readOnly = snapshot)
+                FileCategory.PDF -> Overlay.Pdf(e.path, e.name)
                 else -> { FileOpener.open(context, e.path); null }
             }
         }
@@ -379,6 +383,7 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
             is Overlay.Audio -> AudioPlayerScreen(o.queue, o.index, onBack = { overlay = null })
             is Overlay.Editor -> TextEditor(o.path, o.readOnly, onBack = { overlay = null }, onOpenHex = { overlay = Overlay.Hex(o.path) })
             is Overlay.Hex -> HexViewer(o.path, onBack = { overlay = null })
+            is Overlay.Pdf -> PdfViewer(o.path, o.title, onBack = { overlay = null })
             Overlay.Trash -> TrashScreen(onBack = { overlay = null })
             Overlay.Settings -> SettingsScreen(onBack = { overlay = null })
             Overlay.FtpServer -> FtpServerScreen(onBack = { overlay = null })
