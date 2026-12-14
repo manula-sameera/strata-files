@@ -75,8 +75,6 @@ import dev.strata.files.util.FileOpener
 import dev.strata.files.vfs.VfsPath
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -141,18 +139,36 @@ private class PdfDocument(file: File) : AutoCloseable {
     }
 }
 
+private class PdfHandle {
+    private var doc: PdfDocument? = null
+    private var disposed = false
+
+    @Synchronized fun adopt(d: PdfDocument) {
+        if (disposed) closeLater(d) else doc = d
+    }
+
+    @Synchronized fun dispose() {
+        disposed = true
+        doc?.let(::closeLater)
+        doc = null
+    }
+
+    // close() waits for a page being rendered: keep that off the main thread.
+    private fun closeLater(d: PdfDocument) = Thread { d.close() }.start()
+}
+
 /** Built-in PDF viewer (design canvas: "PDF viewer"): pages in a column, pinch to zoom, a page strip and Go to page. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PdfViewer(path: VfsPath, title: String = path.name, onBack: () -> Unit) {
     val context = LocalContext.current
-    val opened by produceState<Result<PdfDocument>?>(null, path) {
-        // Not cancellable, so a viewer closed while the file opens still gets to close it.
-        val r = withContext(Dispatchers.IO + NonCancellable) { runCatching { PdfDocument(File(path.path)) } }
-        if (isActive) value = r else r.getOrNull()?.close()
+    // Owns the open document, so it is closed even when the viewer goes away while the file is still opening.
+    val handle = remember(path) { PdfHandle() }
+    DisposableEffect(handle) { onDispose { handle.dispose() } }
+    val opened by produceState<Result<PdfDocument>?>(null, handle) {
+        value = withContext(Dispatchers.IO) { runCatching { PdfDocument(File(path.path)) }.also { r -> r.getOrNull()?.let(handle::adopt) } }
     }
     val doc = opened?.getOrNull()
-    DisposableEffect(doc) { onDispose { doc?.let { d -> Thread { d.close() }.start() } } }
 
     val list = rememberLazyListState()
     val strip = rememberLazyListState()
