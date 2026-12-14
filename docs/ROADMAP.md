@@ -272,22 +272,54 @@ Known gaps:
   rescan does that).
 - The View dialog and the Save to chips were built without design canvas artboards.
 
-## M8 — power tools and privacy (in progress)
+## M8 — power tools and privacy (first batch done, build- and lint-checked; not yet run on a phone)
 
-First batch, in order of priority. New screens are on the design canvas (page "v2", row "M8: power tools").
+First batch. New screens are on the design canvas (page "v2", row "M8: power tools and privacy").
 
-- [ ] Batch rename (`core:rename`): pattern with `{name}`, `{ext}`, `{n}` counters (start, step, padding),
-      `{date}` / `{taken}` dates, find/replace (plain or regex), case changes and a new extension; a live
-      before → after preview that flags clashes and invalid names; runs as a task, renaming through a temporary
-      name so swaps (a → b, b → a) work
-- [ ] PDF viewer: Android `PdfRenderer`, page strip, pinch zoom, go to page; PDFs on servers and cloud drives open
-      through a cancellable download to the cache
-- [ ] Home-screen widgets (storage usage, bookmarked folders) and Quick Settings tiles (FTP server, share link)
-- [ ] App lock: fingerprint/face/device credential (`BiometricPrompt`) when the app opens and after a chosen time
-      in the background, with the window hidden from recents and screenshots while locked
-- [ ] Folder compare (`core:compare`) between any two backends: only left, only right, newer, different size,
-      same; copy chosen differences either way as one task
-- [ ] Tablet two-pane layout (already on the canvas)
+- [x] Batch rename (`core:rename`): select several items, More › Rename…. Pattern with `{name}`, `{ext}`,
+      `{parent}`, `{n}`/`{n:3}` counters (start, step), `{date}`/`{taken}` with an optional pattern (date taken from
+      EXIF or video metadata for local files), find/replace (plain or regex with `$1` groups, match case), case
+      changes, keep/lowercase/remove/change the extension. The preview flags items that would get the same name,
+      names already in the folder (and chains of them), and names shared storage refuses; only ready items are
+      renamed, as an undoable task. Swaps, cycles and case-only renames go through temporary names
+- [x] PDF viewer: tapping a PDF offers Strata's PDF viewer first (Open with, "Always use", Open as › PDF).
+      `PdfRenderer` on one IO thread, pages rendered at 1×/2×/3× as the zoom settles, an LRU page cache, pinch and
+      double-tap zoom, a page strip, page counter and Go to page; share and open in another app. PDFs on servers,
+      cloud drives and in archives open from a downloaded copy
+- [x] Quick Settings tiles for the FTP server and the share link (unlock first; the address as subtitle, never the
+      password); when a server can't start the tile opens its screen. Storage widget (each volume's used/total,
+      tap opens it) and Folders widget (up to eight bookmarks); both follow Material You colours on Android 12+
+- [x] App lock (Settings › Privacy › App lock): fingerprint, face or the screen lock through `BiometricPrompt`
+      (confirm-credential screen on Android 8–9); lock again at once, after 30 s, 1 min or 5 min; hide content in
+      recent apps; also lock pickers and Save to. Turning it on or off asks first. See SECURITY.md
+- [x] Folder compare (`core:compare`): select one folder (then pick the other, saved servers offered) or two,
+      More › Compare. Only left, only right, newer, different size, file vs folder, same; optional content check
+      (SHA-256) for files of the same size and different times; checkboxes and Copy to left / right as one task
+      that keeps the folder structure (as spelled on the target side) and the files' times on local storage;
+      the folders are compared again when the copy ends
+- [x] Two panes on wide screens (840 dp and up, tablets and unfolded phones): a second folder pane next to the
+      active tab with up, swap and close, More › Two panes to bring it back, and Copy / Move to other pane in the
+      selection menu
+
+Tests: `:core:rename:test` (fields, counters, regex, case, extensions, bad rules, clash chains, swaps and cycles on
+disk, undo, partial failures) and `:core:compare:test` (every kind of difference, case-insensitive matching,
+content check, nested folders refused, copy both ways, target-side folder spelling).
+
+Known gaps:
+- Nothing in M8 has run on a phone or tablet yet: the PDF viewer, tiles, widgets, biometric prompt and the two-pane
+  layout are build- and lint-checked only.
+- Batch rename: no "undo" after the task list is cleared; dates taken only for local photos and videos; rules
+  aren't remembered between uses.
+- PDF: no text search or selection, no password-protected PDFs (`PdfRenderer` can't open them before Android 15),
+  no annotations; very large pages are capped at 4096 px wide.
+- Widgets: the storage widget refreshes every 30 min and after tasks, not on every change; no widget configuration.
+- App lock: a privacy screen, not encryption; screens opened over the lock are rebuilt after unlocking (tabs and
+  folders stay, open viewers close).
+- Compare: copies over servers don't keep file times (no backend but local sets them), so those files show as newer
+  on the next compare; no delete of extra files (mirror) yet; a case-only name difference on case-sensitive storage
+  copies a second file.
+- Two panes: no drag and drop between panes (the canvas shows it), the second pane can't select items itself, and
+  the tablet artboard's navigation rail is not built (tabs stay at the top as on phones).
 
 Later in M8 or M9:
 
