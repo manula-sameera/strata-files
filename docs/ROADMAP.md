@@ -194,7 +194,7 @@ Known gaps:
   FTP drops its pooled connection whenever a player stops reading mid-file (every seek).
 - Highlighting is lexical only (no semantic colours, no folding or auto-indent); multi-line constructs inside
   Markdown (HTML blocks, setext headings) are not coloured. The editor still uses `TextFieldValue`.
-- Crops over 16 MP are saved at half resolution or less; saved images drop EXIF data (date, GPS, camera).
+- Crops over 16 MP are saved at half resolution or less; saved images dropped EXIF data until M9.
   GIF and BMP are decoded whole and saved as JPEG.
 - Playlists don't follow `#EXTINF` attributes, nested playlists or XSPF; "Make a playlist" can't add to an
   existing one.
