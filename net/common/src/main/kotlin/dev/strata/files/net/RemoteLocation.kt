@@ -8,6 +8,7 @@ enum class Protocol(val scheme: String, val defaultPort: Int, val label: String)
     FTP("ftp", 21, "FTP"),
     SFTP("sftp", 22, "SFTP"),
     WEBDAV("webdav", 443, "WebDAV"),
+    S3("s3", 443, "S3"),
     ;
 
     companion object {
@@ -44,7 +45,12 @@ data class RemoteLocation(
     val ftpPassive: Boolean = true,
     /** FTP control connection character set. */
     val ftpEncoding: String = "UTF-8",
+    /** HTTPS for WebDAV and S3 (plain HTTP only for servers on the local network). */
     val webdavHttps: Boolean = true,
+    /** S3 signing region, e.g. `us-east-1`; `auto` for Cloudflare R2. */
+    val s3Region: String = "us-east-1",
+    /** S3 path-style addresses (`host/bucket/key`) instead of `bucket.host/key`; MinIO and most self-hosted servers. */
+    val s3PathStyle: Boolean = false,
     /** Pinned SSH host key fingerprint (`SHA256:...`), set once the user accepts it. */
     val sshHostKey: String? = null,
     /** Pinned TLS certificate fingerprint for a certificate the system does not trust (self-signed NAS). */
@@ -53,7 +59,7 @@ data class RemoteLocation(
     val effectivePort: Int get() = when {
         port in 1..65535 -> port
         protocol == Protocol.FTP && ftpSecurity == FtpSecurity.IMPLICIT -> 990
-        protocol == Protocol.WEBDAV && !webdavHttps -> 80
+        (protocol == Protocol.WEBDAV || protocol == Protocol.S3) && !webdavHttps -> 80
         else -> protocol.defaultPort
     }
 

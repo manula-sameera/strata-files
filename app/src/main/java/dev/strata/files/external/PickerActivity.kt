@@ -38,6 +38,7 @@ class PickerActivity : ComponentActivity() {
         setContent {
             val settings by app.settings.settings.collectAsStateWithLifecycle(AppSettings())
             StrataTheme(mode = settings.themeMode, dynamic = settings.dynamicColor, accent = settings.accent) {
+              dev.strata.files.ui.lock.AppLockGate(picker = true) {
                 FolderBrowser(
                     title = if (multiple) "Choose files" else "Choose a file",
                     mode = BrowseMode.Files(multiple, mimeFilter),
@@ -54,6 +55,7 @@ class PickerActivity : ComponentActivity() {
                         finish()
                     },
                 )
+              }
             }
         }
     }

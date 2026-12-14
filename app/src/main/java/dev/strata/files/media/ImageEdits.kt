@@ -147,11 +147,41 @@ object ImageEdits {
         }
         try {
             output.outputStream().use { if (!result.compress(format, 95, it)) throw IOException("Couldn't save the image") }
+            // The copy keeps when, where and with what the photo was taken; its pixels are already upright.
+            keepExif(src.file, output)
         } catch (e: Exception) {
             output.delete()
             throw e
         } finally {
             result.recycle()
+        }
+    }
+
+    /** EXIF tags copied from the original to an edited copy: dates, camera, exposure, location, author. */
+    private val KEPT_TAGS = listOf(
+        ExifInterface.TAG_DATETIME, ExifInterface.TAG_DATETIME_ORIGINAL, ExifInterface.TAG_DATETIME_DIGITIZED,
+        "OffsetTime", "OffsetTimeOriginal", "OffsetTimeDigitized",
+        ExifInterface.TAG_SUBSEC_TIME, ExifInterface.TAG_SUBSEC_TIME_ORIGINAL, ExifInterface.TAG_SUBSEC_TIME_DIGITIZED,
+        ExifInterface.TAG_MAKE, ExifInterface.TAG_MODEL, "LensMake", "LensModel",
+        ExifInterface.TAG_F_NUMBER, ExifInterface.TAG_EXPOSURE_TIME, ExifInterface.TAG_ISO_SPEED_RATINGS,
+        ExifInterface.TAG_FOCAL_LENGTH, ExifInterface.TAG_FOCAL_LENGTH_IN_35MM_FILM, ExifInterface.TAG_FLASH,
+        ExifInterface.TAG_WHITE_BALANCE, ExifInterface.TAG_EXPOSURE_BIAS_VALUE,
+        ExifInterface.TAG_GPS_LATITUDE, ExifInterface.TAG_GPS_LATITUDE_REF, ExifInterface.TAG_GPS_LONGITUDE,
+        ExifInterface.TAG_GPS_LONGITUDE_REF, ExifInterface.TAG_GPS_ALTITUDE, ExifInterface.TAG_GPS_ALTITUDE_REF,
+        ExifInterface.TAG_GPS_TIMESTAMP, ExifInterface.TAG_GPS_DATESTAMP,
+        ExifInterface.TAG_ARTIST, ExifInterface.TAG_COPYRIGHT, ExifInterface.TAG_IMAGE_DESCRIPTION, ExifInterface.TAG_USER_COMMENT,
+    )
+
+    /** Best effort: formats ExifInterface can't write (or originals without EXIF) are left as they are. */
+    private fun keepExif(from: File, to: File) {
+        runCatching {
+            val src = ExifInterface(from.path)
+            val dst = ExifInterface(to.path)
+            var any = false
+            for (tag in KEPT_TAGS) src.getAttribute(tag)?.let { dst.setAttribute(tag, it); any = true }
+            if (!any) return
+            dst.setAttribute(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL.toString())
+            dst.saveAttributes()
         }
     }
 

@@ -65,7 +65,7 @@ object Shortcuts {
             .build()
     }
 
-    private fun openFolderIntent(context: Context, folder: VfsPath) = Intent(context, MainActivity::class.java)
+    fun openFolderIntent(context: Context, folder: VfsPath) = Intent(context, MainActivity::class.java)
         .setAction(MainActivity.ACTION_OPEN_FOLDER)
         .putExtra(MainActivity.EXTRA_PATH, folder.toString())
         .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)

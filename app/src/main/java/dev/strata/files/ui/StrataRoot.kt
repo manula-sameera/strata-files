@@ -95,17 +95,20 @@ import dev.strata.files.ui.open.AppTarget
 import dev.strata.files.ui.open.OpenAsDialog
 import dev.strata.files.ui.open.OpenKind
 import dev.strata.files.ui.open.OpenWithSheet
+import dev.strata.files.ui.viewer.PdfViewer
 
 sealed interface LaunchRequest {
     data object Tasks : LaunchRequest
     data object Player : LaunchRequest
     data class OpenFolder(val path: VfsPath) : LaunchRequest
+    /** From a Quick Settings tile whose server could not start. */
+    data class Server(val kind: dev.strata.files.server.ServerKind) : LaunchRequest
     /** A file handed to us by another app (VIEW intent). */
     data class ViewUri(val uri: android.net.Uri, val mime: String?) : LaunchRequest
 }
 
 /** How to open a file: DEFAULT asks (or uses the remembered choice); the others pick a built-in viewer. */
-enum class OpenAs { DEFAULT, TEXT, HEX, IMAGE, VIDEO, AUDIO }
+enum class OpenAs { DEFAULT, TEXT, HEX, IMAGE, VIDEO, AUDIO, PDF }
 
 /** A file waiting for the user to pick a viewer or app in the Open with sheet. */
 private data class OpenRequest(
@@ -121,11 +124,17 @@ private sealed interface Overlay {
     data class Search(val root: VfsPath, val categories: Set<FileCategory> = emptySet()) : Overlay
     data object Trash : Overlay
     data object Settings : Overlay
+    data object AppLock : Overlay
+    data object Vaults : Overlay
+    data class Apk(val entry: VfsEntry) : Overlay
+    data class Label(val color: dev.strata.files.data.LabelColor?) : Overlay
+    data class Compare(val left: VfsPath, val right: VfsPath) : Overlay
     data class Images(val items: List<VfsEntry>, val index: Int) : Overlay
     data class Video(val items: List<VfsEntry>, val index: Int) : Overlay
     data class Audio(val queue: List<AudioTrack>?, val index: Int) : Overlay
     data class Editor(val path: VfsPath, val readOnly: Boolean = false) : Overlay
     data class Hex(val path: VfsPath) : Overlay
+    data class Pdf(val path: VfsPath, val title: String) : Overlay
     data object FtpServer : Overlay
     data object HttpShare : Overlay
     data object Apps : Overlay
@@ -282,6 +291,7 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
         overlay = when (how) {
             OpenAs.TEXT -> Overlay.Editor(e.path, readOnly = snapshot)
             OpenAs.HEX -> Overlay.Hex(e.path)
+            OpenAs.PDF -> Overlay.Pdf(e.path, e.name)
             OpenAs.IMAGE -> siblings(FileCategory.IMAGE).let { (l, i) -> Overlay.Images(l, i) }
             OpenAs.VIDEO -> siblings(FileCategory.VIDEO).let { (l, i) -> Overlay.Video(l, i) }
             OpenAs.AUDIO -> siblings(FileCategory.AUDIO).let { (l, i) -> Overlay.Audio(l.map(AudioTrack::of), i) }
@@ -290,6 +300,9 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
                 FileCategory.VIDEO -> siblings(FileCategory.VIDEO).let { (l, i) -> Overlay.Video(l, i) }
                 FileCategory.AUDIO -> siblings(FileCategory.AUDIO).let { (l, i) -> Overlay.Audio(l.map(AudioTrack::of), i) }
                 FileCategory.TEXT, FileCategory.CODE -> Overlay.Editor(e.path, readOnly = snapshot)
+                FileCategory.PDF -> Overlay.Pdf(e.path, e.name)
+                // A single APK shows its details first; Install there hands it to the system installer.
+                FileCategory.APK -> if (e.name.endsWith(".apk", ignoreCase = true)) Overlay.Apk(e) else { FileOpener.open(context, e.path); null }
                 else -> { FileOpener.open(context, e.path); null }
             }
         }
@@ -321,6 +334,7 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
             LaunchRequest.Tasks -> showTasks = true
             LaunchRequest.Player -> overlay = Overlay.Audio(null, 0)
             is LaunchRequest.OpenFolder -> browse(r.path)
+            is LaunchRequest.Server -> overlay = if (r.kind == dev.strata.files.server.ServerKind.FTP) Overlay.FtpServer else Overlay.HttpShare
             is LaunchRequest.ViewUri -> {
                 val local = withContext(Dispatchers.IO) { runCatching { IncomingFiles.toLocal(context, r.uri) }.getOrNull() }
                 if (local == null) {
@@ -379,8 +393,14 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
             is Overlay.Audio -> AudioPlayerScreen(o.queue, o.index, onBack = { overlay = null })
             is Overlay.Editor -> TextEditor(o.path, o.readOnly, onBack = { overlay = null }, onOpenHex = { overlay = Overlay.Hex(o.path) })
             is Overlay.Hex -> HexViewer(o.path, onBack = { overlay = null })
+            is Overlay.Pdf -> PdfViewer(o.path, o.title, onBack = { overlay = null })
             Overlay.Trash -> TrashScreen(onBack = { overlay = null })
-            Overlay.Settings -> SettingsScreen(onBack = { overlay = null })
+            Overlay.Settings -> SettingsScreen(onBack = { overlay = null }, onAppLock = { overlay = Overlay.AppLock })
+            is Overlay.Compare -> dev.strata.files.ui.compare.CompareScreen(o.left, o.right, onBack = { overlay = null })
+            is Overlay.Label -> dev.strata.files.ui.labels.LabelScreen(o.color, onBack = { overlay = null }, onOpenFolder = { overlay = null; browse(it) }, onOpenFile = { openFile(it) })
+            is Overlay.Apk -> dev.strata.files.ui.apps.ApkInspectorScreen(o.entry, onBack = { overlay = null })
+            Overlay.Vaults -> dev.strata.files.ui.vault.VaultsScreen(onBack = { overlay = null }, onOpen = { overlay = null; browse(it) })
+            Overlay.AppLock -> dev.strata.files.ui.lock.AppLockScreen(onBack = { overlay = Overlay.Settings })
             Overlay.FtpServer -> FtpServerScreen(onBack = { overlay = null })
             Overlay.HttpShare -> HttpShareScreen(onBack = { overlay = null })
             Overlay.Apps -> AppManagerScreen(onBack = { overlay = null })
@@ -414,6 +434,7 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
                     onGesture = { overlay = Overlay.DrawGesture },
                     onCast = { castRequest = CastRequest(it) },
                     onSendToDevice = { overlay = Overlay.Transfer(it) },
+                    onCompare = { l, r -> overlay = Overlay.Compare(l, r) },
                     modifier = Modifier.padding(padding).consumeWindowInsets(padding),
                     pageContent = { tab, m, onSelectionActive ->
                         when (tab.kind) {
@@ -423,6 +444,7 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
                                 // "Docs" covers PDFs too.
                                 onSearchCategory = { overlay = Overlay.Search(primary, if (it == FileCategory.DOCUMENT) setOf(FileCategory.DOCUMENT, FileCategory.PDF) else setOf(it)) },
                                 onSeeAllRecent = { explorer.openTab(TabKind.RECENT) },
+                                onOpenLabel = { overlay = Overlay.Label(it) },
                                 onTool = { tool ->
                                     when (tool) {
                                         HomeTool.ANALYZER -> analyze(primary)
@@ -467,6 +489,7 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
                                 onDownloads = { overlay = Overlay.Downloads },
                                 onCast = { castRequest = CastRequest(null) },
                                 onTransfer = { overlay = Overlay.Transfer(emptyList()) },
+                                onVaults = { overlay = Overlay.Vaults },
                                 modifier = m,
                             )
                             TabKind.ANALYZER -> Box(m) {

@@ -54,3 +54,48 @@ wiped; it becomes unreachable once the dialog closes.
 
 A wrong password is reported as "Wrong password, or the file is damaged" (the first chunk fails to authenticate)
 and leaves no partial output file.
+
+# Vaults (`core:vault`, M9)
+
+A vault is a folder on any backend whose file names and contents are encrypted under one password. The code is
+`core/vault/src/main/kotlin/dev/strata/files/vault/VaultFormat.kt`; `VaultTest` covers round trips at chunk edges,
+offset reads, tampering, truncation, chunk swaps, wrong passwords and password changes.
+
+## Key file `vault.strata` (86 bytes)
+
+| Offset | Size | Field |
+|-------:|-----:|-------|
+| 0 | 4 | Magic `SFVK` |
+| 4 | 1 | Version `1` |
+| 5 | 1 | Key derivation `1` = PBKDF2-HMAC-SHA256 (same accepted range as `.senc`, written as 600,000) |
+| 6 | 4 | Iterations |
+| 10 | 16 | Salt |
+| 26 | 12 | Nonce |
+| 38 | 48 | The 32-byte master key, AES-256-GCM under the password key, with bytes 0–25 as associated data |
+
+Changing the password rewrites only this file. The master key never leaves memory unwrapped; three keys are derived
+from it with HMAC-SHA256 over fixed labels: one for contents, one for names, one for name nonces.
+
+## Names
+
+Each path segment is stored as lowercase base32 (RFC 4648 alphabet, no padding) of `nonce ‖ AES-256-GCM(name)`,
+where the 12-byte nonce is the first bytes of HMAC-SHA256(name-nonce key, UTF-8 name) and the associated data is
+the label `strata-vault name v1`. The same name therefore always gets the same stored name (a synthetic-IV
+construction), so a path maps to its stored path without listing folders, and different names never share a nonce.
+What this shows to someone holding the folder: the tree's shape, file sizes (rounded to chunks plus 29 bytes),
+times, and that two items in different folders have the same name. Names are limited to 131 UTF-8 bytes so stored
+names stay within 255 characters. Lowercase base32 keeps distinct names distinct on case-insensitive storage.
+
+## Contents
+
+A stored file is a 13-byte header (`SFVF`, version `1`, an 8-byte random nonce prefix) and chunks of 64 KiB of
+plaintext, each AES-256-GCM under the contents key with nonce = prefix ‖ chunk index (4 bytes) and associated data
+= header ‖ chunk index ‖ final flag, exactly as in `.senc`. A file whose size is a multiple of 64 KiB ends with a
+full final chunk; an empty file is one empty final chunk. The plaintext size follows from the stored size, and a
+read can start at any chunk, which is how videos in a vault stream and seek.
+
+## In the app
+
+Unlocked keys live only in `VaultFileSystem` in memory and are wiped when a vault is locked, when the app lock
+locks, and after five minutes with the app in the background. Files opened in other apps or in viewers that need a
+file get a decrypted copy in the app's private cache, deleted when the vault locks.

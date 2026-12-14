@@ -43,7 +43,7 @@ class BackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker
             val state = c.backups.loadState(id)
             var last = 0L
             try {
-                val r = BackupEngine(c.vfs).run(job.sources, job.target, state) { p ->
+                val r = BackupEngine(c.vfs).run(job.sources, job.target, state, job.mode) { p ->
                     val now = System.nanoTime()
                     if (now - last > 1_000_000_000L) {
                         last = now
@@ -57,6 +57,10 @@ class BackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                     else -> RunStatus.FAILED
                 }
                 val msg = r.failures.firstOrNull()?.let { (k, e) -> "${r.failures.size} failed, e.g. ${k.substringAfterLast('/')}: $e" }
+                    ?: listOfNotNull(
+                        r.deleted.takeIf { it > 0 }?.let { "$it removed from the target" },
+                        r.copiedBack.takeIf { it > 0 }?.let { "$it copied back" },
+                    ).joinToString(" · ").ifEmpty { null }
                 c.backups.record(BackupRun(id, started, System.currentTimeMillis(), status, r.copied, r.unchanged, r.bytesCopied, msg))
                 if (status != RunStatus.OK) notifyFailure(job, msg)
                 Result.success()

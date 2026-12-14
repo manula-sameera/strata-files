@@ -131,12 +131,14 @@
     <string name="open_kind_audio">Audio</string>
     <string name="open_kind_video">Video</string>
     <string name="open_kind_image">Image</string>
+    <string name="open_kind_pdf">PDF</string>
     <string name="open_kind_other">Other</string>
     <string name="builtin_text_editor">Text editor</string>
     <string name="builtin_music_player">Music player</string>
     <string name="builtin_video_player">Video player</string>
     <string name="builtin_image_viewer">Image viewer</string>
     <string name="builtin_hex_viewer">Hex viewer</string>
+    <string name="builtin_pdf_viewer">PDF viewer</string>
     <string name="builtin_subtitle">Built into Strata</string>
     <string name="open_no_apps">No other app on this phone opens this type.</string>
     <string name="open_always">Always use this for %1$s files</string>
@@ -157,6 +159,14 @@
     <string name="type_archive">archive</string>
     <string name="type_apk">APK</string>
     <string name="type_other">similar</string>
+    <string name="widget_storage_label">Storage</string>
+    <string name="widget_storage_description">Used and free space on each storage volume</string>
+    <string name="widget_folders_label">Folders</string>
+    <string name="widget_folders_description">Your bookmarked folders, one tap away</string>
+    <string name="widget_folders_empty">Bookmark folders in Strata Files to see them here</string>
+    <string name="widget_used_of">%1$s of %2$s</string>
+    <string name="tile_ftp_server">FTP server</string>
+    <string name="tile_share_link">Share link</string>
     <!-- App updates (GitHub releases) -->
     <string name="update_header">Updates</string>
     <string name="update_auto">Check for updates automatically</string>

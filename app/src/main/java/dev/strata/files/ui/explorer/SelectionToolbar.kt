@@ -21,6 +21,8 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DriveFileRenameOutline
+import androidx.compose.material.icons.automirrored.filled.Label
+import androidx.compose.material.icons.automirrored.filled.CompareArrows
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Share
@@ -66,6 +68,15 @@ fun SelectionToolbar(
     onTrash: () -> Unit,
     onDeleteForever: () -> Unit,
     onRename: () -> Unit,
+    /** Several items: rename them with a pattern. Null hides it. */
+    onBatchRename: (() -> Unit)? = null,
+    /** Colour labels and the favourite star for the selection. Null hides it. */
+    onLabels: (() -> Unit)? = null,
+    /** Two panes: copy or move the selection into the other pane's folder. Null hides them. */
+    onCopyToPane: (() -> Unit)? = null,
+    onMoveToPane: (() -> Unit)? = null,
+    /** One or two folders: compare them (with one, the user picks the other). Null hides it. */
+    onCompare: (() -> Unit)? = null,
     onProperties: () -> Unit,
     onBookmark: () -> Unit,
     onNewTab: () -> Unit,
@@ -101,6 +112,12 @@ fun SelectionToolbar(
             Box {
                 ToolButton(Icons.Default.MoreHoriz, "More", colors.inverseOnSurface, onClick = { more = true })
                 DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
+                    if (onCopyToPane != null) {
+                        DropdownMenuItem(text = { Text("Copy to other pane") }, leadingIcon = { Icon(Icons.Default.ContentCopy, null) }, onClick = { more = false; onCopyToPane() })
+                    }
+                    if (onMoveToPane != null && !readOnly) {
+                        DropdownMenuItem(text = { Text("Move to other pane") }, leadingIcon = { Icon(Icons.AutoMirrored.Filled.DriveFileMove, null) }, onClick = { more = false; onMoveToPane() })
+                    }
                     if (single != null && !readOnly) {
                         DropdownMenuItem(text = { Text(stringResource(R.string.rename)) }, leadingIcon = { Icon(Icons.Default.DriveFileRenameOutline, null) }, onClick = { more = false; onRename() })
                         if (single.isDirectory) {
@@ -112,6 +129,19 @@ fun SelectionToolbar(
                                 DropdownMenuItem(text = { Text(stringResource(R.string.open_as)) }, leadingIcon = { Icon(Icons.AutoMirrored.Filled.OpenInNew, null) }, onClick = { more = false; onOpenAs() })
                             }
                         }
+                    }
+                    if (single == null && onBatchRename != null && !readOnly) {
+                        DropdownMenuItem(text = { Text("Rename…") }, leadingIcon = { Icon(Icons.Default.DriveFileRenameOutline, null) }, onClick = { more = false; onBatchRename() })
+                    }
+                    if (onLabels != null) {
+                        DropdownMenuItem(text = { Text("Labels…") }, leadingIcon = { Icon(Icons.AutoMirrored.Filled.Label, null) }, onClick = { more = false; onLabels() })
+                    }
+                    if (onCompare != null) {
+                        DropdownMenuItem(
+                            text = { Text(if (single == null) "Compare folders" else "Compare with…") },
+                            leadingIcon = { Icon(Icons.AutoMirrored.Filled.CompareArrows, null) },
+                            onClick = { more = false; onCompare() },
+                        )
                     }
                     if (onLinkApp != null && !readOnly) {
                         DropdownMenuItem(text = { Text("Link to app…") }, leadingIcon = { Icon(Icons.Default.Link, null) }, onClick = { more = false; onLinkApp() })

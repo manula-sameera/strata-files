@@ -194,7 +194,7 @@ Known gaps:
   FTP drops its pooled connection whenever a player stops reading mid-file (every seek).
 - Highlighting is lexical only (no semantic colours, no folding or auto-indent); multi-line constructs inside
   Markdown (HTML blocks, setext headings) are not coloured. The editor still uses `TextFieldValue`.
-- Crops over 16 MP are saved at half resolution or less; saved images drop EXIF data (date, GPS, camera).
+- Crops over 16 MP are saved at half resolution or less; saved images dropped EXIF data until M9.
   GIF and BMP are decoded whole and saved as JPEG.
 - Playlists don't follow `#EXTINF` attributes, nested playlists or XSPF; "Make a playlist" can't add to an
   existing one.
@@ -271,3 +271,105 @@ Known gaps:
 - After a move into the analysed folder, junk and duplicates are not updated for the rescanned branch (a full
   rescan does that).
 - The View dialog and the Save to chips were built without design canvas artboards.
+
+## M8 — power tools and privacy (first batch done, build- and lint-checked; not yet run on a phone)
+
+First batch. New screens are on the design canvas (page "v2", row "M8: power tools and privacy").
+
+- [x] Batch rename (`core:rename`): select several items, More › Rename…. Pattern with `{name}`, `{ext}`,
+      `{parent}`, `{n}`/`{n:3}` counters (start, step), `{date}`/`{taken}` with an optional pattern (date taken from
+      EXIF or video metadata for local files), find/replace (plain or regex with `$1` groups, match case), case
+      changes, keep/lowercase/remove/change the extension. The preview flags items that would get the same name,
+      names already in the folder (and chains of them), and names shared storage refuses; only ready items are
+      renamed, as an undoable task. Swaps, cycles and case-only renames go through temporary names
+- [x] PDF viewer: tapping a PDF offers Strata's PDF viewer first (Open with, "Always use", Open as › PDF).
+      `PdfRenderer` on one IO thread, pages rendered at 1×/2×/3× as the zoom settles, an LRU page cache, pinch and
+      double-tap zoom, a page strip, page counter and Go to page; share and open in another app. PDFs on servers,
+      cloud drives and in archives open from a downloaded copy
+- [x] Quick Settings tiles for the FTP server and the share link (unlock first; the address as subtitle, never the
+      password); when a server can't start the tile opens its screen. Storage widget (each volume's used/total,
+      tap opens it) and Folders widget (up to eight bookmarks); both follow Material You colours on Android 12+
+- [x] App lock (Settings › Privacy › App lock): fingerprint, face or the screen lock through `BiometricPrompt`
+      (confirm-credential screen on Android 8–9); lock again at once, after 30 s, 1 min or 5 min; hide content in
+      recent apps; also lock pickers and Save to. Turning it on or off asks first. See SECURITY.md
+- [x] Folder compare (`core:compare`): select one folder (then pick the other, saved servers offered) or two,
+      More › Compare. Only left, only right, newer, different size, file vs folder, same; optional content check
+      (SHA-256) for files of the same size and different times; checkboxes and Copy to left / right as one task
+      that keeps the folder structure (as spelled on the target side) and the files' times on local storage;
+      the folders are compared again when the copy ends
+- [x] Two panes on wide screens (840 dp and up, tablets and unfolded phones): a second folder pane next to the
+      active tab with up, swap and close, More › Two panes to bring it back, and Copy / Move to other pane in the
+      selection menu
+
+Tests: `:core:rename:test` (fields, counters, regex, case, extensions, bad rules, clash chains, swaps and cycles on
+disk, undo, partial failures) and `:core:compare:test` (every kind of difference, case-insensitive matching,
+content check, nested folders refused, copy both ways, target-side folder spelling).
+
+Known gaps:
+- Nothing in M8 has run on a phone or tablet yet: the PDF viewer, tiles, widgets, biometric prompt and the two-pane
+  layout are build- and lint-checked only.
+- Batch rename: no "undo" after the task list is cleared; dates taken only for local photos and videos; rules
+  aren't remembered between uses.
+- PDF: no text search or selection, no password-protected PDFs (`PdfRenderer` can't open them before Android 15),
+  no annotations; very large pages are capped at 4096 px wide.
+- Widgets: the storage widget refreshes every 30 min and after tasks, not on every change; no widget configuration.
+- App lock: a privacy screen, not encryption; screens opened over the lock are rebuilt after unlocking (tabs and
+  folders stay, open viewers close).
+- Compare: copies over servers don't keep file times (no backend but local sets them), so those files show as newer
+  on the next compare; no delete of extra files (mirror) yet; a case-only name difference on case-sensitive storage
+  copies a second file.
+- Two panes: no drag and drop between panes (the canvas shows it), the second pane can't select items itself, and
+  the tablet artboard's navigation rail is not built (tabs stay at the top as on phones).
+
+## M9 — vault, labels, sync, viewers and S3 (done, build- and lint-checked; not yet run on a phone)
+
+New screens are on the design canvas (page "v2", row "M9: vault, labels, sync, viewers and S3").
+
+- [x] Colour labels and favourites keyed by `VfsPath` (work on network paths too): More › Labels… opens a sheet
+      with the star and seven renamable colours; rows and grid cells show a star and dots; Home lists Favourites
+      and each colour in use. Labels follow renames, batch renames (swaps included) and moves made in Strata, and
+      go with permanent deletes
+- [x] Viewers: Markdown preview in the text editor (headings, emphasis, lists and task lists, quotes, code,
+      tables, links that open in the browser); CSV/TSV files open as a table (delimiter sniffed, header row,
+      row numbers, up to 50,000 rows) with Edit as text; tapping an .apk shows its details first (version, SDK
+      levels, signer and certificate SHA-256, permissions marked as asking or normal, update / downgrade / other
+      signer check) with Install and Share; saved image edits keep EXIF dates, camera, exposure and location
+- [x] Auto-backup modes: copy (as before), mirror (extra files in the target removed after a clean run; never when
+      a source folder is missing, empty or couldn't be read) and two-way (each side's changes since the last run go
+      to the other, the later one wins when both changed; deletions don't travel)
+- [x] Secure vault (`core:vault`, format in ENCRYPTION.md): Tools › Vaults creates `<name>.vault` in any folder on
+      any backend, adds an existing one, unlocks, locks and changes its password; while open it is browsed as
+      `vault://` with copy, move, search and streaming. Vaults lock with the app lock and after 5 minutes away
+- [x] S3-compatible storage (`net:s3`): AWS, Cloudflare R2, Backblaze B2, Wasabi and MinIO presets in Add server;
+      a bucket (or bucket/prefix) or every bucket as folders; SigV4 signing, ranged reads (streaming), uploads in
+      one PUT or as multipart, rename by server-side copy
+
+Tests: `:core:syntax:test` (CSV quoting, line endings, sniffing, limits; Markdown blocks and inline edge cases),
+`:core:backup:test` (mirror deletes and its guards, two-way in both directions, conflicts, settling),
+`:core:vault:test` (chunk edges, offset reads, names, rename and move, locking, passwords, tampering, truncation,
+chunk swaps, copy in and out), `:net:s3:test` (AWS SigV4 vectors, buckets, paging, folders, ranges, single and
+multipart uploads with checked payload hashes, rename, recursive delete, errors) and `LabelMapsTest`.
+
+Known gaps:
+- Not run on a phone, against real S3 providers or with a real vault on an SD card or server yet.
+- Labels: moves and renames made outside Strata (or by another app) lose labels; trashed items keep theirs until
+  the Labels list finds them missing; no label filter in search yet.
+- Markdown: no images, footnotes or HTML; CSV is read-only as a table (edits go through the text view).
+- APK details: single .apk files only (.apks/.xapk bundles go to the installer as before).
+- Backups: two-way over a server that can't set file times copies each changed file back once; mirror deletes are
+  permanent on the target (no versions).
+- Vaults: names show the tree's shape and sizes (see ENCRYPTION.md); a vault can't be inside another; files opened
+  in other apps are decrypted copies in the private cache until the vault locks; no thumbnails inside vaults.
+- S3: no bucket creation or deletion, objects over 5 GB can't be renamed, no SSE-C or object versions, uploads
+  spool through the cache (needs free space for the whole file).
+
+Later:
+
+- More backends: pCloud, NFS; WebDAV Digest; Box chunked upload; Drive shared drives
+- Media library views: photos by date and album, music by artist and album, videos with resume position
+- Viewers: EPUB, read-only SQLite browser
+- Automation rules (move/delete/sort by age, type or name on a schedule), a USB-plugged-in backup trigger and
+  watched folders (`FileObserver`)
+- Content search with an optional index; folder sizes in list rows from a cached scan; a terminal (`su` only in
+  root mode); a root-aware recycle bin
+- Transfer: resume, several receivers, Wi-Fi Direct; FTPS for the on-device server; an upload page for the HTTP share

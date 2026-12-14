@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Dns
@@ -252,6 +253,7 @@ fun Protocol.icon(): ImageVector = when (this) {
     Protocol.FTP -> Icons.Default.Dns
     Protocol.SFTP -> Icons.Default.Terminal
     Protocol.WEBDAV -> Icons.Default.Cloud
+    Protocol.S3 -> Icons.Default.Inventory2
 }
 
 fun RemoteLocation.typeLabel(): String = when {

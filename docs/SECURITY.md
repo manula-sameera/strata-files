@@ -21,6 +21,11 @@ included), dot-files hidden, `Content-Security-Policy` forbidding scripts. Neith
 the notification. The QR codes on their screens hold the share link, or the FTP address with the user name; the
 FTP password is never put in a code.
 
+Quick Settings tiles (M8, `app/server/ServerTiles.kt`) start and stop the same servers through `ServerManager`, so
+every rule above holds. A tap on the lock screen asks to unlock first (`unlockAndRun`); the tile's subtitle shows
+the FTP address only, never the password or the share link's token. When a server can't start, the tile opens its
+screen instead of retrying.
+
 ## Media streaming to the built-in players
 
 - Video and music that are not on local storage play through a `StreamServer` bound to the loopback address
@@ -56,6 +61,27 @@ FTP password is never put in a code.
   anyone on that Wi-Fi can see the name. The id is a random UUID made on first use, not tied to the hardware or
   account, and only tells phones with the same name apart; it changes after a reinstall.
 
+## App lock
+
+Settings › App lock (M8, `app/security/AppLock.kt`, `app/ui/lock/AppLockUi.kt`) hides the app behind the phone's own
+screen lock: `BiometricPrompt` with the PIN, pattern or password as fallback on Android 10+, the system's
+confirm-credential screen on 8 and 9. Strata stores no PIN, hash or biometric data; it keeps only the four choices
+in SharedPreferences. While locked, the app's screens leave the composition, so no dialog of theirs can show over
+the lock. With "Hide content in recent apps" on, Android 13+ gets a blank recents preview
+(`setRecentsScreenshotEnabled(false)`) and older versions get `FLAG_SECURE`. Turning the lock on or off asks for the
+screen lock first. The only permission it adds is `USE_BIOMETRIC` (normal, for the system prompt). If the phone's screen lock is removed, the app lock turns itself off, since there is nothing left
+to check against. The lock is a privacy screen, not encryption: files stay readable by other apps with storage access.
+
+## Vaults
+
+Vaults (M9, `core:vault`, `app/vault/VaultManager.kt`; format in ENCRYPTION.md) keep names and contents encrypted
+at rest in their folder. The vault list (SharedPreferences) holds only names and folder paths. A password is typed
+into a dialog, passed on as a `CharArray` and cleared once the key is derived; unlocked keys live only in
+`VaultFileSystem` and are wiped on lock. Every vault locks when the app lock locks and after five minutes in the
+background. Opening a vault file in a viewer or another app makes a decrypted copy in the app's private cache
+(`remote-open`, `archive-preview`), deleted whenever the last vault locks; videos and music stream through the
+loopback server without a copy. No thumbnails are made for vault files.
+
 ## Credentials
 
 - Saved passwords and tokens for network locations and cloud drives are encrypted with a key held in the
@@ -68,6 +94,14 @@ FTP password is never put in a code.
 - Unknown SSH host keys and untrusted TLS certificates are confirmed by the user and pinned; a changed one is refused.
   Certificate checking is never turned off.
 - Network libraries log through SLF4J, which the app binds to a no-op logger.
+
+## S3 storage
+
+S3 locations (M9, `net:s3`) keep the access key ID in the location record and the secret access key in the
+Keystore-sealed secret store, like other server passwords. The secret never goes over the network: requests are
+signed with AWS Signature Version 4, and uploads carry the SHA-256 of their body in the signature. Uploads are
+spooled to the app's private cache (`s3-upload`) to be hashed and are deleted when the upload ends. Redirects are
+not followed. Self-signed certificates (MinIO on a NAS) can be pinned as for WebDAV.
 
 ## Root
 

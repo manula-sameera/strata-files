@@ -4,9 +4,10 @@
 
 ```
 app ──> core:archive ──────────────> core:vfs
-  ├──> core:analyzer, core:root, core:backup, core:crypto ──> core:vfs
+  ├──> core:analyzer, core:root, core:backup, core:crypto, core:rename, core:compare ──> core:vfs
+  ├──> core:vault ──> core:crypto, core:vfs
   ├──> core:gesture, core:syntax, core:templates   (no dependency on core:vfs)
-  ├──> net:smb / net:ftp / net:sftp / net:webdav ──> net:common ──> core:vfs
+  ├──> net:smb / net:ftp / net:sftp / net:webdav / net:s3 ──> net:common ──> core:vfs
   ├──> net:cloud, net:download, net:transfer, net:update ──> core:vfs
   ├──> server:http ──> core:vfs   (the stream server reads any provider)
   ├──> net:upnp                  (no dependency on core:vfs)
@@ -17,7 +18,7 @@ app ──> core:archive ──────────────> core:vfs
 - **core:archive** (Kotlin/JVM): archive formats on top of `core:vfs`.
 - **net:common** (Kotlin/JVM): what every network backend shares: `RemoteLocation`, `LocationRegistry`,
   `TrustCheck`/`TrustPrompt`, `PinningTrustManager`, `ConnectionPool`, `NetErrors`, `LanScanner`.
-- **net:smb, net:ftp, net:sftp, net:webdav** (Kotlin/JVM): one `VfsProvider` each.
+- **net:smb, net:ftp, net:sftp, net:webdav, net:s3** (Kotlin/JVM): one `VfsProvider` each.
 - **server:ftp, server:http** (Kotlin/JVM): the FTP server, the HTTP share and the media stream server that run on
   the phone.
 - **core:analyzer, core:root, core:backup, core:crypto, core:gesture** (Kotlin/JVM): the M3 tools, see "Tools" below.
@@ -25,6 +26,8 @@ app ──> core:archive ──────────────> core:vfs
 - **net:update** (Kotlin/JVM): self-update from GitHub releases, see "App updates" below.
 - **core:syntax, core:templates** (Kotlin/JVM): editor highlighting and blank office files, see "Viewers and
   editors (M5)" below.
+- **core:rename, core:compare** (Kotlin/JVM): the M8 engines, see "Power tools and privacy (M8)" below.
+- **core:vault** (Kotlin/JVM): encrypted vault folders, see "Vault, labels, sync, viewers and S3 (M9)" below.
 - **app** (Android): UI, services and Android-only parts (Keystore, NSD, connectivity, foreground services).
 
 Everything that does not need Android APIs lives in a JVM module so it can be tested without a device.
@@ -222,3 +225,46 @@ Everything that does not need Android APIs lives in a JVM module so it can be te
 
 Screens are designed first on a Claude design canvas (Material You). Colours per file type come from
 `LocalTypeTints` in `ui/theme/Theme.kt`; accent palettes are in `AccentColors`.
+
+## Power tools and privacy (M8)
+
+- `core:rename`: `BatchRename.preview(items, rules, siblings)` builds every new name (`NameBuilder`: template fields,
+  find/replace, case, extension) and marks each `RenamePlan` OK, UNCHANGED, INVALID, DUPLICATE or EXISTS, repeating
+  until no blocked item blocks another. `BatchRename.apply` renames the OK plans; targets still held by an item of the
+  batch go through `.strata-rename-*` temporary names in two phases (cancellation is only checked before the second
+  phase starts). The app's `startBatchRename` runs it as a task and sets an undo; `dateTaken` reads EXIF or MP4 dates.
+- `core:compare`: `FolderCompare.compare(left, right, options)` walks both folders together (names matched case
+  insensitively by default) into `Diff`s plus the real path of every folder walked on both sides; `copy` groups the
+  chosen diffs by folder, copies them with `FileOperations` (replace), and gives copies their source's time through
+  `VfsProvider.setLastModified` (local storage only).
+- PDF: `ui/viewer/PdfViewer.kt`, `PdfRenderer` behind a mutex on a one-thread dispatcher, an LRU bitmap cache, and a
+  `PdfHandle` that closes a document even when it finishes opening after the viewer closed.
+- Tiles and widgets: `server/ServerTiles.kt` (`ServerTileService`, refreshed from `ServerManager.running`),
+  `widgets/HomeWidgets.kt` (RemoteViews; colours in `colors_widget.xml`, system palette on Android 12+). The storage
+  widget refreshes after each task, the folders widget when bookmarks change.
+- App lock: `security/AppLock.kt` keeps the choices in SharedPreferences (read before the first frame) and locks from
+  the app's visibility; `ui/lock/AppLockGate` wraps MainActivity, the picker and Save to. Locked content leaves the
+  composition; `rememberSaveableStateHolder` keeps its saved state.
+- Two panes: `ExplorerState.side` is a folder `Tab` with id `SIDE_ID` outside the tab list; `SidePane` draws it next
+  to the pager when the window is 840 dp or wider.
+
+## Vault, labels, sync, viewers and S3 (M9)
+
+- `core:vault`: `VaultFormat` (key file, names, chunked contents; ENCRYPTION.md) and `VaultFileSystem`
+  (`vault://<id>/…`), which maps each path to its stored path under the vault's folder on any backend in its own
+  `Vfs` (built from every provider but itself). The app's `VaultManager` keeps the list (names and folders only),
+  mounts keys on unlock and locks on app lock or after five minutes in the background, deleting decrypted cache
+  copies. `PathNames.needsLocalCopy` treats vault paths like network paths, so viewers get a cache copy and media
+  stream through `StreamServer`.
+- Labels: `data/Labels.kt` (`LabelStore`, a TSV file of VFS URI → bit set; `LabelMaps` for moves and removals,
+  unit-tested). `LocalLabels` carries the map to `EntryRow`/`EntryGridCell`; `LabelSheet`, `LabelsSection` and
+  `LabelScreen` live in `ui/labels`.
+- `core:backup`: `BackupEngine.run(…, mode)`; mirror collects target entries with no source counterpart while
+  planning and deletes them only when nothing failed; two-way (`sync`) records both sides' size and time per file
+  (target keys prefixed with `TARGET_PREFIX`) to tell which side changed.
+- `core:syntax`: `Csv` (RFC 4180, delimiter sniffing) and `Markdown` (blocks and inline runs) feed
+  `ui/viewer/DocumentViews.kt`, shown from the text editor.
+- `net:s3`: `SigV4` (tested against AWS's published vectors) and `S3FileSystem` on OkHttp. Paths are encoded the
+  AWS way and handed to OkHttp already encoded, so the signed URI is the one sent.
+- APK details: `ui/apps/ApkInspector.kt` reads the archive with `PackageManager.getPackageArchiveInfo`.
+

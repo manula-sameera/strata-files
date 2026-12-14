@@ -132,7 +132,7 @@ class LocationStore(context: Context, private val onChanged: (id: String) -> Uni
             .put("host", l.host).put("port", l.port).put("path", l.path)
             .put("user", l.username).put("domain", l.domain)
             .put("ftpSecurity", l.ftpSecurity.name).put("ftpPassive", l.ftpPassive).put("ftpEncoding", l.ftpEncoding)
-            .put("https", l.webdavHttps)
+            .put("https", l.webdavHttps).put("s3Region", l.s3Region).put("s3PathStyle", l.s3PathStyle)
             .putOpt("hostKey", l.sshHostKey).putOpt("cert", l.tlsCertificate)
             .putOpt("secret", r.sealedSecret)
     }
@@ -151,6 +151,8 @@ class LocationStore(context: Context, private val onChanged: (id: String) -> Uni
             ftpPassive = o.optBoolean("ftpPassive", true),
             ftpEncoding = o.optString("ftpEncoding", "UTF-8"),
             webdavHttps = o.optBoolean("https", true),
+            s3Region = o.optString("s3Region", "us-east-1"),
+            s3PathStyle = o.optBoolean("s3PathStyle", false),
             sshHostKey = o.optString("hostKey").takeIf { it.isNotEmpty() },
             tlsCertificate = o.optString("cert").takeIf { it.isNotEmpty() },
         ),

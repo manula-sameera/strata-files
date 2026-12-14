@@ -19,7 +19,20 @@ data class BackupResult(
     val unchanged: Int,
     val bytesCopied: Long,
     val failures: List<Pair<String, String>>,
+    /** Mirror: files and folders removed from the target. */
+    val deleted: Int = 0,
+    /** Two-way: files copied from the target back to the source (included in [copied]). */
+    val copiedBack: Int = 0,
 )
+
+enum class BackupMode {
+    /** New and changed files go to the target; nothing is ever deleted. */
+    COPY,
+    /** As [COPY], then whatever is in the target but no longer in the source is deleted. */
+    MIRROR,
+    /** Changes on either side go to the other; when both changed the newer file wins. Nothing is deleted. */
+    TWO_WAY,
+}
 
 /**
  * Incremental one-way backup of folders to a target folder on any backend.
@@ -38,8 +51,10 @@ class BackupEngine(private val vfs: Vfs, private val skipDirNames: Set<String> =
         sources: List<VfsPath>,
         target: VfsPath,
         state: MutableMap<String, FileState>,
+        mode: BackupMode = BackupMode.COPY,
         onProgress: (OperationProgress) -> Unit = {},
     ): BackupResult {
+        if (mode == BackupMode.TWO_WAY) return sync(sources, target, state, onProgress)
         val dst = vfs.provider(target)
         if (dst.stat(target) == null) dst.createDirectory(target)
         val names = sources.map { it.name }
@@ -49,6 +64,8 @@ class BackupEngine(private val vfs: Vfs, private val skipDirNames: Set<String> =
         val todo = mutableListOf<Planned>()
         val seen = HashSet<String>()
         var unchanged = 0
+        // Mirror: target entries with no source counterpart, deleted once everything else went well.
+        val extras = mutableListOf<VfsPath>()
 
         // Plan: walk each source next to its target folder, listing every target folder once.
         suspend fun plan(dir: VfsEntry, targetDir: VfsPath, prefix: String) {
@@ -61,6 +78,15 @@ class BackupEngine(private val vfs: Vfs, private val skipDirNames: Set<String> =
                 return
             }
             val existing: Map<String, VfsEntry> = runCatching { dst.list(targetDir) }.getOrDefault(emptyList()).associateBy { it.name }
+            if (mode == BackupMode.MIRROR) {
+                if (children.isEmpty() && existing.isNotEmpty() && prefix.indexOf('/') < 0) {
+                    // An empty source folder (an unmounted card, a folder emptied by mistake) never empties the backup.
+                    failures += prefix to "source folder is empty; nothing was deleted from the backup"
+                } else {
+                    val names = children.map { it.name }.toSet()
+                    existing.values.filter { it.name !in names && it.name !in skipDirNames }.forEach { extras += it.path }
+                }
+            }
             for (c in children) {
                 val key = "$prefix/${c.name}"
                 if (c.isDirectory) {
@@ -126,9 +152,135 @@ class BackupEngine(private val vfs: Vfs, private val skipDirNames: Set<String> =
             progress = progress.copy(filesDone = progress.filesDone + 1, bytesDone = base + p.source.size)
             onProgress(progress)
         }
+        // Mirror deletes only after a clean run: a source that couldn't be read must not empty its backup.
+        var deleted = 0
+        if (mode == BackupMode.MIRROR && failures.isEmpty()) {
+            for (x in extras) {
+                currentCoroutineContext().ensureActive()
+                onProgress(progress.copy(currentName = x.name))
+                try {
+                    dst.delete(x, recursive = true)
+                    deleted++
+                } catch (e: Exception) {
+                    failures += x.name to (e.message ?: "could not delete")
+                }
+            }
+        }
         // Forget files that are gone from the source (their copies stay in the backup).
         if (failures.isEmpty()) state.keys.retainAll(seen)
-        return BackupResult(copied, unchanged, bytes, failures)
+        return BackupResult(copied, unchanged, bytes, failures, deleted = deleted)
+    }
+
+    /**
+     * Two-way: each source folder and its `target/<name>` are kept in step. [state] remembers both sides of every file
+     * after it was last in step (`key` for the source, `TARGET_PREFIX + key` for the target), so a side that changed
+     * since is copied over the one that didn't; when both changed, the later modification time wins. A file missing
+     * on one side is copied there (deletions don't travel). A file on one side and a folder on the other is reported.
+     */
+    private suspend fun sync(
+        sources: List<VfsPath>,
+        target: VfsPath,
+        state: MutableMap<String, FileState>,
+        onProgress: (OperationProgress) -> Unit,
+    ): BackupResult {
+        val dst = vfs.provider(target)
+        if (dst.stat(target) == null) dst.createDirectory(target)
+        val names = sources.map { it.name }
+        if (names.toSet().size != names.size) throw VfsException("Two source folders have the same name")
+        val failures = mutableListOf<Pair<String, String>>()
+        val seen = HashSet<String>()
+        var unchanged = 0
+        // (from, to directory, key, true when going back to the source)
+        val todo = mutableListOf<Triple<VfsEntry, VfsPath, Pair<String, Boolean>>>()
+
+        fun changed(e: VfsEntry, before: FileState?) = before == null || before.size != e.size || before.modified != e.lastModified
+
+        suspend fun walk(left: VfsPath, right: VfsPath, prefix: String) {
+            currentCoroutineContext().ensureActive()
+            onProgress(OperationProgress(currentName = left.name))
+            // A folder only on one side is walked too, with nothing on the other.
+            val ls = if (vfs.provider(left).stat(left) == null) emptyList() else try { vfs.provider(left).list(left) } catch (e: Exception) { failures += prefix to (e.message ?: "cannot read folder"); return }
+            val rs = if (dst.stat(right) == null) emptyList() else try { dst.list(right) } catch (e: Exception) { failures += prefix to (e.message ?: "cannot read folder"); return }
+            val lm = ls.filter { it.name !in skipDirNames }.associateBy { it.name }
+            val rm = rs.filter { it.name !in skipDirNames }.associateBy { it.name }
+            for (name in (lm.keys + rm.keys).sorted()) {
+                val l = lm[name]
+                val r = rm[name]
+                val key = "$prefix/$name"
+                when {
+                    l != null && r != null && l.isDirectory != r.isDirectory -> failures += key to "a file on one side is a folder on the other"
+                    (l ?: r)!!.isDirectory -> walk(left.child(name), right.child(name), key)
+                    else -> {
+                        seen += key
+                        when {
+                            r == null -> todo += Triple(l!!, right, key to false)
+                            l == null -> todo += Triple(r, left, key to true)
+                            else -> {
+                                val lc = changed(l, state[key])
+                                val rc = changed(r, state[TARGET_PREFIX + key])
+                                when {
+                                    !lc && !rc -> unchanged++
+                                    // Never synced, same size and time: already in step.
+                                    state[key] == null && l.size == r.size && kotlin.math.abs(l.lastModified - r.lastModified) <= 2_000 -> {
+                                        state[key] = FileState(l.size, l.lastModified); state[TARGET_PREFIX + key] = FileState(r.size, r.lastModified); unchanged++
+                                    }
+                                    lc && !rc -> todo += Triple(l, right, key to false)
+                                    rc && !lc -> todo += Triple(r, left, key to true)
+                                    l.lastModified >= r.lastModified -> todo += Triple(l, right, key to false)
+                                    else -> todo += Triple(r, left, key to true)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        for (s in sources) {
+            val entry = vfs.provider(s).stat(s)
+            if (entry == null || !entry.isDirectory) { failures += s.name to "source folder not found"; continue }
+            walk(s, target.child(s.name), s.name)
+        }
+
+        var progress = OperationProgress(filesTotal = todo.size, bytesTotal = todo.sumOf { it.first.size })
+        onProgress(progress)
+        var copied = 0
+        var back = 0
+        var bytes = 0L
+        val made = HashSet<VfsPath>()
+        for ((from, toDir, info) in todo) {
+            currentCoroutineContext().ensureActive()
+            val (key, toSource) = info
+            progress = progress.copy(currentName = from.name)
+            onProgress(progress)
+            try {
+                val toProvider = vfs.provider(toDir)
+                ensureDir(toProvider, toDir, made)
+                val out = toDir.child(from.name)
+                vfs.provider(from.path).openInput(from.path).use { input -> toProvider.openOutput(out).use { input.copyTo(it, 64 * 1024) } }
+                toProvider.setLastModified(out, from.lastModified)
+                // Both sides as they are now, so the next run sees no change.
+                val now = toProvider.stat(out) ?: throw VfsException("the copy of ${from.name} is missing")
+                val (l, r) = if (toSource) now to from else from to now
+                state[key] = FileState(l.size, l.lastModified)
+                state[TARGET_PREFIX + key] = FileState(r.size, r.lastModified)
+                copied++
+                if (toSource) back++
+                bytes += from.size
+            } catch (e: VfsException) {
+                failures += key to (e.message ?: "error")
+            } catch (e: IOException) {
+                failures += key to (e.message ?: "I/O error")
+            }
+            progress = progress.copy(filesDone = progress.filesDone + 1, bytesDone = progress.bytesDone + from.size)
+            onProgress(progress)
+        }
+        if (failures.isEmpty()) state.keys.retainAll(seen + seen.map { TARGET_PREFIX + it })
+        return BackupResult(copied, unchanged, bytes, failures, copiedBack = back)
+    }
+
+    companion object {
+        /** Prefix of the [FileState] keys that remember the target side in two-way runs. */
+        const val TARGET_PREFIX = "\u0001target/"
     }
 
     private fun ensureDir(p: VfsProvider, dir: VfsPath, made: MutableSet<VfsPath>) {

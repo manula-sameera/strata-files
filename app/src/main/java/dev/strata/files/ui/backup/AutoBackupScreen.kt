@@ -1,5 +1,10 @@
 package dev.strata.files.ui.backup
 
+import dev.strata.files.backup.BackupMode
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.RadioButton
+import androidx.compose.ui.semantics.Role
 import android.text.format.DateUtils
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -301,6 +306,36 @@ private fun JobEditor(job: BackupJob, isNew: Boolean, onDismiss: () -> Unit, onS
                             leadingIcon = { Icon(loc.protocol.icon(), null, Modifier.size(18.dp)) },
                         )
                     }
+                }
+
+                Section("How to back up")
+                Column(Modifier.selectableGroup()) {
+                    listOf(
+                        BackupMode.COPY to ("Copy new and changed files" to "Nothing in the target is ever deleted. The safest choice."),
+                        BackupMode.MIRROR to ("Mirror" to "The target ends up exactly like the source, extra files removed."),
+                        BackupMode.TWO_WAY to ("Two-way" to "Changes on either side go to the other; the newer file wins. Nothing is deleted."),
+                    ).forEach { (m, text) ->
+                        ListItem(
+                            leadingContent = { RadioButton(selected = j.mode == m, onClick = null) },
+                            headlineContent = { Text(text.first) },
+                            supportingContent = { Text(text.second) },
+                            modifier = Modifier.selectable(selected = j.mode == m, role = Role.RadioButton, onClick = { j = j.copy(mode = m) }),
+                        )
+                    }
+                }
+                if (j.mode == BackupMode.MIRROR) {
+                    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.errorContainer) {
+                        Text(
+                            "Mirror deletes files in the target that are no longer in the source. It never deletes anything when a source folder is missing, empty or couldn't be read.",
+                            Modifier.padding(14.dp, 12.dp), color = MaterialTheme.colorScheme.onErrorContainer, style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
+                if (j.mode == BackupMode.TWO_WAY) {
+                    Text(
+                        "Files the target gets from elsewhere are copied into the source folders too.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
 
                 Section("Schedule")

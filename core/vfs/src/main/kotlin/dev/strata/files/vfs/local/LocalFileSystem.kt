@@ -61,6 +61,8 @@ class LocalFileSystem : VfsProvider {
         return target
     }
 
+    override fun setLastModified(path: VfsPath, millis: Long): Boolean = millis > 0 && file(path).setLastModified(millis)
+
     override fun renameTo(from: VfsPath, to: VfsPath): Boolean {
         val dst = file(to)
         if (dst.exists()) return false

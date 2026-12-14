@@ -37,6 +37,14 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.produceState
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.TableChart
+import dev.strata.files.syntax.Csv
+import dev.strata.files.syntax.CsvTable
+import dev.strata.files.syntax.Markdown
+import dev.strata.files.syntax.MdBlock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -85,6 +93,11 @@ fun TextEditor(path: VfsPath, readOnly: Boolean, onBack: () -> Unit, onOpenHex: 
     var confirmDiscard by remember { mutableStateOf(false) }
     val dirty = loaded?.readOnlyReason == null && !editor.text.contentEquals(saved)
     val language = remember(path) { Languages.forFileName(path.name) }
+    val ext = path.name.substringAfterLast('.', "").lowercase()
+    val markdown = ext == "md" || ext == "markdown"
+    val csv = ext == "csv" || ext == "tsv" || ext == "tab"
+    // Markdown opens as text with a Preview button; CSV opens as a table with an Edit as text button.
+    var view by remember { mutableStateOf(!csv) }
     var tokens by remember { mutableStateOf<List<Token>>(emptyList()) }
     val styles = syntaxStyles()
 
@@ -146,10 +159,16 @@ fun TextEditor(path: VfsPath, readOnly: Boolean, onBack: () -> Unit, onOpenHex: 
                 title = {
                     Column {
                         Text((if (dirty) "• " else "") + path.name, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
-                        Text(listOfNotNull("${editor.text.count { it == '\n' } + 1} lines", language?.name).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(listOfNotNull("${editor.text.count { it == '\n' } + 1} lines", language?.name ?: if (csv) "Table" else null).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 },
                 actions = {
+                    if (markdown) IconButton(onClick = { view = !view }) {
+                        Icon(if (view) Icons.Default.Visibility else Icons.Default.Edit, if (view) "Preview" else "Edit")
+                    }
+                    if (csv) IconButton(onClick = { view = !view }) {
+                        Icon(if (view) Icons.Default.TableChart else Icons.Default.Edit, if (view) "Show as table" else "Edit as text")
+                    }
                     IconButton(onClick = { findOpen = !findOpen }) { Icon(Icons.Default.Search, "Find") }
                     IconButton(onClick = { wrap = !wrap }) { Icon(Icons.AutoMirrored.Filled.WrapText, if (wrap) "Turn off wrap" else "Wrap lines") }
                     IconButton(onClick = { save() }, enabled = dirty) { Icon(Icons.Default.Save, "Save") }
@@ -173,6 +192,20 @@ fun TextEditor(path: VfsPath, readOnly: Boolean, onBack: () -> Unit, onOpenHex: 
                 l.readOnlyReason != null && l.text.isEmpty() -> Column(Modifier.padding(24.dp)) {
                     Text(l.readOnlyReason)
                     TextButton(onClick = onOpenHex) { Text("Open in hex viewer") }
+                }
+                !view && markdown -> {
+                    val blocks by produceState<List<MdBlock>?>(null) {
+                        val text = editor.text.toString()
+                        value = withContext(Dispatchers.Default) { Markdown.parse(text) }
+                    }
+                    blocks?.let { MarkdownPreview(it, Modifier.fillMaxSize()) }
+                }
+                !view && csv -> {
+                    val table by produceState<CsvTable?>(null) {
+                        val text = editor.text.toString()
+                        value = withContext(Dispatchers.Default) { Csv.parse(text, Csv.sniff(text, path.name), maxRows = MAX_TABLE_ROWS) }
+                    }
+                    table?.let { CsvTableView(it, Modifier.fillMaxSize()) }
                 }
                 else -> {
                     val scroll = Modifier.verticalScroll(rememberScrollState()).let { if (wrap) it else it.horizontalScroll(rememberScrollState()) }
@@ -215,3 +248,6 @@ private fun decode(bytes: ByteArray): Loaded {
         Loaded(String(body, Charsets.ISO_8859_1), "Not UTF-8 text: opened read-only")
     }
 }
+
+/** Rows the table view shows at most; the text view still has the whole file. */
+private const val MAX_TABLE_ROWS = 50_000

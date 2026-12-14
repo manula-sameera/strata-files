@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,6 +28,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.VerticalSplit
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.CreateNewFolder
@@ -56,6 +58,11 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import dev.strata.files.ui.browser.FolderBrowser
+import dev.strata.files.app
+import dev.strata.files.ui.browser.BrowseMode
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -137,6 +144,7 @@ fun ExplorerScreen(
     modifier: Modifier = Modifier,
     onCast: (VfsEntry) -> Unit = {},
     onSendToDevice: (List<VfsPath>) -> Unit = {},
+    onCompare: (left: VfsPath, right: VfsPath) -> Unit = { _, _ -> },
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -148,6 +156,10 @@ fun ExplorerScreen(
     var linkAppFor by remember { mutableStateOf<VfsEntry?>(null) }
     var compressOpen by remember { mutableStateOf(false) }
     var viewDialog by remember { mutableStateOf(false) }
+    /** The left folder of a compare, waiting for the user to pick the right one. */
+    var compareFrom by remember { mutableStateOf<VfsPath?>(null) }
+    var labelsFor by remember { mutableStateOf<List<VfsPath>?>(null) }
+    var batchRename by remember { mutableStateOf<List<VfsEntry>?>(null) }
     var cryptoDialog by remember { mutableStateOf<Boolean?>(null) } // true = encrypt
     val folderTab = state.tab.kind == TabKind.FOLDER
     val insideArchive = state.tab.dir.scheme == ArchiveFileSystem.SCHEME
@@ -187,6 +199,13 @@ fun ExplorerScreen(
 
     LaunchedEffect(state.message) {
         state.message?.let { snackbar.showSnackbar(it); vm.consumeMessage() }
+    }
+
+    // Tablets and unfolded phones get a second folder pane, unless the user closed it.
+    val wide = isWideLayout()
+    val side = state.side?.takeIf { wide }
+    LaunchedEffect(wide, folderTab) {
+        if (wide && folderTab && state.side == null && !vm.sidePaneDismissed) vm.showSidePane()
     }
 
     val tabs = state.tabs
@@ -238,6 +257,14 @@ fun ExplorerScreen(
                         overflow = { dismiss ->
                             if (folderTab) {
                                 OverflowItems(state, vm, onView = { viewDialog = true }, onNew = { nameDialog = it }, onAnalyze = { onAnalyze(state.tab.dir) }, onGesture = onGesture, dismiss = dismiss)
+                                if (wide) {
+                                    DropdownMenuItem(
+                                        text = { Text("Two panes") },
+                                        leadingIcon = { Icon(Icons.Default.VerticalSplit, null) },
+                                        trailingIcon = { if (side != null) Icon(Icons.Default.Check, null) },
+                                        onClick = { if (side != null) vm.hideSidePane() else vm.showSidePane(); dismiss() },
+                                    )
+                                }
                             } else {
                                 DropdownMenuItem(text = { Text("Draw a gesture") }, leadingIcon = { Icon(Icons.Default.Gesture, null) }, onClick = { onGesture(); dismiss() })
                             }
@@ -253,9 +280,10 @@ fun ExplorerScreen(
                     )
                 }
             }
+            Row(Modifier.weight(1f).fillMaxWidth()) {
             HorizontalPager(
                 state = pager,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
+                modifier = Modifier.weight(1f).fillMaxHeight(),
                 beyondViewportPageCount = 0,
                 userScrollEnabled = swipeAllowed(state.selection.isEmpty() && pageSelecting[state.activeId] != true, false) && !clipboardOpen,
                 key = { tabs[it].id },
@@ -288,6 +316,8 @@ fun ExplorerScreen(
                     pageContent(tab, Modifier.fillMaxSize()) { pageSelecting[tab.id] = it }
                 }
             }
+            if (side != null) SidePane(side, state, vm, onOpenFile, Modifier.weight(1f).fillMaxHeight())
+            }
         }
 
         // Floating actions (folder tabs only)
@@ -316,6 +346,16 @@ fun ExplorerScreen(
                     onTrash = { confirmDelete = remoteDir },
                     onDeleteForever = { confirmDelete = true },
                     onRename = { state.selectedEntries.singleOrNull()?.let { nameDialog = NameDialog.Rename(it.path) } },
+                    onBatchRename = { batchRename = state.selectedEntries },
+                    onLabels = if (insideArchive) null else ({ labelsFor = state.selectedEntries.map { it.path }; vm.clearSelection() }),
+                    onCopyToPane = if (side != null && !insideArchive) ({ vm.copySelectionToSide(cut = false) }) else null,
+                    onMoveToPane = if (side != null && !insideArchive) ({ vm.copySelectionToSide(cut = true) }) else null,
+                    onCompare = state.selectedEntries.takeIf { sel -> !insideArchive && sel.size in 1..2 && sel.all { it.isDirectory } }?.let { sel ->
+                        {
+                            vm.clearSelection()
+                            if (sel.size == 2) onCompare(sel[0].path, sel[1].path) else compareFrom = sel[0].path
+                        }
+                    },
                     onProperties = { propertiesFor = state.selectedEntries },
                     onBookmark = { state.selectedEntries.singleOrNull()?.let { vm.toggleBookmark(it.path) }; vm.clearSelection() },
                     onNewTab = { state.selectedEntries.singleOrNull()?.let { vm.openInNewTab(it.path) } },
@@ -374,6 +414,35 @@ fun ExplorerScreen(
                 isFolder = { p -> known[p]?.isDirectory },
             )
         }
+    }
+
+    val savedServers by context.app.locations.locations.collectAsStateWithLifecycle()
+    compareFrom?.let { from ->
+        Dialog(onDismissRequest = { compareFrom = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            Surface(Modifier.fillMaxSize()) {
+                FolderBrowser(
+                    title = "Compare “${from.name}” with",
+                    mode = BrowseMode.Folder,
+                    confirmLabel = "Compare",
+                    start = from.parent ?: from,
+                    // Saved servers, so a phone folder can be compared with one on a NAS.
+                    quickFolders = savedServers.map { it.root },
+                    onCancel = { compareFrom = null },
+                    onConfirm = { folder, _ -> compareFrom = null; onCompare(from, folder) },
+                )
+            }
+        }
+    }
+
+    labelsFor?.let { paths -> dev.strata.files.ui.labels.LabelSheet(paths, onDismiss = { labelsFor = null }) }
+
+    batchRename?.let { entries ->
+        BatchRenameDialog(
+            entries = entries,
+            vfs = vm.vfs,
+            onDismiss = { batchRename = null },
+            onRename = { plans -> batchRename = null; vm.batchRename(plans) },
+        )
     }
 
     ringtoneFor?.let { e ->

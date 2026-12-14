@@ -39,6 +39,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
+import dev.strata.files.server.keepTilesInStep
 import dev.strata.files.root.LibsuShell
 import dev.strata.files.root.RootAccess
 import dev.strata.files.root.RootFileSystem
@@ -64,10 +68,14 @@ class AppContainer(private val context: Context) {
         FtpFileSystem(locations, trustPrompter),
         SftpFileSystem(locations, trustPrompter),
         WebDavFileSystem(locations, trustPrompter),
+        dev.strata.files.net.s3.S3FileSystem(locations, trustPrompter, java.io.File(context.cacheDir, "s3-upload")),
     )
     val cloud = dev.strata.files.cloud.CloudAccounts(context)
     val cloudFs = dev.strata.files.net.cloud.CloudFileSystem({ id -> cloud.api(id) }, java.io.File(context.cacheDir, "cloud-upload"))
-    val vfs = Vfs(listOf(local, archives, rootFs, cloudFs) + remotes)
+    private val baseProviders = listOf(local, archives, rootFs, cloudFs) + remotes
+    /** Vaults live in folders on any other backend; a vault can't hold another vault. */
+    val vaultFs = dev.strata.files.vault.VaultFileSystem(Vfs(baseProviders))
+    val vfs = Vfs(baseProviders + vaultFs)
     val operations = FileOperations(vfs)
     val archiveOps = ArchiveOperations(vfs)
     val search = FileSearch(vfs)
@@ -79,6 +87,9 @@ class AppContainer(private val context: Context) {
         appScope.launch { settings.settings.collect { rootEnabled = it.rootEnabled } }
     }
     val tasks = TaskManager(context, appScope)
+    val lock = dev.strata.files.security.AppLock(context, appVisible, appScope)
+    val labels = dev.strata.files.data.LabelStore(context, appScope)
+    val vaults = dev.strata.files.vault.VaultManager(context, vfs, vaultFs, appScope, appVisible, lock.locked)
     val lan = LanDiscovery(context)
     val analysis = StorageAnalysis(vfs, tasks, appScope)
     val backups = dev.strata.files.backup.BackupStore(context)
@@ -91,6 +102,15 @@ class AppContainer(private val context: Context) {
     val cast = dev.strata.files.cast.CastManager(context, vfs, appScope)
     val transfer = dev.strata.files.transfer.TransferManager(context, vfs, tasks, appScope, identity)
     val updater = dev.strata.files.update.AppUpdater(context, tasks, settings, appScope)
+
+    init {
+        // Tiles and widgets follow what happens in the app: servers started or stopped, space used, bookmarks.
+        servers.keepTilesInStep(context, appScope)
+        appScope.launch { tasks.finished.collect { dev.strata.files.widgets.StorageWidget.refresh(context) } }
+        appScope.launch {
+            settings.settings.map { it.bookmarks }.distinctUntilChanged().drop(1).collect { dev.strata.files.widgets.FoldersWidget.refresh(context) }
+        }
+    }
 
     fun remote(protocol: Protocol): RemoteFileSystem = remotes.first { it.protocol == protocol }
 
@@ -119,6 +139,7 @@ class StrataApplication : Application(), SingletonImageLoader.Factory {
         dev.strata.files.util.PathNames.refresh(this)
         dev.strata.files.util.PathNames.cloudName = { id -> container.cloud.label(id) }
         dev.strata.files.util.PathNames.locationName = { id -> container.locations.location(id)?.displayName }
+        dev.strata.files.util.PathNames.vaultName = { id -> container.vaults.vault(id)?.name }
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader =

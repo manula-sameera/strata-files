@@ -11,6 +11,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.strata.files.data.AppSettings
 import dev.strata.files.ui.LaunchRequest
 import dev.strata.files.ui.StrataRoot
+import dev.strata.files.ui.lock.AppLockGate
+import dev.strata.files.ui.components.LocalLabels
+import androidx.compose.runtime.CompositionLocalProvider
 import dev.strata.files.ui.theme.StrataTheme
 import dev.strata.files.vfs.VfsPath
 import android.os.Environment
@@ -33,7 +36,12 @@ class MainActivity : ComponentActivity() {
         setContent {
             val settings by app.settings.settings.collectAsStateWithLifecycle(AppSettings())
             StrataTheme(mode = settings.themeMode, dynamic = settings.dynamicColor, accent = settings.accent) {
-                StrataRoot(request = request.value, onRequestHandled = { request.value = null })
+                val labels by app.labels.marks.collectAsStateWithLifecycle()
+                CompositionLocalProvider(LocalLabels provides labels) {
+                    AppLockGate {
+                        StrataRoot(request = request.value, onRequestHandled = { request.value = null })
+                    }
+                }
             }
         }
     }
@@ -58,6 +66,8 @@ class MainActivity : ComponentActivity() {
     private fun Intent.toRequest(): LaunchRequest? = when {
         getBooleanExtra(EXTRA_SHOW_TASKS, false) -> LaunchRequest.Tasks
         getBooleanExtra(EXTRA_SHOW_PLAYER, false) -> LaunchRequest.Player
+        getStringExtra(EXTRA_SHOW_SERVER) != null ->
+            runCatching { LaunchRequest.Server(dev.strata.files.server.ServerKind.valueOf(getStringExtra(EXTRA_SHOW_SERVER)!!)) }.getOrNull()
         action == ACTION_OPEN_FOLDER -> getStringExtra(EXTRA_PATH)?.let { runCatching { LaunchRequest.OpenFolder(VfsPath.parse(it)) }.getOrNull() }
         action == Intent.ACTION_VIEW && data != null -> LaunchRequest.ViewUri(data!!, type)
         else -> null
@@ -66,6 +76,8 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_SHOW_TASKS = "show_tasks"
         const val EXTRA_SHOW_PLAYER = "show_player"
+        /** A [dev.strata.files.server.ServerKind] name: opens that server's screen. */
+        const val EXTRA_SHOW_SERVER = "show_server"
         const val ACTION_OPEN_FOLDER = "dev.strata.files.OPEN_FOLDER"
         const val EXTRA_PATH = "path"
     }

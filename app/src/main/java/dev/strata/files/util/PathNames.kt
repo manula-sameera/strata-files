@@ -12,6 +12,8 @@ import dev.strata.files.vfs.isAncestorOrSelfOf
 
 /** User-facing names for paths whose raw form is not readable (volume roots, archive roots). */
 object PathNames {
+    private const val VAULT_SCHEME = dev.strata.files.vault.VaultFileSystem.SCHEME
+
     /** Volume root path -> label ("Internal storage", "SD card"). Refreshed by [refresh]. */
     @Volatile private var volumes: Map<VfsPath, String> = emptyMap()
     @Volatile private var volumeKinds: Map<VfsPath, RootKind> = emptyMap()
@@ -34,15 +36,17 @@ object PathNames {
 
     /** Display name of a connected cloud account by id; set by the application. */
     @Volatile var cloudName: (String) -> String? = { null }
+    @Volatile var vaultName: (String) -> String? = { null }
 
     fun isRemote(path: VfsPath): Boolean = Protocol.ofScheme(path.scheme) != null || path.scheme == CloudFileSystem.SCHEME
 
     /** Network and root files can't be handed to viewers or other apps directly: they go through a cache copy. */
-    fun needsLocalCopy(path: VfsPath): Boolean = isRemote(path) || path.scheme == RootFileSystem.SCHEME
+    fun needsLocalCopy(path: VfsPath): Boolean = isRemote(path) || path.scheme == RootFileSystem.SCHEME || path.scheme == VAULT_SCHEME
 
     fun name(path: VfsPath): String = when {
         path.scheme == ArchiveFileSystem.SCHEME && path.isRoot -> ArchiveFileSystem.archiveFile(path).name
         path.isRoot && path.scheme == CloudFileSystem.SCHEME -> cloudName(path.authority) ?: "Cloud drive"
+        path.isRoot && path.scheme == VAULT_SCHEME -> vaultName(path.authority) ?: "Vault"
         path.isRoot && isRemote(path) -> locationName(path.authority) ?: "Network location"
         path in volumes -> volumes.getValue(path)
         path.isRoot && path.scheme == VfsPath.SCHEME_FILE -> "/"
