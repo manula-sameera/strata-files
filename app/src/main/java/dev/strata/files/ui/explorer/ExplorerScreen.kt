@@ -414,6 +414,7 @@ fun ExplorerScreen(
         }
     }
 
+    val savedServers by context.app.locations.locations.collectAsStateWithLifecycle()
     compareFrom?.let { from ->
         Dialog(onDismissRequest = { compareFrom = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
             Surface(Modifier.fillMaxSize()) {
@@ -423,7 +424,7 @@ fun ExplorerScreen(
                     confirmLabel = "Compare",
                     start = from.parent ?: from,
                     // Saved servers, so a phone folder can be compared with one on a NAS.
-                    quickFolders = context.app.locations.locations.value.map { it.root },
+                    quickFolders = savedServers.map { it.root },
                     onCancel = { compareFrom = null },
                     onConfirm = { folder, _ -> compareFrom = null; onCompare(from, folder) },
                 )

@@ -69,7 +69,7 @@ confirm-credential screen on 8 and 9. Strata stores no PIN, hash or biometric da
 in SharedPreferences. While locked, the app's screens leave the composition, so no dialog of theirs can show over
 the lock. With "Hide content in recent apps" on, Android 13+ gets a blank recents preview
 (`setRecentsScreenshotEnabled(false)`) and older versions get `FLAG_SECURE`. Turning the lock on or off asks for the
-screen lock first. If the phone's screen lock is removed, the app lock turns itself off, since there is nothing left
+screen lock first. The only permission it adds is `USE_BIOMETRIC` (normal, for the system prompt). If the phone's screen lock is removed, the app lock turns itself off, since there is nothing left
 to check against. The lock is a privacy screen, not encryption: files stay readable by other apps with storage access.
 
 ## Credentials

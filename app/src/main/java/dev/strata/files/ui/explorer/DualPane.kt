@@ -17,7 +17,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
 import dev.strata.files.ui.OpenAs
 import dev.strata.files.ui.main.Tab
@@ -26,7 +27,10 @@ import dev.strata.files.vfs.VfsEntry
 
 /** Wide enough for two folder panes side by side (Material's expanded width class). */
 @Composable
-internal fun isWideLayout(): Boolean = LocalConfiguration.current.screenWidthDp >= 840
+internal fun isWideLayout(): Boolean {
+    val size = LocalWindowInfo.current.containerSize
+    return with(LocalDensity.current) { size.width.toDp() } >= 840.dp
+}
 
 /**
  * The second pane on tablets and unfolded phones (design canvas: "Tablet dual pane"): a folder of its own next to

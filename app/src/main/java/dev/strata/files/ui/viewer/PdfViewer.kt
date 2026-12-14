@@ -5,6 +5,7 @@ import android.graphics.Color as AndroidColor
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
 import android.util.LruCache
+import androidx.core.graphics.createBitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -111,7 +112,7 @@ private class PdfDocument(file: File) : AutoCloseable {
             if (closed) return@withLock null
             renderer.openPage(page).use { p ->
                 val height = (width / ratios[page]).roundToInt().coerceAtLeast(1)
-                val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                val bmp = createBitmap(width, height)
                 bmp.eraseColor(AndroidColor.WHITE) // pages without a background would show black
                 p.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
                 cache.put(key, bmp)
