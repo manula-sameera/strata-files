@@ -59,6 +59,8 @@ data class ExplorerState(
     val message: String? = null,
     /** Archive waiting for a password, and what to do once it is given. */
     val passwordPrompt: PasswordPrompt? = null,
+    /** The second pane on wide screens: a folder of its own, outside the tab list. Null when not shown. */
+    val side: Tab? = null,
 ) {
     val tab: Tab get() = tabs.first { it.id == activeId }
     val visible: List<VfsEntry> get() = visibleOf(tab)
@@ -74,6 +76,9 @@ data class ExplorerState(
     val selectedEntries: List<VfsEntry> get() = tab.entries.filter { it.path in selection }
     val isBookmarked: Boolean get() = tab.dir.toString() in settings.bookmarks
 }
+
+/** Id of the second pane's tab; real tabs count up from 0. */
+const val SIDE_ID = -1L
 
 class ExplorerViewModel(application: Application) : AndroidViewModel(application) {
     private val c = application.app
@@ -177,9 +182,82 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
 
     fun refresh() = _state.value.tab.let { load(it.id, it.dir) }
 
-    private fun refreshAll() = _state.value.tabs.forEach { load(it.id, it.dir) }
+    private fun refreshAll() {
+        _state.value.tabs.forEach { load(it.id, it.dir) }
+        _state.value.side?.let { loadSide(it.dir) }
+    }
+
+    // ---- second pane (wide screens) ----
+
+    /** Set when the user closed the second pane, so it isn't opened again by itself. */
+    var sidePaneDismissed = false
+        private set
+
+    fun showSidePane(dir: VfsPath = _state.value.tab.dir.takeIf { _state.value.tab.kind == TabKind.FOLDER } ?: home) {
+        if (_state.value.side != null) return
+        sidePaneDismissed = false
+        _state.update { it.copy(side = Tab(SIDE_ID, TabKind.FOLDER, dir)) }
+        loadSide(dir)
+    }
+
+    fun hideSidePane() {
+        sidePaneDismissed = true
+        _state.update { it.copy(side = null) }
+    }
+
+    fun openSide(dir: VfsPath) {
+        _state.update { s -> s.copy(side = s.side?.let { if (it.dir == dir) it.copy(loading = true) else it.copy(dir = dir, entries = emptyList(), loading = true, error = null) }) }
+        loadSide(dir)
+    }
+
+    /** Up one folder in the second pane; false at the top of a volume. */
+    fun sideUp(): Boolean {
+        val side = _state.value.side ?: return false
+        if (PathNames.volumeKind(side.dir) != null) return false
+        openSide(PathNames.logicalParent(side.dir) ?: return false)
+        return true
+    }
+
+    /** Swaps the folders of the active tab and the second pane. */
+    fun swapPanes() {
+        val s = _state.value
+        val side = s.side ?: return
+        if (s.tab.kind != TabKind.FOLDER) return
+        val here = s.tab.dir
+        open(side.dir)
+        openSide(here)
+    }
+
+    /** Copies or moves the selection into the second pane's folder, as a task with conflict prompts. */
+    fun copySelectionToSide(cut: Boolean) {
+        val s = _state.value
+        val target = s.side?.dir ?: return
+        val items = s.selection.toList()
+        if (items.isEmpty()) return
+        clearSelection()
+        val n = items.size
+        val title = "${if (cut) "Moving" else "Copying"} $n item${if (n == 1) "" else "s"} to ${target.name}"
+        c.tasks.start(if (cut) TaskKind.MOVE else TaskKind.COPY, title) { ctx ->
+            c.analysis.track(ctx.taskId, if (cut) c.analysis.statUnderRoot(items) else emptyList(), hide = false, into = target)
+            c.operations.copy(items, target, cut, ctx.resolver, ctx::progress)
+        }
+    }
+
+    private fun loadSide(dir: VfsPath) {
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) { runCatching { c.vfs.list(dir) } }
+            _state.update { s ->
+                val side = s.side?.takeIf { it.dir == dir } ?: return@update s
+                s.copy(side = result.fold(
+                    onSuccess = { side.copy(entries = it, loading = false, error = null) },
+                    onFailure = { e -> side.copy(entries = emptyList(), loading = false, error = if (e is PasswordRequiredException) "This archive is password protected" else e.message ?: "Cannot open folder") },
+                ))
+            }
+        }
+    }
 
     private fun load(tabId: Long, dir: VfsPath) {
+        if (tabId == SIDE_ID) { loadSide(dir); return }
         if (_state.value.tabs.firstOrNull { it.id == tabId }?.kind != TabKind.FOLDER) return
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) { runCatching { c.vfs.list(dir) } }

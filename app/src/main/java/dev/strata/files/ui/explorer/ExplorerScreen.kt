@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,6 +28,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.VerticalSplit
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.CreateNewFolder
@@ -198,6 +200,13 @@ fun ExplorerScreen(
         state.message?.let { snackbar.showSnackbar(it); vm.consumeMessage() }
     }
 
+    // Tablets and unfolded phones get a second folder pane, unless the user closed it.
+    val wide = isWideLayout()
+    val side = state.side?.takeIf { wide }
+    LaunchedEffect(wide, folderTab) {
+        if (wide && folderTab && state.side == null && !vm.sidePaneDismissed) vm.showSidePane()
+    }
+
     val tabs = state.tabs
     val pager = rememberPagerState(initialPage = tabs.indexOfFirst { it.id == state.activeId }.coerceAtLeast(0)) { tabs.size }
     // Pager -> active tab: a swipe that settles on another page makes that tab active. The scroll flag is part
@@ -247,6 +256,14 @@ fun ExplorerScreen(
                         overflow = { dismiss ->
                             if (folderTab) {
                                 OverflowItems(state, vm, onView = { viewDialog = true }, onNew = { nameDialog = it }, onAnalyze = { onAnalyze(state.tab.dir) }, onGesture = onGesture, dismiss = dismiss)
+                                if (wide) {
+                                    DropdownMenuItem(
+                                        text = { Text("Two panes") },
+                                        leadingIcon = { Icon(Icons.Default.VerticalSplit, null) },
+                                        trailingIcon = { if (side != null) Icon(Icons.Default.Check, null) },
+                                        onClick = { if (side != null) vm.hideSidePane() else vm.showSidePane(); dismiss() },
+                                    )
+                                }
                             } else {
                                 DropdownMenuItem(text = { Text("Draw a gesture") }, leadingIcon = { Icon(Icons.Default.Gesture, null) }, onClick = { onGesture(); dismiss() })
                             }
@@ -262,9 +279,10 @@ fun ExplorerScreen(
                     )
                 }
             }
+            Row(Modifier.weight(1f).fillMaxWidth()) {
             HorizontalPager(
                 state = pager,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
+                modifier = Modifier.weight(1f).fillMaxHeight(),
                 beyondViewportPageCount = 0,
                 userScrollEnabled = swipeAllowed(state.selection.isEmpty() && pageSelecting[state.activeId] != true, false) && !clipboardOpen,
                 key = { tabs[it].id },
@@ -297,6 +315,8 @@ fun ExplorerScreen(
                     pageContent(tab, Modifier.fillMaxSize()) { pageSelecting[tab.id] = it }
                 }
             }
+            if (side != null) SidePane(side, state, vm, onOpenFile, Modifier.weight(1f).fillMaxHeight())
+            }
         }
 
         // Floating actions (folder tabs only)
@@ -326,6 +346,8 @@ fun ExplorerScreen(
                     onDeleteForever = { confirmDelete = true },
                     onRename = { state.selectedEntries.singleOrNull()?.let { nameDialog = NameDialog.Rename(it.path) } },
                     onBatchRename = { batchRename = state.selectedEntries },
+                    onCopyToPane = if (side != null && !insideArchive) ({ vm.copySelectionToSide(cut = false) }) else null,
+                    onMoveToPane = if (side != null && !insideArchive) ({ vm.copySelectionToSide(cut = true) }) else null,
                     onCompare = state.selectedEntries.takeIf { sel -> !insideArchive && sel.size in 1..2 && sel.all { it.isDirectory } }?.let { sel ->
                         {
                             vm.clearSelection()

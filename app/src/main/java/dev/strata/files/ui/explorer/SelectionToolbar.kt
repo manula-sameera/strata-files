@@ -69,6 +69,9 @@ fun SelectionToolbar(
     onRename: () -> Unit,
     /** Several items: rename them with a pattern. Null hides it. */
     onBatchRename: (() -> Unit)? = null,
+    /** Two panes: copy or move the selection into the other pane's folder. Null hides them. */
+    onCopyToPane: (() -> Unit)? = null,
+    onMoveToPane: (() -> Unit)? = null,
     /** One or two folders: compare them (with one, the user picks the other). Null hides it. */
     onCompare: (() -> Unit)? = null,
     onProperties: () -> Unit,
@@ -106,6 +109,12 @@ fun SelectionToolbar(
             Box {
                 ToolButton(Icons.Default.MoreHoriz, "More", colors.inverseOnSurface, onClick = { more = true })
                 DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
+                    if (onCopyToPane != null) {
+                        DropdownMenuItem(text = { Text("Copy to other pane") }, leadingIcon = { Icon(Icons.Default.ContentCopy, null) }, onClick = { more = false; onCopyToPane() })
+                    }
+                    if (onMoveToPane != null && !readOnly) {
+                        DropdownMenuItem(text = { Text("Move to other pane") }, leadingIcon = { Icon(Icons.AutoMirrored.Filled.DriveFileMove, null) }, onClick = { more = false; onMoveToPane() })
+                    }
                     if (single != null && !readOnly) {
                         DropdownMenuItem(text = { Text(stringResource(R.string.rename)) }, leadingIcon = { Icon(Icons.Default.DriveFileRenameOutline, null) }, onClick = { more = false; onRename() })
                         if (single.isDirectory) {
