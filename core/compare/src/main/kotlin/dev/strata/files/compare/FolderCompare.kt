@@ -187,7 +187,7 @@ class FolderCompare(private val vfs: Vfs) {
             val children = runCatching { vfs.provider(src.path).list(src.path) }.getOrDefault(emptyList())
             for (c in children) keepTime(c, dst.child(c.name))
         }
-        runCatching { provider.setLastModified(dst, src.lastModified) }
+        val _ = runCatching { provider.setLastModified(dst, src.lastModified) }
     }
 
     private fun sourceOf(d: Diff, direction: Direction): VfsEntry? = if (direction == Direction.TO_RIGHT) d.left else d.right

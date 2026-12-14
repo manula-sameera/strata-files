@@ -285,11 +285,10 @@ private fun PreviewRow(plan: RenamePlan) {
 @Composable
 private fun OptionRow(label: String, value: String, onClick: () -> Unit) {
     ListItem(
-        headlineContent = { Text(label) },
         trailingContent = { Text(value, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold) },
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
         colors = androidx.compose.material3.ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
-    )
+    ) { Text(label) }
 }
 
 @Composable

@@ -289,12 +289,11 @@ fun AppLockScreen(onBack: () -> Unit) {
 @Composable
 private fun Option(title: String, body: String, checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
     ListItem(
-        headlineContent = { Text(title) },
         supportingContent = { Text(body) },
         trailingContent = { Switch(checked = checked, onCheckedChange = onChange, enabled = enabled) },
         colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
         modifier = Modifier.clickable(enabled = enabled) { onChange(!checked) },
-    )
+    ) { Text(title) }
 }
 
 private fun delayLabel(seconds: Int) = when {

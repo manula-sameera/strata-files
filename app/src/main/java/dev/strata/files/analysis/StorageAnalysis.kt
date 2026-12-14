@@ -99,7 +99,7 @@ class StorageAnalysis(private val vfs: Vfs, private val tasks: TaskManager, priv
             // The list keeps a task's final state (a cleared task counts as ended too).
             tasks.tasks.first { list -> list.firstOrNull { it.id == taskId }?.active != true }
             if (mine.isNotEmpty()) dropGone(root, mine, paths)
-            if (grows && into != null) rescanBranch(root, into)
+            if (grows) rescanBranch(root, into)
         }
     }
 

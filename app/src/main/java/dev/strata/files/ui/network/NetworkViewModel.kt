@@ -101,7 +101,7 @@ class NetworkViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun stopStrataDiscovery() {
-        strataListener?.let { l -> runCatching { nsd.stopServiceDiscovery(l) } }
+        strataListener?.let { l -> val _ = runCatching { nsd.stopServiceDiscovery(l) } }
         strataListener = null
         _strataPhones.value = emptyList() // found again on the next start; stale entries may have gone
     }

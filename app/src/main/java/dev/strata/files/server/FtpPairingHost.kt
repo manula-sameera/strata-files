@@ -50,7 +50,7 @@ class FtpPairingHost(
         job = scope.launch(Dispatchers.IO) {
             while (true) {
                 val client = runCatching { server.accept() }.getOrNull() ?: break
-                runCatching { FtpPairingServer.serve(client, deviceName(), login, ::ask) }
+                val _ = runCatching { FtpPairingServer.serve(client, deviceName(), login, ::ask) }
             }
         }
     }

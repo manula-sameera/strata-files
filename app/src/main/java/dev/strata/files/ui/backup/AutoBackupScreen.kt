@@ -317,10 +317,9 @@ private fun JobEditor(job: BackupJob, isNew: Boolean, onDismiss: () -> Unit, onS
                     ).forEach { (m, text) ->
                         ListItem(
                             leadingContent = { RadioButton(selected = j.mode == m, onClick = null) },
-                            headlineContent = { Text(text.first) },
                             supportingContent = { Text(text.second) },
                             modifier = Modifier.selectable(selected = j.mode == m, role = Role.RadioButton, onClick = { j = j.copy(mode = m) }),
-                        )
+                        ) { Text(text.first) }
                     }
                 }
                 if (j.mode == BackupMode.MIRROR) {

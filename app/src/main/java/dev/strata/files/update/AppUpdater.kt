@@ -108,7 +108,7 @@ class AppUpdater(
         current.ready?.takeIf { it.isFile }?.let { if (openInstaller(it)) return }
         if (!context.packageManager.canRequestPackageInstalls()) {
             _state.update { it.copy(error = context.getString(R.string.update_allow_installs)) }
-            runCatching {
+            val _ = runCatching {
                 context.startActivity(
                     Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, "package:${context.packageName}".toUri())
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),

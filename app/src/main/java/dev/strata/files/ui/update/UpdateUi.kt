@@ -88,19 +88,15 @@ fun UpdateSettings(autoCheck: Boolean, onAutoCheck: (Boolean) -> Unit) {
     var showNotes by remember { mutableStateOf(false) }
     ListItem(
         modifier = Modifier.clickable { onAutoCheck(!autoCheck) },
-        headlineContent = { Text(stringResource(R.string.update_auto)) },
         supportingContent = { Text(stringResource(R.string.update_auto_body)) },
         trailingContent = { androidx.compose.material3.Switch(checked = autoCheck, onCheckedChange = onAutoCheck) },
-    )
+    ) { Text(stringResource(R.string.update_auto)) }
     val release = state.available
     ListItem(
         modifier = Modifier.clickable(enabled = !state.checking && state.progress == null) {
             if (release != null) showNotes = true else updater.check()
         },
         leadingContent = { Icon(Icons.Default.SystemUpdate, null) },
-        headlineContent = {
-            Text(if (release != null) stringResource(R.string.update_available, release.version) else stringResource(R.string.update_check))
-        },
         supportingContent = {
             val text = when {
                 state.checking -> stringResource(R.string.update_checking)
@@ -116,7 +112,9 @@ fun UpdateSettings(autoCheck: Boolean, onAutoCheck: (Boolean) -> Unit) {
             release != null -> ({ UpdateAction(state, release) })
             else -> null
         },
-    )
+    ) {
+        Text(if (release != null) stringResource(R.string.update_available, release.version) else stringResource(R.string.update_check))
+    }
     if (showNotes && release != null) NotesDialog(release, onDismiss = { showNotes = false })
 }
 
@@ -165,7 +163,7 @@ private fun NotesDialog(release: AppRelease, onDismiss: () -> Unit) {
                 if (release.page.startsWith("https://")) {
                     TextButton(
                         onClick = {
-                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, release.page.toUri())) }
+                            val _ = runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, release.page.toUri())) }
                         },
                         contentPadding = PaddingValues(0.dp),
                     ) { Text(stringResource(R.string.update_release_page)) }

@@ -105,7 +105,6 @@ fun SettingsScreen(onBack: () -> Unit, onAppLock: () -> Unit = {}) {
             Toggle("Thumbnails", "Previews for images and videos", s.thumbnails) { v -> set { it.copy(thumbnails = v) } }
             Toggle("Folders first", null, s.sort.foldersFirst) { v -> set { it.copy(sort = it.sort.copy(foldersFirst = v)) } }
             ListItem(
-                headlineContent = { Text(stringResource(R.string.default_apps)) },
                 supportingContent = {
                     Text(
                         if (s.openDefaults.isEmpty()) stringResource(R.string.default_apps_none)
@@ -116,15 +115,14 @@ fun SettingsScreen(onBack: () -> Unit, onAppLock: () -> Unit = {}) {
                     set { it.copy(openDefaults = emptyMap()) }
                     Toast.makeText(context, R.string.default_apps_cleared, Toast.LENGTH_SHORT).show()
                 },
-            )
+            ) { Text(stringResource(R.string.default_apps)) }
 
             Header("Privacy")
             val lockOn by context.app.lock.config.collectAsStateWithLifecycle()
             ListItem(
-                headlineContent = { Text("App lock") },
                 supportingContent = { Text(if (lockOn.enabled) "On · fingerprint, face or screen lock" else "Off") },
                 modifier = Modifier.clickable(onClick = onAppLock),
-            )
+            ) { Text("App lock") }
 
             Header("Deleting")
             Toggle("Use recycle bin", "Deleted items can be restored from Tools › Recycle bin", s.useTrash) { v -> set { it.copy(useTrash = v) } }

@@ -222,12 +222,11 @@ private fun DiffRow(d: Diff, checked: Boolean, onCheck: (Boolean) -> Unit) {
     val selectable = d.kind != DiffKind.SAME && d.kind != DiffKind.TYPE_CLASH
     ListItem(
         leadingContent = { Checkbox(checked = checked && selectable, onCheckedChange = onCheck, enabled = selectable) },
-        headlineContent = { Text(d.relPath, maxLines = 1, overflow = TextOverflow.MiddleEllipsis) },
         supportingContent = { Text(detail) },
         trailingContent = {
             Surface(shape = RoundedCornerShape(8.dp), color = bg) {
                 Text(label, color = fg, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
             }
         },
-    )
+    ) { Text(d.relPath, maxLines = 1, overflow = TextOverflow.MiddleEllipsis) }
 }

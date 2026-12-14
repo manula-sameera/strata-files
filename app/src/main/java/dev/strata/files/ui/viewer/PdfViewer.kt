@@ -233,7 +233,7 @@ fun PdfViewer(path: VfsPath, title: String = path.name, onBack: () -> Unit) {
                 else -> BoxWithConstraints(Modifier.fillMaxSize()) {
                     val widthPx = with(LocalDensity.current) { (maxWidth - 32.dp).toPx() }
                     val maxPan = (widthPx * (zoom - 1f)) / 2f
-                    val transform = rememberTransformableState { scaleBy, pan, _ ->
+                    val transform = rememberTransformableState { _, scaleBy, pan, _ ->
                         zoom = (zoom * scaleBy).coerceIn(1f, MAX_ZOOM)
                         panX = (panX + pan.x).coerceIn(-(widthPx * (zoom - 1f)) / 2f, (widthPx * (zoom - 1f)) / 2f)
                     }
