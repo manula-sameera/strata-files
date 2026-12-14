@@ -321,16 +321,26 @@ Known gaps:
 - Two panes: no drag and drop between panes (the canvas shows it), the second pane can't select items itself, and
   the tablet artboard's navigation rail is not built (tabs stay at the top as on phones).
 
-Later in M8 or M9:
+## M9 — vault, labels, sync, viewers and S3 (in progress)
 
-- Secure vault: a `vault://` provider of per-file AES-GCM files on top of `core:crypto`, so browsing, copy and search
-  work inside it; folder encryption
-- Two-way sync and mirror deletes for `core:backup` jobs, built on `core:compare`
-- Favourites, tags and colour labels keyed by `VfsPath` (work on network paths too); a Tags section on Home
-- More backends: S3-compatible (AWS, B2, R2, MinIO), pCloud, NFS; WebDAV Digest; Box chunked upload; Drive
-  shared drives
+New screens are on the design canvas (page "v2", row "M9").
+
+- [ ] Colour labels and favourites keyed by `VfsPath` (work on network paths too): a label sheet from the selection
+      menu, dots and a star in folder rows, a Labels section on Home that lists what carries each label
+- [ ] Viewers: Markdown preview in the text editor, a CSV/TSV table viewer, an APK inspector (version, SDK levels,
+      permissions, signing certificate) before installing, and EXIF kept when an image crop is saved
+- [ ] Auto-backup modes built on `core:compare`: copy (as now), mirror (the target matches the source, extra files
+      removed) and two-way (newer wins on both sides; nothing deleted)
+- [ ] Secure vault (`core:vault`): a `vault://` provider that keeps file names and contents encrypted under a
+      password in any folder, so browsing, copy, search and streaming work inside it; lock and unlock from Tools
+- [ ] S3-compatible storage (`net:s3`: AWS, Backblaze B2, Cloudflare R2, MinIO, Wasabi) as a saved server, with
+      SigV4 signing, ranged reads and multipart uploads
+
+Later:
+
+- More backends: pCloud, NFS; WebDAV Digest; Box chunked upload; Drive shared drives
 - Media library views: photos by date and album, music by artist and album, videos with resume position
-- Viewers: Markdown preview, CSV/TSV table, EPUB, read-only SQLite browser, APK inspector; keep EXIF on crop
+- Viewers: EPUB, read-only SQLite browser
 - Automation rules (move/delete/sort by age, type or name on a schedule), a USB-plugged-in backup trigger and
   watched folders (`FileObserver`)
 - Content search with an optional index; folder sizes in list rows from a cached scan; a terminal (`su` only in
