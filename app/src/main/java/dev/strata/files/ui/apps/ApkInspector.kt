@@ -98,7 +98,7 @@ object ApkReader {
             packageName = pi.packageName,
             versionName = pi.versionName,
             versionCode = versionCode(pi),
-            minSdk = if (Build.VERSION.SDK_INT >= 24) ai.minSdkVersion else 0,
+            minSdk = ai.minSdkVersion,
             targetSdk = ai.targetSdkVersion,
             icon = runCatching { ai.loadIcon(pm) }.getOrNull(),
             signer = x509?.subjectX500Principal?.name,
