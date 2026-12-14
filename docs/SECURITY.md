@@ -95,6 +95,14 @@ loopback server without a copy. No thumbnails are made for vault files.
   Certificate checking is never turned off.
 - Network libraries log through SLF4J, which the app binds to a no-op logger.
 
+## S3 storage
+
+S3 locations (M9, `net:s3`) keep the access key ID in the location record and the secret access key in the
+Keystore-sealed secret store, like other server passwords. The secret never goes over the network: requests are
+signed with AWS Signature Version 4, and uploads carry the SHA-256 of their body in the signature. Uploads are
+spooled to the app's private cache (`s3-upload`) to be hashed and are deleted when the upload ends. Redirects are
+not followed. Self-signed certificates (MinIO on a NAS) can be pinned as for WebDAV.
+
 ## Root
 
 - Root is never needed for anything but the root explorer. It is off by default; turning it on in Settings starts

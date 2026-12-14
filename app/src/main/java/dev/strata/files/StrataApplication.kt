@@ -68,6 +68,7 @@ class AppContainer(private val context: Context) {
         FtpFileSystem(locations, trustPrompter),
         SftpFileSystem(locations, trustPrompter),
         WebDavFileSystem(locations, trustPrompter),
+        dev.strata.files.net.s3.S3FileSystem(locations, trustPrompter, java.io.File(context.cacheDir, "s3-upload")),
     )
     val cloud = dev.strata.files.cloud.CloudAccounts(context)
     val cloudFs = dev.strata.files.net.cloud.CloudFileSystem({ id -> cloud.api(id) }, java.io.File(context.cacheDir, "cloud-upload"))

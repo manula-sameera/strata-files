@@ -7,6 +7,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -30,6 +31,7 @@ import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -72,7 +74,7 @@ import kotlinx.coroutines.withContext
 
 /** Protocol choices as the design canvas shows them: FTPS is FTP with TLS. */
 private enum class Kind(val label: String, val protocol: Protocol) {
-    SMB("SMB", Protocol.SMB), FTP("FTP", Protocol.FTP), FTPS("FTPS", Protocol.FTP), SFTP("SFTP", Protocol.SFTP), WEBDAV("WebDAV", Protocol.WEBDAV)
+    SMB("SMB", Protocol.SMB), FTP("FTP", Protocol.FTP), FTPS("FTPS", Protocol.FTP), SFTP("SFTP", Protocol.SFTP), WEBDAV("WebDAV", Protocol.WEBDAV), S3("S3", Protocol.S3)
 }
 
 private enum class Auth { PASSWORD, KEY, ANONYMOUS }
@@ -123,6 +125,8 @@ fun LocationEditor(existing: RemoteLocation?, discovered: LanHost?, onDismiss: (
     var passive by rememberSaveable { mutableStateOf(existing?.ftpPassive ?: true) }
     var encoding by rememberSaveable { mutableStateOf(existing?.ftpEncoding ?: "UTF-8") }
     var https by rememberSaveable { mutableStateOf(existing?.webdavHttps ?: true) }
+    var region by rememberSaveable { mutableStateOf(existing?.s3Region ?: "us-east-1") }
+    var pathStyle by rememberSaveable { mutableStateOf(existing?.s3PathStyle ?: false) }
     var hostKey by remember { mutableStateOf(existing?.sshHostKey) }
     var certificate by remember { mutableStateOf(existing?.tlsCertificate) }
     var advanced by rememberSaveable { mutableStateOf(false) }
@@ -157,7 +161,7 @@ fun LocationEditor(existing: RemoteLocation?, discovered: LanHost?, onDismiss: (
 
     val protocol = kind.protocol
     if (auth == Auth.KEY && kind != Kind.SFTP) auth = Auth.PASSWORD
-    if (auth == Auth.ANONYMOUS && kind == Kind.SFTP) auth = Auth.PASSWORD
+    if (auth == Auth.ANONYMOUS && (kind == Kind.SFTP || kind == Kind.S3)) auth = Auth.PASSWORD
 
     fun draft(): RemoteLocation {
         val base = RemoteLocation(
@@ -177,6 +181,8 @@ fun LocationEditor(existing: RemoteLocation?, discovered: LanHost?, onDismiss: (
             ftpPassive = passive,
             ftpEncoding = encoding.trim().ifEmpty { "UTF-8" },
             webdavHttps = https,
+            s3Region = region.trim().ifEmpty { "us-east-1" },
+            s3PathStyle = pathStyle,
             sshHostKey = hostKey,
             tlsCertificate = certificate,
         )
@@ -203,6 +209,8 @@ fun LocationEditor(existing: RemoteLocation?, discovered: LanHost?, onDismiss: (
         host.isBlank() -> "Enter the server's address"
         host.contains("://") || host.contains('/') -> "Enter only the server name or IP address, without ftp:// or a path"
         port.isNotEmpty() && port.toIntOrNull() !in 1..65535 -> "Port must be between 1 and 65535"
+        kind == Kind.S3 && user.isBlank() -> "Enter the access key ID"
+        kind == Kind.S3 && password.isEmpty() && !hasSavedSecret -> "Enter the secret access key"
         auth != Auth.ANONYMOUS && user.isBlank() -> "Enter a user name"
         auth == Auth.KEY && keyText == null && !hasSavedSecret -> "Choose a private key file"
         else -> null
@@ -264,8 +272,19 @@ fun LocationEditor(existing: RemoteLocation?, discovered: LanHost?, onDismiss: (
                             ) { Text(k.label, maxLines = 1, style = MaterialTheme.typography.labelMedium) }
                         }
                     }
+                    if (kind == Kind.S3) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            S3_PRESETS.forEach { pr ->
+                                FilterChip(
+                                    selected = host == pr.host && region == pr.region,
+                                    onClick = { host = pr.host; region = pr.region; pathStyle = pr.pathStyle; port = pr.port; https = pr.https },
+                                    label = { Text(pr.label) },
+                                )
+                            }
+                        }
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        OutlinedTextField(host, { host = it }, label = { Text("Host") }, singleLine = true, modifier = Modifier.weight(1f),
+                        OutlinedTextField(host, { host = it }, label = { Text(if (kind == Kind.S3) "Endpoint" else "Host") }, singleLine = true, modifier = Modifier.weight(1f),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
                         val defaultPort = draft().effectivePort.takeIf { port.isEmpty() }
                         OutlinedTextField(port, { v -> port = v.filter(Char::isDigit).take(5) }, label = { Text("Port") }, singleLine = true,
@@ -274,36 +293,41 @@ fun LocationEditor(existing: RemoteLocation?, discovered: LanHost?, onDismiss: (
                     }
                     OutlinedTextField(
                         path, { path = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-                        label = { Text(if (kind == Kind.SMB) "Share (optional)" else if (kind == Kind.WEBDAV) "Path" else "Remote folder (optional)") },
+                        label = { Text(when (kind) { Kind.SMB -> "Share (optional)"; Kind.WEBDAV -> "Path"; Kind.S3 -> "Bucket (optional)"; else -> "Remote folder (optional)" }) },
                         supportingText = {
                             Text(
                                 when (kind) {
                                     Kind.SMB -> "Leave blank to see all shares, or enter share or share/folder"
                                     Kind.WEBDAV -> "Nextcloud: /remote.php/dav/files/USERNAME"
+                                    Kind.S3 -> "bucket or bucket/folder; blank shows every bucket"
                                     else -> "Leave blank to start in your home folder"
                                 },
                             )
                         },
                     )
+                    if (kind == Kind.S3) {
+                        OutlinedTextField(region, { region = it.trim() }, label = { Text("Region") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                            supportingText = { Text("us-east-1 for most servers; auto for Cloudflare R2") })
+                    }
                     OutlinedTextField(name, { name = it }, label = { Text("Display name") }, singleLine = true, placeholder = { Text(host.ifBlank { "My server" }) }, modifier = Modifier.fillMaxWidth())
 
-                    Text("Sign in with", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    val auths = buildList {
+                    if (kind != Kind.S3) Text("Sign in with", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val auths = if (kind == Kind.S3) emptyList() else buildList {
                         add(Auth.PASSWORD to "Password")
                         if (kind == Kind.SFTP) add(Auth.KEY to "Key file")
                         if (kind != Kind.SFTP) add(Auth.ANONYMOUS to if (kind == Kind.SMB) "Guest" else "Anonymous")
                     }
-                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    if (auths.isNotEmpty()) SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                         auths.forEachIndexed { i, (a, label) ->
                             SegmentedButton(selected = auth == a, onClick = { auth = a }, shape = SegmentedButtonDefaults.itemShape(i, auths.size), icon = {}) { Text(label) }
                         }
                     }
                     if (auth != Auth.ANONYMOUS) {
-                        OutlinedTextField(user, { user = it }, label = { Text("User name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(user, { user = it }, label = { Text(if (kind == Kind.S3) "Access key ID" else "User name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     }
                     if (auth == Auth.PASSWORD) {
                         OutlinedSecureTextField(
-                            passwordState, label = { Text("Password") }, modifier = Modifier.fillMaxWidth(),
+                            passwordState, label = { Text(if (kind == Kind.S3) "Secret access key" else "Password") }, modifier = Modifier.fillMaxWidth(),
                             placeholder = { if (hasSavedSecret) Text("Saved · leave blank to keep") },
                             textObfuscationMode = if (showPassword) TextObfuscationMode.Visible else TextObfuscationMode.RevealLastTyped,
                             trailingIcon = {
@@ -330,6 +354,9 @@ fun LocationEditor(existing: RemoteLocation?, discovered: LanHost?, onDismiss: (
                     if (kind == Kind.WEBDAV && !https && auth == Auth.PASSWORD) {
                         Text("Without HTTPS the password is sent unencrypted.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                     }
+                    if (kind == Kind.S3 && !https) {
+                        Text("Without HTTPS your files travel unencrypted. The secret key itself is never sent: it only signs requests.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    }
                     if (kind == Kind.FTP && auth == Auth.PASSWORD) {
                         Text("Plain FTP sends the password unencrypted. Use FTPS or SFTP if the server supports it.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                     }
@@ -350,6 +377,10 @@ fun LocationEditor(existing: RemoteLocation?, discovered: LanHost?, onDismiss: (
                                 OutlinedTextField(encoding, { encoding = it }, label = { Text("File name encoding") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                             }
                             Kind.WEBDAV -> SwitchRow("HTTPS", "Encrypted connection (recommended)", https) { https = it }
+                            Kind.S3 -> {
+                                SwitchRow("HTTPS", "Encrypted connection (recommended)", https) { https = it }
+                                SwitchRow("Path-style addresses", "For MinIO and most self-hosted servers", pathStyle) { pathStyle = it }
+                            }
                             Kind.SFTP -> Text("SFTP has no further settings.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
@@ -416,3 +447,14 @@ private fun SwitchRow(title: String, body: String, checked: Boolean, onChange: (
         Switch(checked, onChange)
     }
 }
+
+/** One-tap settings for common S3 providers; capitalised parts of the endpoint are for the user to fill in. */
+private data class S3Preset(val label: String, val host: String, val region: String, val pathStyle: Boolean, val port: String = "", val https: Boolean = true)
+
+private val S3_PRESETS = listOf(
+    S3Preset("AWS", "s3.us-east-1.amazonaws.com", "us-east-1", pathStyle = false),
+    S3Preset("Cloudflare R2", "ACCOUNT_ID.r2.cloudflarestorage.com", "auto", pathStyle = true),
+    S3Preset("Backblaze B2", "s3.us-west-004.backblazeb2.com", "us-west-004", pathStyle = false),
+    S3Preset("Wasabi", "s3.wasabisys.com", "us-east-1", pathStyle = false),
+    S3Preset("MinIO", "", "us-east-1", pathStyle = true, port = "9000", https = false),
+)
