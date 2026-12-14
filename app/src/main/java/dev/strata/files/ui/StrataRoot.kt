@@ -125,6 +125,7 @@ private sealed interface Overlay {
     data object Trash : Overlay
     data object Settings : Overlay
     data object AppLock : Overlay
+    data class Apk(val entry: VfsEntry) : Overlay
     data class Label(val color: dev.strata.files.data.LabelColor?) : Overlay
     data class Compare(val left: VfsPath, val right: VfsPath) : Overlay
     data class Images(val items: List<VfsEntry>, val index: Int) : Overlay
@@ -299,6 +300,8 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
                 FileCategory.AUDIO -> siblings(FileCategory.AUDIO).let { (l, i) -> Overlay.Audio(l.map(AudioTrack::of), i) }
                 FileCategory.TEXT, FileCategory.CODE -> Overlay.Editor(e.path, readOnly = snapshot)
                 FileCategory.PDF -> Overlay.Pdf(e.path, e.name)
+                // A single APK shows its details first; Install there hands it to the system installer.
+                FileCategory.APK -> if (e.name.endsWith(".apk", ignoreCase = true)) Overlay.Apk(e) else { FileOpener.open(context, e.path); null }
                 else -> { FileOpener.open(context, e.path); null }
             }
         }
@@ -394,6 +397,7 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
             Overlay.Settings -> SettingsScreen(onBack = { overlay = null }, onAppLock = { overlay = Overlay.AppLock })
             is Overlay.Compare -> dev.strata.files.ui.compare.CompareScreen(o.left, o.right, onBack = { overlay = null })
             is Overlay.Label -> dev.strata.files.ui.labels.LabelScreen(o.color, onBack = { overlay = null }, onOpenFolder = { overlay = null; browse(it) }, onOpenFile = { openFile(it) })
+            is Overlay.Apk -> dev.strata.files.ui.apps.ApkInspectorScreen(o.entry, onBack = { overlay = null })
             Overlay.AppLock -> dev.strata.files.ui.lock.AppLockScreen(onBack = { overlay = Overlay.Settings })
             Overlay.FtpServer -> FtpServerScreen(onBack = { overlay = null })
             Overlay.HttpShare -> HttpShareScreen(onBack = { overlay = null })
