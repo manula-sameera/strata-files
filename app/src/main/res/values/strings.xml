@@ -159,4 +159,12 @@
     <string name="type_archive">archive</string>
     <string name="type_apk">APK</string>
     <string name="type_other">similar</string>
+    <string name="widget_storage_label">Storage</string>
+    <string name="widget_storage_description">Used and free space on each storage volume</string>
+    <string name="widget_folders_label">Folders</string>
+    <string name="widget_folders_description">Your bookmarked folders, one tap away</string>
+    <string name="widget_folders_empty">Bookmark folders in Strata Files to see them here</string>
+    <string name="widget_used_of">%1$s of %2$s</string>
+    <string name="tile_ftp_server">FTP server</string>
+    <string name="tile_share_link">Share link</string>
 </resources>

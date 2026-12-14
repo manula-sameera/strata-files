@@ -101,6 +101,8 @@ sealed interface LaunchRequest {
     data object Tasks : LaunchRequest
     data object Player : LaunchRequest
     data class OpenFolder(val path: VfsPath) : LaunchRequest
+    /** From a Quick Settings tile whose server could not start. */
+    data class Server(val kind: dev.strata.files.server.ServerKind) : LaunchRequest
     /** A file handed to us by another app (VIEW intent). */
     data class ViewUri(val uri: android.net.Uri, val mime: String?) : LaunchRequest
 }
@@ -325,6 +327,7 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
             LaunchRequest.Tasks -> showTasks = true
             LaunchRequest.Player -> overlay = Overlay.Audio(null, 0)
             is LaunchRequest.OpenFolder -> browse(r.path)
+            is LaunchRequest.Server -> overlay = if (r.kind == dev.strata.files.server.ServerKind.FTP) Overlay.FtpServer else Overlay.HttpShare
             is LaunchRequest.ViewUri -> {
                 val local = withContext(Dispatchers.IO) { runCatching { IncomingFiles.toLocal(context, r.uri) }.getOrNull() }
                 if (local == null) {

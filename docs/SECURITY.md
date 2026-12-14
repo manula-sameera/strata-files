@@ -21,6 +21,11 @@ included), dot-files hidden, `Content-Security-Policy` forbidding scripts. Neith
 the notification. The QR codes on their screens hold the share link, or the FTP address with the user name; the
 FTP password is never put in a code.
 
+Quick Settings tiles (M8, `app/server/ServerTiles.kt`) start and stop the same servers through `ServerManager`, so
+every rule above holds. A tap on the lock screen asks to unlock first (`unlockAndRun`); the tile's subtitle shows
+the FTP address only, never the password or the share link's token. When a server can't start, the tile opens its
+screen instead of retrying.
+
 ## Media streaming to the built-in players
 
 - Video and music that are not on local storage play through a `StreamServer` bound to the loopback address

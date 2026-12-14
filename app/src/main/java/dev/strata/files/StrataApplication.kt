@@ -39,6 +39,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
+import dev.strata.files.server.keepTilesInStep
 import dev.strata.files.root.LibsuShell
 import dev.strata.files.root.RootAccess
 import dev.strata.files.root.RootFileSystem
@@ -90,6 +94,15 @@ class AppContainer(private val context: Context) {
     val streams = dev.strata.files.media.MediaStreams(vfs)
     val cast = dev.strata.files.cast.CastManager(context, vfs, appScope)
     val transfer = dev.strata.files.transfer.TransferManager(context, vfs, tasks, appScope, identity)
+
+    init {
+        // Tiles and widgets follow what happens in the app: servers started or stopped, space used, bookmarks.
+        servers.keepTilesInStep(context, appScope)
+        appScope.launch { tasks.finished.collect { dev.strata.files.widgets.StorageWidget.refresh(context) } }
+        appScope.launch {
+            settings.settings.map { it.bookmarks }.distinctUntilChanged().drop(1).collect { dev.strata.files.widgets.FoldersWidget.refresh(context) }
+        }
+    }
 
     fun remote(protocol: Protocol): RemoteFileSystem = remotes.first { it.protocol == protocol }
 

@@ -174,6 +174,58 @@
             android:foregroundServiceType="dataSync"
             tools:node="merge" />
 
+        <!-- Quick Settings tiles: start or stop the FTP server and the share link (unlock first) -->
+        <service
+            android:name=".server.FtpTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_ftp"
+            android:label="@string/tile_ftp_server"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.TOGGLEABLE_TILE"
+                android:value="true" />
+        </service>
+        <service
+            android:name=".server.ShareLinkTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_link"
+            android:label="@string/tile_share_link"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.TOGGLEABLE_TILE"
+                android:value="true" />
+        </service>
+
+        <!-- Home-screen widgets -->
+        <receiver
+            android:name=".widgets.StorageWidget"
+            android:exported="false"
+            android:label="@string/widget_storage_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_storage_info" />
+        </receiver>
+        <receiver
+            android:name=".widgets.FoldersWidget"
+            android:exported="false"
+            android:label="@string/widget_folders_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_folders_info" />
+        </receiver>
+
         <!-- Results of installing a split-APK backup through PackageInstaller -->
         <receiver
             android:name=".apps.InstallResultReceiver"
