@@ -35,6 +35,7 @@ import java.io.RandomAccessFile
 import java.security.DigestOutputStream
 import java.security.MessageDigest
 import java.security.cert.X509Certificate
+import java.text.ParsePosition
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -43,6 +44,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLException
 import javax.xml.parsers.DocumentBuilderFactory
+import javax.xml.parsers.ParserConfigurationException
 
 /**
  * S3-compatible object storage (AWS S3, Cloudflare R2, Backblaze B2, MinIO, Wasabi...). Scheme `s3`.
@@ -175,7 +177,7 @@ class S3FileSystem(
 
     /** Reads an S3 error body into a short message. */
     private fun Response.error(what: String): VfsException {
-        val code = runCatching { body?.byteStream()?.use { parse(it).text("Code") } }.getOrNull()
+        val code = runCatching { body.byteStream().use { parse(it).text("Code") } }.getOrNull()
         close()
         return VfsException(
             when {
@@ -210,7 +212,7 @@ class S3FileSystem(
             if (delimiter) q["delimiter"] = "/"
             token?.let { q["continuation-token"] = it }
             max?.let { q["max-keys"] = it.toString() }
-            val doc = expect(call("GET", bucket, "", q), dir.name) { r -> r.body!!.byteStream().use(::parse) }
+            val doc = expect(call("GET", bucket, "", q), dir.name) { r -> r.body.byteStream().use(::parse) }
             for (p in doc.all("CommonPrefixes")) p.text("Prefix")?.removePrefix(prefix)?.trimEnd('/')?.takeIf { it.isNotEmpty() }?.let { dirs += it }
             for (c in doc.all("Contents")) {
                 val key = c.text("Key") ?: continue
@@ -232,7 +234,7 @@ class S3FileSystem(
         val s = session(location(dir))
         val t = s.target(dir)
         if (t.bucket == null) {
-            val doc = s.expect(s.call("GET", null, ""), "buckets") { r -> r.body!!.byteStream().use(::parse) }
+            val doc = s.expect(s.call("GET", null, ""), "buckets") { r -> r.body.byteStream().use(::parse) }
             return doc.all("Bucket").mapNotNull { b ->
                 val name = b.text("Name") ?: return@mapNotNull null
                 VfsEntry(dir.child(name), true, 0, isoTime(b.text("CreationDate")))
@@ -345,7 +347,7 @@ class S3FileSystem(
         val source = "/" + SigV4.encode("$fromBucket/$fromKey", keepSlash = true)
         val r = s.call("PUT", toBucket, toKey, headers = mapOf("x-amz-copy-source" to source))
         // A copy can fail after a 200 status: the error is then in the body.
-        val text = r.use { if (it.isSuccessful) it.body?.string().orEmpty() else throw it.error(name) }
+        val text = r.use { if (it.isSuccessful) it.body.string() else throw it.error(name) }
         if (text.contains("<Error>")) throw VfsException("Couldn't move “$name”")
     }
 
@@ -360,11 +362,11 @@ class S3FileSystem(
         if (!r.isSuccessful) throw r.error(path.name)
         if (offset > 0 && r.code != 206) {
             // The server ignored the range: skip to it.
-            val input = r.body!!.byteStream()
+            val input = r.body.byteStream()
             dev.strata.files.vfs.Streams.skipFully(input, offset)
             return CloseHookInputStream(input) { r.close() }
         }
-        return CloseHookInputStream(r.body!!.byteStream()) { r.close() }
+        return CloseHookInputStream(r.body.byteStream()) { r.close() }
     }
 
     override fun openOutput(path: VfsPath, append: Boolean): OutputStream {
@@ -399,7 +401,7 @@ class S3FileSystem(
             s.expect(s.call("PUT", bucket, key, body = file.asRequestBody(OCTET), payloadHash = sha), name) { }
             return
         }
-        val init = s.expect(s.call("POST", bucket, key, mapOf("uploads" to null)), name) { r -> r.body!!.byteStream().use(::parse) }
+        val init = s.expect(s.call("POST", bucket, key, mapOf("uploads" to null)), name) { r -> r.body.byteStream().use(::parse) }
         val uploadId = init.documentElement.text("UploadId") ?: throw VfsException("The server didn't start the upload")
         val etags = mutableListOf<String>()
         try {
@@ -431,10 +433,10 @@ class S3FileSystem(
                 append("</CompleteMultipartUpload>")
             }.toByteArray()
             val r = s.call("POST", bucket, key, mapOf("uploadId" to uploadId), xml.toRequestBody(XML), SigV4.hex(SigV4.sha256(xml)))
-            val text = r.use { if (it.isSuccessful) it.body?.string().orEmpty() else throw it.error(name) }
+            val text = r.use { if (it.isSuccessful) it.body.string() else throw it.error(name) }
             if (text.contains("<Error>")) throw VfsException("The server couldn't finish uploading “$name”")
         } catch (e: Exception) {
-            runCatching { s.call("DELETE", bucket, key, mapOf("uploadId" to uploadId)).close() }
+            val _ = runCatching { s.call("DELETE", bucket, key, mapOf("uploadId" to uploadId)).close() }
             throw e
         }
     }
@@ -498,7 +500,7 @@ class S3FileSystem(
         fun isoTime(s: String?): Long {
             if (s.isNullOrBlank()) return 0
             for (p in listOf("yyyy-MM-dd'T'HH:mm:ss.SSSX", "yyyy-MM-dd'T'HH:mm:ssX")) {
-                runCatching { return SimpleDateFormat(p, Locale.ROOT).parse(s)!!.time }
+                SimpleDateFormat(p, Locale.ROOT).parse(s, ParsePosition(0))?.let { return it.time }
             }
             return 0
         }
@@ -509,13 +511,21 @@ class S3FileSystem(
 
         fun escape(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
 
+        /** Parsers that do not know a feature keep their defaults. */
+        private fun DocumentBuilderFactory.trySetFeature(name: String, value: Boolean) {
+            try {
+                setFeature(name, value)
+            } catch (_: ParserConfigurationException) {
+            }
+        }
+
         fun parse(input: InputStream): Document {
             val factory = DocumentBuilderFactory.newInstance().apply {
                 isNamespaceAware = false
                 isExpandEntityReferences = false
                 // No DTDs or external entities (XXE).
-                runCatching { setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
-                runCatching { setFeature("http://xml.org/sax/features/external-general-entities", false) }
+                trySetFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+                trySetFeature("http://xml.org/sax/features/external-general-entities", false)
             }
             return try {
                 factory.newDocumentBuilder().parse(input)

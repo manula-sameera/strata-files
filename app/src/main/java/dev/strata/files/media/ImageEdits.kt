@@ -174,7 +174,7 @@ object ImageEdits {
 
     /** Best effort: formats ExifInterface can't write (or originals without EXIF) are left as they are. */
     private fun keepExif(from: File, to: File) {
-        runCatching {
+        val _ = runCatching {
             val src = ExifInterface(from.path)
             val dst = ExifInterface(to.path)
             var any = false

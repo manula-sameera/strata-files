@@ -215,7 +215,6 @@ fun ApkInspectorScreen(entry: VfsEntry, onBack: () -> Unit) {
                 }
                 items(apk.permissions) { (name, dangerous) ->
                     ListItem(
-                        headlineContent = { Text(name.substringAfterLast('.').replace('_', ' ').lowercase().replaceFirstChar { it.uppercase() }) },
                         supportingContent = { Text(name, style = MaterialTheme.typography.bodySmall) },
                         trailingContent = {
                             Surface(shape = RoundedCornerShape(8.dp), color = if (dangerous) colors.errorContainer else colors.surfaceContainerHigh) {
@@ -226,7 +225,7 @@ fun ApkInspectorScreen(entry: VfsEntry, onBack: () -> Unit) {
                             }
                         },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    )
+                    ) { Text(name.substringAfterLast('.').replace('_', ' ').lowercase().replaceFirstChar { it.uppercase() }) }
                 }
             }
         }
@@ -236,8 +235,7 @@ fun ApkInspectorScreen(entry: VfsEntry, onBack: () -> Unit) {
 @Composable
 private fun Fact(label: String, value: String, mono: Boolean = false) {
     ListItem(
-        headlineContent = { Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium) },
         supportingContent = { Text(value, fontFamily = if (mono) FontFamily.Monospace else null, style = MaterialTheme.typography.bodyMedium) },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-    )
+    ) { Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium) }
 }

@@ -138,7 +138,7 @@ class LabelStore(context: Context, private val scope: CoroutineScope) {
         scope.launch(Dispatchers.IO) {
             writeLock.withLock {
                 val tmp = File(file.parentFile, "labels.tsv.tmp")
-                runCatching {
+                val _ = runCatching {
                     tmp.writeText(LabelMaps.encode(_marks.value))
                     if (!tmp.renameTo(file)) { file.delete(); tmp.renameTo(file) }
                 }

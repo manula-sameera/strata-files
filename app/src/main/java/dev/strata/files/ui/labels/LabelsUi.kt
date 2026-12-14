@@ -88,10 +88,9 @@ fun LabelSheet(paths: List<VfsPath>, onDismiss: () -> Unit) {
             Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest) {
                 ListItem(
                     leadingContent = { Icon(if (fav == ToggleableState.Off) Icons.Default.StarBorder else Icons.Default.Star, null, tint = LocalFavouriteTint.current) },
-                    headlineContent = { Text("Favourite") },
                     trailingContent = { Switch(checked = fav == ToggleableState.On, onCheckedChange = { on -> store.change(paths) { it.withFavourite(on) } }) },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                )
+                ) { Text("Favourite") }
             }
             Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest) {
                 Column {
@@ -99,13 +98,12 @@ fun LabelSheet(paths: List<VfsPath>, onDismiss: () -> Unit) {
                         val st = state { it.has(c) }
                         ListItem(
                             leadingContent = { Box(Modifier.size(18.dp).background(tints[c], CircleShape)) },
-                            headlineContent = { Text(names[c.ordinal]) },
                             supportingContent = { Text(itemCount(counts[c] ?: 0)) },
                             trailingContent = {
                                 TriStateCheckbox(state = st, onClick = { val on = st != ToggleableState.On; store.change(paths) { it.with(c, on) } })
                             },
                             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                        )
+                        ) { Text(names[c.ordinal]) }
                     }
                 }
             }

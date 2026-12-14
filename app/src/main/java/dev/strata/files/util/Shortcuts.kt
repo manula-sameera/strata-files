@@ -36,7 +36,7 @@ object Shortcuts {
     fun publishSaveTargets(context: Context, folders: List<VfsPath>) {
         val wanted = folders.distinct().take(MAX_SAVE_TARGETS)
         val ids = wanted.map { SAVE_PREFIX + it }.toSet()
-        runCatching {
+        val _ = runCatching {
             val stale = ShortcutManagerCompat.getDynamicShortcuts(context).map { it.id }.filter { it.startsWith(SAVE_PREFIX) && it !in ids }
             if (stale.isNotEmpty()) ShortcutManagerCompat.removeDynamicShortcuts(context, stale)
             // Oldest first, so the newest ends up ranked first.

@@ -123,7 +123,7 @@ class SaveToActivity : ComponentActivity() {
                     }
                 } finally {
                     // Cancelled part-way: close what was not copied.
-                    opened.forEach { (_, input) -> input.getOrNull()?.let { runCatching { it.close() } } }
+                    opened.forEach { (_, input) -> input.getOrNull()?.let { val _ = runCatching { it.close() } } }
                 }
                 ctx.progress(OperationProgress(filesDone = done, filesTotal = opened.size))
                 OperationResult(done, 0, failures)

@@ -37,7 +37,7 @@ import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Lan
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -101,7 +101,7 @@ private val tools = listOf(
     HomeToolItem(HomeTool.CLOUD, R.string.home_tool_cloud, Icons.Default.Cloud, FileCategory.IMAGE),
     HomeToolItem(HomeTool.TRASH, R.string.home_tool_trash, Icons.Default.Delete, FileCategory.PDF),
     HomeToolItem(HomeTool.APPS, R.string.home_tool_apps, Icons.Default.Widgets, FileCategory.APK),
-    HomeToolItem(HomeTool.SEND, R.string.home_tool_send, Icons.Default.Send, FileCategory.AUDIO),
+    HomeToolItem(HomeTool.SEND, R.string.home_tool_send, Icons.AutoMirrored.Filled.Send, FileCategory.AUDIO),
     HomeToolItem(HomeTool.DOWNLOADS, R.string.home_tool_downloads, Icons.Default.Download, FileCategory.VIDEO),
     HomeToolItem(HomeTool.ALL_TOOLS, R.string.home_tool_all, Icons.Default.GridView, FileCategory.ARCHIVE),
 )
@@ -119,7 +119,7 @@ private fun mediaStoreChanges(context: Context) = callbackFlow {
         override fun onChange(selfChange: Boolean) { trySend(Unit) }
     }
     val uri = MediaStore.Files.getContentUri("external")
-    runCatching { context.contentResolver.registerContentObserver(uri, true, observer) }
+    val _ = runCatching { context.contentResolver.registerContentObserver(uri, true, observer) }
     awaitClose { context.contentResolver.unregisterContentObserver(observer) }
 }
 

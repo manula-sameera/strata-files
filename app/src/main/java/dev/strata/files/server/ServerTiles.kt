@@ -94,7 +94,7 @@ abstract class ServerTileService(private val kind: ServerKind) : TileService() {
         /** Asks the system to refresh both tiles, e.g. after a server stopped on its own. */
         fun refreshAll(context: Context) {
             for (cls in listOf(FtpTileService::class.java, ShareLinkTileService::class.java)) {
-                runCatching { requestListeningState(context, ComponentName(context, cls)) }
+                val _ = runCatching { requestListeningState(context, ComponentName(context, cls)) }
             }
         }
     }
