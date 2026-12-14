@@ -30,6 +30,8 @@ data class BackupJob(
     val wifiOnly: Boolean = true,
     val chargingOnly: Boolean = false,
     val enabled: Boolean = true,
+    /** Copy (default), mirror or two-way; see [dev.strata.files.backup.BackupMode]. */
+    val mode: BackupMode = BackupMode.COPY,
 )
 
 enum class RunStatus { OK, PARTIAL, FAILED, CANCELLED }
@@ -117,7 +119,7 @@ class BackupStore(context: Context) {
         .put("sources", JSONArray(sources.map { it.toString() }))
         .put("target", target.toString())
         .put("repeat", repeat.name).put("hour", hour).put("minute", minute).put("day", dayOfWeek)
-        .put("wifi", wifiOnly).put("charging", chargingOnly).put("enabled", enabled)
+        .put("wifi", wifiOnly).put("charging", chargingOnly).put("enabled", enabled).put("mode", mode.name)
 
     private fun JSONObject.toJob(): BackupJob {
         val s = getJSONArray("sources")
@@ -129,6 +131,7 @@ class BackupStore(context: Context) {
             repeat = runCatching { Repeat.valueOf(getString("repeat")) }.getOrDefault(Repeat.DAILY),
             hour = optInt("hour", 2), minute = optInt("minute", 0), dayOfWeek = optInt("day", 7),
             wifiOnly = optBoolean("wifi", true), chargingOnly = optBoolean("charging", false), enabled = optBoolean("enabled", true),
+            mode = runCatching { BackupMode.valueOf(optString("mode", "COPY")) }.getOrDefault(BackupMode.COPY),
         )
     }
 
