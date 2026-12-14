@@ -86,6 +86,7 @@ dependencies {
     implementation(project(":core:templates"))
     implementation(project(":core:rename"))
     implementation(project(":core:compare"))
+    implementation(project(":core:vault"))
     implementation(libs.zxing.core)
     implementation(project(":core:analyzer"))
     implementation(project(":core:root"))
