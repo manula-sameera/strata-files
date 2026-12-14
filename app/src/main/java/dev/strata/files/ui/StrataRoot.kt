@@ -124,6 +124,7 @@ private sealed interface Overlay {
     data class Search(val root: VfsPath, val categories: Set<FileCategory> = emptySet()) : Overlay
     data object Trash : Overlay
     data object Settings : Overlay
+    data object AppLock : Overlay
     data class Images(val items: List<VfsEntry>, val index: Int) : Overlay
     data class Video(val items: List<VfsEntry>, val index: Int) : Overlay
     data class Audio(val queue: List<AudioTrack>?, val index: Int) : Overlay
@@ -388,7 +389,8 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
             is Overlay.Hex -> HexViewer(o.path, onBack = { overlay = null })
             is Overlay.Pdf -> PdfViewer(o.path, o.title, onBack = { overlay = null })
             Overlay.Trash -> TrashScreen(onBack = { overlay = null })
-            Overlay.Settings -> SettingsScreen(onBack = { overlay = null })
+            Overlay.Settings -> SettingsScreen(onBack = { overlay = null }, onAppLock = { overlay = Overlay.AppLock })
+            Overlay.AppLock -> dev.strata.files.ui.lock.AppLockScreen(onBack = { overlay = Overlay.Settings })
             Overlay.FtpServer -> FtpServerScreen(onBack = { overlay = null })
             Overlay.HttpShare -> HttpShareScreen(onBack = { overlay = null })
             Overlay.Apps -> AppManagerScreen(onBack = { overlay = null })

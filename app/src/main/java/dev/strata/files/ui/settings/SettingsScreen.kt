@@ -51,7 +51,7 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(onBack: () -> Unit) {
+fun SettingsScreen(onBack: () -> Unit, onAppLock: () -> Unit = {}) {
     val context = LocalContext.current
     val repo = context.app.settings
     val s by repo.settings.collectAsStateWithLifecycle(AppSettings())
@@ -116,6 +116,14 @@ fun SettingsScreen(onBack: () -> Unit) {
                     set { it.copy(openDefaults = emptyMap()) }
                     Toast.makeText(context, R.string.default_apps_cleared, Toast.LENGTH_SHORT).show()
                 },
+            )
+
+            Header("Privacy")
+            val lockOn by context.app.lock.config.collectAsStateWithLifecycle()
+            ListItem(
+                headlineContent = { Text("App lock") },
+                supportingContent = { Text(if (lockOn.enabled) "On · fingerprint, face or screen lock" else "Off") },
+                modifier = Modifier.clickable(onClick = onAppLock),
             )
 
             Header("Deleting")

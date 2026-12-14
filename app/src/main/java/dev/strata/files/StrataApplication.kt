@@ -83,6 +83,7 @@ class AppContainer(private val context: Context) {
         appScope.launch { settings.settings.collect { rootEnabled = it.rootEnabled } }
     }
     val tasks = TaskManager(context, appScope)
+    val lock = dev.strata.files.security.AppLock(context, appVisible, appScope)
     val lan = LanDiscovery(context)
     val analysis = StorageAnalysis(vfs, tasks, appScope)
     val backups = dev.strata.files.backup.BackupStore(context)

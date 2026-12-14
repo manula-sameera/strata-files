@@ -11,6 +11,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.strata.files.data.AppSettings
 import dev.strata.files.ui.LaunchRequest
 import dev.strata.files.ui.StrataRoot
+import dev.strata.files.ui.lock.AppLockGate
 import dev.strata.files.ui.theme.StrataTheme
 import dev.strata.files.vfs.VfsPath
 import android.os.Environment
@@ -33,7 +34,9 @@ class MainActivity : ComponentActivity() {
         setContent {
             val settings by app.settings.settings.collectAsStateWithLifecycle(AppSettings())
             StrataTheme(mode = settings.themeMode, dynamic = settings.dynamicColor, accent = settings.accent) {
-                StrataRoot(request = request.value, onRequestHandled = { request.value = null })
+                AppLockGate {
+                    StrataRoot(request = request.value, onRequestHandled = { request.value = null })
+                }
             }
         }
     }

@@ -61,6 +61,17 @@ screen instead of retrying.
   anyone on that Wi-Fi can see the name. The id is a random UUID made on first use, not tied to the hardware or
   account, and only tells phones with the same name apart; it changes after a reinstall.
 
+## App lock
+
+Settings › App lock (M8, `app/security/AppLock.kt`, `app/ui/lock/AppLockUi.kt`) hides the app behind the phone's own
+screen lock: `BiometricPrompt` with the PIN, pattern or password as fallback on Android 10+, the system's
+confirm-credential screen on 8 and 9. Strata stores no PIN, hash or biometric data; it keeps only the four choices
+in SharedPreferences. While locked, the app's screens leave the composition, so no dialog of theirs can show over
+the lock. With "Hide content in recent apps" on, Android 13+ gets a blank recents preview
+(`setRecentsScreenshotEnabled(false)`) and older versions get `FLAG_SECURE`. Turning the lock on or off asks for the
+screen lock first. If the phone's screen lock is removed, the app lock turns itself off, since there is nothing left
+to check against. The lock is a privacy screen, not encryption: files stay readable by other apps with storage access.
+
 ## Credentials
 
 - Saved passwords and tokens for network locations and cloud drives are encrypted with a key held in the

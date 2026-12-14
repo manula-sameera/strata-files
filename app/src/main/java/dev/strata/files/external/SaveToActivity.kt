@@ -72,6 +72,7 @@ class SaveToActivity : ComponentActivity() {
     private fun SaveScreen(settings: AppSettings, uris: List<Uri>, text: String?, target: VfsPath?) {
             val recent = remember { settings.saveFolders.mapNotNull { runCatching { VfsPath.parse(it) }.getOrNull() }.filter(::usable) }
             StrataTheme(mode = settings.themeMode, dynamic = settings.dynamicColor, accent = settings.accent) {
+              dev.strata.files.ui.lock.AppLockGate(picker = true) {
                 FolderBrowser(
                     title = if (uris.isEmpty()) "Save text to…" else "Save ${uris.size} item${if (uris.size == 1) "" else "s"} to…",
                     mode = BrowseMode.Folder,
@@ -84,6 +85,7 @@ class SaveToActivity : ComponentActivity() {
                         save(folder, uris, text)
                     },
                 )
+              }
             }
     }
 
