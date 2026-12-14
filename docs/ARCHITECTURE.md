@@ -151,8 +151,10 @@ Everything that does not need Android APIs lives in a JVM module so it can be te
 ## App updates (`net:update`, `app/update`)
 
 - The app updates itself from the GitHub releases of `BuildConfig.UPDATE_REPO` (Gradle property `strata.update.repo`,
-  default `manula-sameera/strata-files`). The release workflow (`.github/workflows/release.yml`) attaches the signed
-  `strata-files-vX.Y.Z.apk` to the release of each `v*` tag; that is the whole publishing step.
+  default `manula-sameera/strata-files`). The release workflow (`.github/workflows/release.yml`) runs only by hand: ticking
+  "Publish a GitHub release" creates the tag (default `v<versionName>`) on the built commit and attaches the signed
+  `strata-files-vX.Y.Z.apk` to that release; that is the whole publishing step. Unticked, it only builds the APK as
+  a workflow artifact.
 - `net:update`: `ReleaseUpdates.latest()` reads `GET /repos/{repo}/releases` without signing in and keeps the newest
   release that is not a draft or pre-release, has a version tag (`v1.2.3`) and an APK served from the repository's own
   release downloads (debug APKs ignored, `strata-files-*` preferred). `isNewer` compares dotted numbers.

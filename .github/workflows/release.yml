@@ -1,9 +1,16 @@
 name: Release APK
 
 on:
-  push:
-    tags: ['v*']
   workflow_dispatch:
+    inputs:
+      release:
+        description: Publish a GitHub release with the APK (unticked = build only)
+        type: boolean
+        default: false
+      tag:
+        description: Release tag; leave empty for v<versionName> from app/build.gradle.kts
+        type: string
+        required: false
 
 permissions:
   contents: write
@@ -13,6 +20,22 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - name: Choose the APK name and release tag
+        id: meta
+        env:
+          RELEASE: ${{ inputs.release }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          version=$(sed -n 's/^ *versionName = "\(.*\)".*/\1/p' app/build.gradle.kts | head -n1)
+          if [ "$RELEASE" = "true" ]; then
+            tag="${TAG:-v$version}"
+            # The in-app updater only reads tags like v1.2.3.
+            if ! [[ "$tag" =~ ^v[0-9]+(\.[0-9]+)*$ ]]; then echo "::error::Tag '$tag' must look like v1.2.3"; exit 1; fi
+            echo "tag=$tag" >> "$GITHUB_OUTPUT"
+            echo "name=strata-files-$tag.apk" >> "$GITHUB_OUTPUT"
+          else
+            echo "name=strata-files-${version}-${GITHUB_SHA::7}.apk" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -30,11 +53,12 @@ jobs:
         run: ./gradlew :app:assembleRelease --no-configuration-cache
       - name: Check signature and name the APK
         id: apk
+        env:
+          name: ${{ steps.meta.outputs.name }}
         run: |
           src=$(ls app/build/outputs/apk/release/*.apk | grep -v unsigned | head -n1)
           if [ -z "$src" ]; then echo "::error::No signed release APK was built"; exit 1; fi
           "$ANDROID_HOME"/build-tools/37.0.0/apksigner verify --print-certs "$src" | grep -i "certificate DN"
-          name="strata-files-${GITHUB_REF_NAME//\//-}.apk"
           cp "$src" "$name"
           echo "path=$name" >> "$GITHUB_OUTPUT"
       - name: Remove signing material
@@ -45,10 +69,13 @@ jobs:
           name: release-apk
           path: ${{ steps.apk.outputs.path }}
       - name: Attach APK to the GitHub release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: inputs.release
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          APK: ${{ steps.apk.outputs.path }}
         run: |
-          gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 \
-            || gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --generate-notes
-          gh release upload "$GITHUB_REF_NAME" "${{ steps.apk.outputs.path }}" --clobber
+          # A new tag is created on the commit this run built.
+          gh release view "$TAG" > /dev/null 2>&1 \
+            || gh release create "$TAG" --target "$GITHUB_SHA" --title "$TAG" --generate-notes
+          gh release upload "$TAG" "$APK" --clobber
