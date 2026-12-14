@@ -129,6 +129,9 @@ fun SettingsScreen(onBack: () -> Unit, onAppLock: () -> Unit = {}) {
             Header("Deleting")
             Toggle("Use recycle bin", "Deleted items can be restored from Tools › Recycle bin", s.useTrash) { v -> set { it.copy(useTrash = v) } }
 
+            Header(stringResource(R.string.update_header))
+            dev.strata.files.ui.update.UpdateSettings(s.autoUpdateCheck) { v -> set { it.copy(autoUpdateCheck = v) } }
+
             Header("Advanced")
             Toggle(
                 "Root access",

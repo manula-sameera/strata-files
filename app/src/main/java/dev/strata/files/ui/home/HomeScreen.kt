@@ -144,6 +144,9 @@ fun HomeScreen(
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { reload++ }
     LaunchedEffect(Unit) { context.app.tasks.finished.collect { reload++ } }
     LaunchedEffect(Unit) { mediaStoreChanges(context).collect { reload++ } }
+    // Looks for a new release once per app start (unless turned off in Settings).
+    LaunchedEffect(Unit) { context.app.updater.autoCheck() }
+    val update by context.app.updater.state.collectAsStateWithLifecycle()
     LaunchedEffect(reload) {
         // Several changes in a row (a copy of many files) reload once.
         delay(300)
@@ -154,6 +157,7 @@ fun HomeScreen(
         modifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
+        if (update.available != null) dev.strata.files.ui.update.UpdateBanner()
         volumes.chunked(2).forEach { pair ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 pair.forEach { v -> StorageCard(v, { onOpenFolder(v.root.path) }, Modifier.weight(1f)) }

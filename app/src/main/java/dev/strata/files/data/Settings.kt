@@ -70,6 +70,8 @@ data class AppSettings(
     val openDefaults: Map<String, String> = emptyMap(),
     /** Folders (VFS URIs) shared files were last saved to, newest first ("Save to" targets). */
     val saveFolders: List<String> = emptyList(),
+    /** Look for a new release on GitHub when the app starts. */
+    val autoUpdateCheck: Boolean = true,
 ) {
     fun sortFor(dir: String): SortOrder = folderViews[dir]?.sort ?: sort
     fun viewModeFor(dir: String): ViewMode = folderViews[dir]?.viewMode ?: viewMode
@@ -105,6 +107,7 @@ class SettingsRepository(private val context: Context) {
         val folderApps = stringPreferencesKey("folder_apps")
         val openDefaults = stringPreferencesKey("open_defaults")
         val saveFolders = stringPreferencesKey("save_folders")
+        val autoUpdateCheck = booleanPreferencesKey("auto_update_check")
     }
 
     val settings: Flow<AppSettings> = context.store.data.map { it.toSettings() }
@@ -135,6 +138,7 @@ class SettingsRepository(private val context: Context) {
             // One file kind per line: kind, target (tab-separated).
             prefs[K.openDefaults] = next.openDefaults.entries.joinToString("\n") { (kind, target) -> "$kind\t$target" }
             prefs[K.saveFolders] = next.saveFolders.joinToString("\n")
+            prefs[K.autoUpdateCheck] = next.autoUpdateCheck
         }
     }
 
@@ -188,6 +192,7 @@ class SettingsRepository(private val context: Context) {
             if (f.size != 2 || f[0].isEmpty() || f[1].isEmpty()) null else f[0] to f[1]
         }.toMap(),
         saveFolders = this[K.saveFolders].splitLines(),
+        autoUpdateCheck = this[K.autoUpdateCheck] ?: true,
     )
 
     private fun String?.splitLines() = this?.split('\n')?.filter { it.isNotBlank() } ?: emptyList()
