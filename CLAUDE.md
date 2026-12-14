@@ -8,7 +8,7 @@ Kotlin + Jetpack Compose Android file manager. Read `docs/ARCHITECTURE.md` first
 ```sh
 ./gradlew :core:vfs:test :core:archive:test :core:analyzer:test :core:root:test :core:backup:test \
   :core:crypto:test :core:gesture:test :core:syntax:test :core:templates:test :core:rename:test :core:compare:test :core:vault:test :net:common:test :net:ftp:test :net:sftp:test \
-  :net:smb:test :net:webdav:test :server:ftp:test :server:http:test \
+  :net:smb:test :net:webdav:test :net:s3:test :server:ftp:test :server:http:test \
   :net:download:test :net:upnp:test :net:transfer:test :net:cloud:test   # JVM tests, no Android SDK needed
 ./gradlew :app:assembleRelease                 # R8; add keep/-dontwarn rules for new libraries
 ./gradlew :app:assembleDebug :app:lintDebug   # needs Android SDK platform android-37.1

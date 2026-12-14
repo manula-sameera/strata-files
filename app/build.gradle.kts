@@ -98,6 +98,7 @@ dependencies {
     implementation(project(":net:sftp"))
     implementation(project(":net:smb"))
     implementation(project(":net:webdav"))
+    implementation(project(":net:s3"))
     implementation(project(":server:ftp"))
     implementation(project(":server:http"))
     implementation(project(":net:download"))
