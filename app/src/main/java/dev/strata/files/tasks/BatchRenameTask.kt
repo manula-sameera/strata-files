@@ -21,9 +21,14 @@ fun AppContainer.startBatchRename(plans: List<RenamePlan>, onUndo: () -> Unit = 
     val n = plans.size
     return tasks.start(TaskKind.OTHER, "Renaming $n item${if (n == 1) "" else "s"}") { ctx ->
         val out = BatchRename.apply(plans, providerFor = vfs::provider, onProgress = ctx::progress)
+        labels.movedAll(out.done.mapNotNull { d -> d.newPath.parent?.let { it.child(d.oldName) to d.newPath } })
         if (out.done.isNotEmpty()) {
             ctx.setUndo {
-                tasks.start(TaskKind.OTHER, "Undoing rename") { BatchRename.undo(out.done, vfs::provider).result }
+                tasks.start(TaskKind.OTHER, "Undoing rename") {
+                    val back = BatchRename.undo(out.done, vfs::provider)
+                    labels.movedAll(back.done.mapNotNull { d -> d.newPath.parent?.let { it.child(d.oldName) to d.newPath } })
+                    back.result
+                }
                 onUndo()
             }
         }

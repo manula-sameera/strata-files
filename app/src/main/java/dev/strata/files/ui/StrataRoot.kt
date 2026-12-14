@@ -125,6 +125,7 @@ private sealed interface Overlay {
     data object Trash : Overlay
     data object Settings : Overlay
     data object AppLock : Overlay
+    data class Label(val color: dev.strata.files.data.LabelColor?) : Overlay
     data class Compare(val left: VfsPath, val right: VfsPath) : Overlay
     data class Images(val items: List<VfsEntry>, val index: Int) : Overlay
     data class Video(val items: List<VfsEntry>, val index: Int) : Overlay
@@ -392,6 +393,7 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
             Overlay.Trash -> TrashScreen(onBack = { overlay = null })
             Overlay.Settings -> SettingsScreen(onBack = { overlay = null }, onAppLock = { overlay = Overlay.AppLock })
             is Overlay.Compare -> dev.strata.files.ui.compare.CompareScreen(o.left, o.right, onBack = { overlay = null })
+            is Overlay.Label -> dev.strata.files.ui.labels.LabelScreen(o.color, onBack = { overlay = null }, onOpenFolder = { overlay = null; browse(it) }, onOpenFile = { openFile(it) })
             Overlay.AppLock -> dev.strata.files.ui.lock.AppLockScreen(onBack = { overlay = Overlay.Settings })
             Overlay.FtpServer -> FtpServerScreen(onBack = { overlay = null })
             Overlay.HttpShare -> HttpShareScreen(onBack = { overlay = null })
@@ -436,6 +438,7 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
                                 // "Docs" covers PDFs too.
                                 onSearchCategory = { overlay = Overlay.Search(primary, if (it == FileCategory.DOCUMENT) setOf(FileCategory.DOCUMENT, FileCategory.PDF) else setOf(it)) },
                                 onSeeAllRecent = { explorer.openTab(TabKind.RECENT) },
+                                onOpenLabel = { overlay = Overlay.Label(it) },
                                 onTool = { tool ->
                                     when (tool) {
                                         HomeTool.ANALYZER -> analyze(primary)

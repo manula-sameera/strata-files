@@ -17,7 +17,7 @@ fun AppContainer.startDelete(targets: List<VfsPath>, useTrash: Boolean, onUndo: 
     val plural = if (n == 1) "item" else "items"
     val trash = useTrash && targets.all { it.scheme == VfsPath.SCHEME_FILE }
     if (!trash) {
-        return tasks.start(TaskKind.DELETE, "Deleting $n $plural") { ctx -> operations.delete(targets, ctx::progress) }
+        return tasks.start(TaskKind.DELETE, "Deleting $n $plural") { ctx -> operations.delete(targets, ctx::progress).also { labels.removed(targets.filter { vfs.provider(it).let { p -> runCatching { p.stat(it) }.getOrNull() == null } }) } }
     }
     return tasks.start(TaskKind.TRASH, "Moving $n $plural to trash") { ctx ->
         val trashed = mutableListOf<Pair<RecycleBin, TrashItem>>()
@@ -39,5 +39,18 @@ fun AppContainer.startDelete(targets: List<VfsPath>, useTrash: Boolean, onUndo: 
             }
         }
         OperationResult(n - failures.size, 0, failures)
+    }
+}
+
+/**
+ * After a move of [items] into [target]: labels follow each item that left its old place and is now in [target]
+ * under the same name (a "keep both" copy gets a new name and keeps none). Blocking; call from a task.
+ */
+fun AppContainer.followMoves(items: List<VfsPath>, target: VfsPath) {
+    for (item in items) {
+        val to = target.child(item.name)
+        val gone = runCatching { vfs.provider(item).stat(item) == null }.getOrDefault(false)
+        val there = runCatching { vfs.provider(to).stat(to) != null }.getOrDefault(false)
+        if (gone && there) labels.moved(item, to)
     }
 }

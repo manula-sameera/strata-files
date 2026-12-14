@@ -143,6 +143,20 @@ private val DarkTints = TypeTints(
 
 val LocalTypeTints = staticCompositionLocalOf { LightTints }
 
+/** Colour label swatches ([dev.strata.files.data.LabelColor] order), tuned for light and dark surfaces. */
+@Immutable
+class LabelTints(val colors: List<Color>) {
+    operator fun get(c: dev.strata.files.data.LabelColor): Color = colors[c.ordinal]
+}
+
+private val LightLabels = LabelTints(listOf(Color(0xFFBA1A1A), Color(0xFFB75B00), Color(0xFF8F7A00), Color(0xFF2D7A46), Color(0xFF3A5F90), Color(0xFF7B4E9C), Color(0xFF74777F)))
+private val DarkLabels = LabelTints(listOf(Color(0xFFFFB4AB), Color(0xFFFFB77C), Color(0xFFE5CB4E), Color(0xFF8FD6A2), Color(0xFFA4C9FE), Color(0xFFE0B6FF), Color(0xFFC4C6CF)))
+
+val LocalLabelTints = staticCompositionLocalOf { LightLabels }
+
+/** The star of favourites. */
+val LocalFavouriteTint = staticCompositionLocalOf { Color(0xFFB75B00) }
+
 private val StrataShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp),
     small = RoundedCornerShape(12.dp),
@@ -174,6 +188,8 @@ fun StrataTheme(
         LocalTypeTints provides androidx.compose.runtime.remember(dark, scheme) {
             (if (dark) DarkTints else LightTints).withFolder(TypeTint(scheme.primaryContainer, scheme.onPrimaryContainer))
         },
+        LocalLabelTints provides if (dark) DarkLabels else LightLabels,
+        LocalFavouriteTint provides if (dark) Color(0xFFFFB77C) else Color(0xFFB75B00),
     ) {
         MaterialTheme(colorScheme = scheme, shapes = StrataShapes, content = content)
     }

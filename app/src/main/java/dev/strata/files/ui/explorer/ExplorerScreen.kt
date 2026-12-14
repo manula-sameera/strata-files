@@ -158,6 +158,7 @@ fun ExplorerScreen(
     var viewDialog by remember { mutableStateOf(false) }
     /** The left folder of a compare, waiting for the user to pick the right one. */
     var compareFrom by remember { mutableStateOf<VfsPath?>(null) }
+    var labelsFor by remember { mutableStateOf<List<VfsPath>?>(null) }
     var batchRename by remember { mutableStateOf<List<VfsEntry>?>(null) }
     var cryptoDialog by remember { mutableStateOf<Boolean?>(null) } // true = encrypt
     val folderTab = state.tab.kind == TabKind.FOLDER
@@ -346,6 +347,7 @@ fun ExplorerScreen(
                     onDeleteForever = { confirmDelete = true },
                     onRename = { state.selectedEntries.singleOrNull()?.let { nameDialog = NameDialog.Rename(it.path) } },
                     onBatchRename = { batchRename = state.selectedEntries },
+                    onLabels = if (insideArchive) null else ({ labelsFor = state.selectedEntries.map { it.path }; vm.clearSelection() }),
                     onCopyToPane = if (side != null && !insideArchive) ({ vm.copySelectionToSide(cut = false) }) else null,
                     onMoveToPane = if (side != null && !insideArchive) ({ vm.copySelectionToSide(cut = true) }) else null,
                     onCompare = state.selectedEntries.takeIf { sel -> !insideArchive && sel.size in 1..2 && sel.all { it.isDirectory } }?.let { sel ->
@@ -431,6 +433,8 @@ fun ExplorerScreen(
             }
         }
     }
+
+    labelsFor?.let { paths -> dev.strata.files.ui.labels.LabelSheet(paths, onDismiss = { labelsFor = null }) }
 
     batchRename?.let { entries ->
         BatchRenameDialog(

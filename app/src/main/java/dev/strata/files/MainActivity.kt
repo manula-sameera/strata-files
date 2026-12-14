@@ -12,6 +12,8 @@ import dev.strata.files.data.AppSettings
 import dev.strata.files.ui.LaunchRequest
 import dev.strata.files.ui.StrataRoot
 import dev.strata.files.ui.lock.AppLockGate
+import dev.strata.files.ui.components.LocalLabels
+import androidx.compose.runtime.CompositionLocalProvider
 import dev.strata.files.ui.theme.StrataTheme
 import dev.strata.files.vfs.VfsPath
 import android.os.Environment
@@ -34,8 +36,11 @@ class MainActivity : ComponentActivity() {
         setContent {
             val settings by app.settings.settings.collectAsStateWithLifecycle(AppSettings())
             StrataTheme(mode = settings.themeMode, dynamic = settings.dynamicColor, accent = settings.accent) {
-                AppLockGate {
-                    StrataRoot(request = request.value, onRequestHandled = { request.value = null })
+                val labels by app.labels.marks.collectAsStateWithLifecycle()
+                CompositionLocalProvider(LocalLabels provides labels) {
+                    AppLockGate {
+                        StrataRoot(request = request.value, onRequestHandled = { request.value = null })
+                    }
                 }
             }
         }

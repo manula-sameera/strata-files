@@ -132,6 +132,7 @@ fun HomeScreen(
     onTool: (HomeTool) -> Unit,
     modifier: Modifier = Modifier,
     onSeeAllRecent: () -> Unit = {},
+    onOpenLabel: (dev.strata.files.data.LabelColor?) -> Unit = {},
 ) {
     val context = LocalContext.current
     val settings by context.app.settings.settings.collectAsStateWithLifecycle(AppSettings())
@@ -187,6 +188,7 @@ fun HomeScreen(
                 }
             }
         }
+        dev.strata.files.ui.labels.LabelsSection(onOpen = onOpenLabel)
         Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text(stringResource(R.string.home_tools), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)

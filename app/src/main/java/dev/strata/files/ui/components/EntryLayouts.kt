@@ -29,6 +29,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.strata.files.badges.FolderBadge
+import dev.strata.files.data.LabelMark
+import dev.strata.files.ui.theme.LocalFavouriteTint
+import dev.strata.files.ui.theme.LocalLabelTints
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.staticCompositionLocalOf
 import dev.strata.files.data.ViewMode
 import dev.strata.files.data.ViewSize
 import dev.strata.files.data.ViewStyle
@@ -90,6 +100,7 @@ fun EntryGridCell(
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
         )
+        LabelMarks(e.path)
     }
 }
 
@@ -163,8 +174,24 @@ fun EntryRow(
                 }
             }
         }
+        LabelMarks(e.path)
     }
 }
+
+/** Labels of the item at [path], as [LocalLabels] gives them: a star and a dot per colour. Nothing when unlabelled. */
+@Composable
+fun LabelMarks(path: VfsPath, modifier: Modifier = Modifier) {
+    val mark = LabelMark(LocalLabels.current[path.toString()] ?: 0)
+    if (mark.isEmpty) return
+    val tints = LocalLabelTints.current
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (mark.favourite) Icon(Icons.Default.Star, "Favourite", Modifier.size(14.dp), tint = LocalFavouriteTint.current)
+        mark.colors.forEach { c -> Box(Modifier.size(8.dp).background(tints[c], CircleShape)) }
+    }
+}
+
+/** Labels of every labelled item (VFS URI to [LabelMark] bits); provided by the app's root. */
+val LocalLabels = staticCompositionLocalOf<Map<String, Int>> { emptyMap() }
 
 /** "12 items" for a local folder (counted off the main thread), the size for a file. */
 @Composable

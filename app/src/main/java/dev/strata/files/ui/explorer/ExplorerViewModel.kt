@@ -16,6 +16,7 @@ import dev.strata.files.data.FolderView
 import dev.strata.files.storage.StorageAccess
 import dev.strata.files.tasks.TaskKind
 import dev.strata.files.tasks.startDelete
+import dev.strata.files.tasks.followMoves
 import dev.strata.files.tasks.startBatchRename
 import dev.strata.files.rename.RenamePlan
 import dev.strata.files.tasks.startDecrypt
@@ -239,7 +240,7 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
         val title = "${if (cut) "Moving" else "Copying"} $n item${if (n == 1) "" else "s"} to ${target.name}"
         c.tasks.start(if (cut) TaskKind.MOVE else TaskKind.COPY, title) { ctx ->
             c.analysis.track(ctx.taskId, if (cut) c.analysis.statUnderRoot(items) else emptyList(), hide = false, into = target)
-            c.operations.copy(items, target, cut, ctx.resolver, ctx::progress)
+            c.operations.copy(items, target, cut, ctx.resolver, ctx::progress).also { if (cut) c.followMoves(items, target) }
         }
     }
 
@@ -480,7 +481,7 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
                 // The storage analysis drops what a move took out of the analysed folder and counts again the folder
                 // the files went to, when that is inside it, once the task ends.
                 c.analysis.track(ctx.taskId, if (clip.cut) c.analysis.statUnderRoot(clip.items) else emptyList(), hide = false, into = target)
-                c.operations.copy(clip.items, target, clip.cut, ctx.resolver, ctx::progress)
+                c.operations.copy(clip.items, target, clip.cut, ctx.resolver, ctx::progress).also { if (clip.cut) c.followMoves(clip.items, target) }
             }
         }
         val ids = chosen.map { it.id }.toSet()
@@ -564,7 +565,7 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
         c.startBatchRename(plans, onUndo = ::refreshAll)
     }
 
-    fun rename(path: VfsPath, newName: String) = quick("Rename") { c.vfs.provider(path).rename(path, newName) }
+    fun rename(path: VfsPath, newName: String) = quick("Rename") { c.labels.moved(path, c.vfs.provider(path).rename(path, newName)) }
 
     private fun quick(label: String, block: suspend () -> Unit) {
         viewModelScope.launch {
