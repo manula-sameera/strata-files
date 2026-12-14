@@ -71,7 +71,10 @@ class AppContainer(private val context: Context) {
     )
     val cloud = dev.strata.files.cloud.CloudAccounts(context)
     val cloudFs = dev.strata.files.net.cloud.CloudFileSystem({ id -> cloud.api(id) }, java.io.File(context.cacheDir, "cloud-upload"))
-    val vfs = Vfs(listOf(local, archives, rootFs, cloudFs) + remotes)
+    private val baseProviders = listOf(local, archives, rootFs, cloudFs) + remotes
+    /** Vaults live in folders on any other backend; a vault can't hold another vault. */
+    val vaultFs = dev.strata.files.vault.VaultFileSystem(Vfs(baseProviders))
+    val vfs = Vfs(baseProviders + vaultFs)
     val operations = FileOperations(vfs)
     val archiveOps = ArchiveOperations(vfs)
     val search = FileSearch(vfs)
@@ -85,6 +88,7 @@ class AppContainer(private val context: Context) {
     val tasks = TaskManager(context, appScope)
     val lock = dev.strata.files.security.AppLock(context, appVisible, appScope)
     val labels = dev.strata.files.data.LabelStore(context, appScope)
+    val vaults = dev.strata.files.vault.VaultManager(context, vfs, vaultFs, appScope, appVisible, lock.locked)
     val lan = LanDiscovery(context)
     val analysis = StorageAnalysis(vfs, tasks, appScope)
     val backups = dev.strata.files.backup.BackupStore(context)
@@ -133,6 +137,7 @@ class StrataApplication : Application(), SingletonImageLoader.Factory {
         dev.strata.files.util.PathNames.refresh(this)
         dev.strata.files.util.PathNames.cloudName = { id -> container.cloud.label(id) }
         dev.strata.files.util.PathNames.locationName = { id -> container.locations.location(id)?.displayName }
+        dev.strata.files.util.PathNames.vaultName = { id -> container.vaults.vault(id)?.name }
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader =

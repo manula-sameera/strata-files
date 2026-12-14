@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.automirrored.filled.ManageSearch
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
@@ -91,6 +92,7 @@ fun ToolsScreen(
     onDownloads: () -> Unit = {},
     onCast: () -> Unit = {},
     onTransfer: () -> Unit = {},
+    onVaults: () -> Unit = {},
 ) {
     val context = LocalContext.current
     var root by remember { mutableStateOf<StorageRoot?>(null) }
@@ -116,6 +118,7 @@ fun ToolsScreen(
         Tool("Downloads", Icons.Default.Download, FileCategory.FOLDER, onDownloads),
         Tool("Backup", Icons.Default.Backup, FileCategory.APK, onBackup),
         Tool("Encrypt", Icons.Default.Lock, FileCategory.AUDIO, onEncrypt),
+        Tool("Vaults", Icons.Default.Shield, FileCategory.FOLDER, onVaults),
         Tool("Root", Icons.Default.Security, FileCategory.PDF, onRoot),
         Tool("Hidden", Icons.Default.VisibilityOff, FileCategory.DOCUMENT, onHidden),
         Tool("Gestures", Icons.Default.Gesture, FileCategory.IMAGE, onGestures),

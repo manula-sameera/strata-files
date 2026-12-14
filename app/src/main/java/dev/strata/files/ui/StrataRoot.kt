@@ -125,6 +125,7 @@ private sealed interface Overlay {
     data object Trash : Overlay
     data object Settings : Overlay
     data object AppLock : Overlay
+    data object Vaults : Overlay
     data class Apk(val entry: VfsEntry) : Overlay
     data class Label(val color: dev.strata.files.data.LabelColor?) : Overlay
     data class Compare(val left: VfsPath, val right: VfsPath) : Overlay
@@ -398,6 +399,7 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
             is Overlay.Compare -> dev.strata.files.ui.compare.CompareScreen(o.left, o.right, onBack = { overlay = null })
             is Overlay.Label -> dev.strata.files.ui.labels.LabelScreen(o.color, onBack = { overlay = null }, onOpenFolder = { overlay = null; browse(it) }, onOpenFile = { openFile(it) })
             is Overlay.Apk -> dev.strata.files.ui.apps.ApkInspectorScreen(o.entry, onBack = { overlay = null })
+            Overlay.Vaults -> dev.strata.files.ui.vault.VaultsScreen(onBack = { overlay = null }, onOpen = { overlay = null; browse(it) })
             Overlay.AppLock -> dev.strata.files.ui.lock.AppLockScreen(onBack = { overlay = Overlay.Settings })
             Overlay.FtpServer -> FtpServerScreen(onBack = { overlay = null })
             Overlay.HttpShare -> HttpShareScreen(onBack = { overlay = null })
@@ -487,6 +489,7 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
                                 onDownloads = { overlay = Overlay.Downloads },
                                 onCast = { castRequest = CastRequest(null) },
                                 onTransfer = { overlay = Overlay.Transfer(emptyList()) },
+                                onVaults = { overlay = Overlay.Vaults },
                                 modifier = m,
                             )
                             TabKind.ANALYZER -> Box(m) {

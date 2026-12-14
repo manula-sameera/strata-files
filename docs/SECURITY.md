@@ -72,6 +72,16 @@ the lock. With "Hide content in recent apps" on, Android 13+ gets a blank recent
 screen lock first. The only permission it adds is `USE_BIOMETRIC` (normal, for the system prompt). If the phone's screen lock is removed, the app lock turns itself off, since there is nothing left
 to check against. The lock is a privacy screen, not encryption: files stay readable by other apps with storage access.
 
+## Vaults
+
+Vaults (M9, `core:vault`, `app/vault/VaultManager.kt`; format in ENCRYPTION.md) keep names and contents encrypted
+at rest in their folder. The vault list (SharedPreferences) holds only names and folder paths. A password is typed
+into a dialog, passed on as a `CharArray` and cleared once the key is derived; unlocked keys live only in
+`VaultFileSystem` and are wiped on lock. Every vault locks when the app lock locks and after five minutes in the
+background. Opening a vault file in a viewer or another app makes a decrypted copy in the app's private cache
+(`remote-open`, `archive-preview`), deleted whenever the last vault locks; videos and music stream through the
+loopback server without a copy. No thumbnails are made for vault files.
+
 ## Credentials
 
 - Saved passwords and tokens for network locations and cloud drives are encrypted with a key held in the
