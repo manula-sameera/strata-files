@@ -90,6 +90,7 @@ class AppContainer(private val context: Context) {
     val streams = dev.strata.files.media.MediaStreams(vfs)
     val cast = dev.strata.files.cast.CastManager(context, vfs, appScope)
     val transfer = dev.strata.files.transfer.TransferManager(context, vfs, tasks, appScope, identity)
+    val updater = dev.strata.files.update.AppUpdater(context, tasks, settings, appScope)
 
     fun remote(protocol: Protocol): RemoteFileSystem = remotes.first { it.protocol == protocol }
 

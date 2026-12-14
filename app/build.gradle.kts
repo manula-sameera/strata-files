@@ -28,6 +28,9 @@ android {
         buildConfigField("String", "BOX_CLIENT_ID", "\"${prop("strata.oauth.box.clientId")}\"")
         buildConfigField("String", "BOX_CLIENT_SECRET", "\"${prop("strata.oauth.box.clientSecret")}\"")
         manifestPlaceholders["appAuthRedirectScheme"] = "dev.strata.files"
+        // GitHub repository (owner/name) whose releases the app checks for updates; a fork sets its own.
+        val updateRepo = providers.gradleProperty("strata.update.repo").orElse("manula-sameera/strata-files").get()
+        buildConfigField("String", "UPDATE_REPO", "\"$updateRepo\"")
     }
 
     // Release signing comes from local.properties (RELEASE_STORE_FILE, RELEASE_STORE_PASSWORD, RELEASE_KEY_ALIAS,
@@ -101,6 +104,7 @@ dependencies {
     implementation(project(":net:upnp"))
     implementation(project(":net:transfer"))
     implementation(project(":net:cloud"))
+    implementation(project(":net:update"))
     implementation(libs.appauth)
 
     implementation(libs.androidx.core.ktx)

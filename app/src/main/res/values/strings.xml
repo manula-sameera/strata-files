@@ -157,4 +157,26 @@
     <string name="type_archive">archive</string>
     <string name="type_apk">APK</string>
     <string name="type_other">similar</string>
+    <!-- App updates (GitHub releases) -->
+    <string name="update_header">Updates</string>
+    <string name="update_auto">Check for updates automatically</string>
+    <string name="update_auto_body">Looks for a new release on GitHub when the app starts</string>
+    <string name="update_check">Check for updates</string>
+    <string name="update_installed">Version %1$s</string>
+    <string name="update_checking">Checking…</string>
+    <string name="update_up_to_date">You have the latest version</string>
+    <string name="update_available">Version %1$s is available</string>
+    <string name="update_new">New update</string>
+    <string name="update_action">Update</string>
+    <string name="update_install">Install</string>
+    <string name="update_close">Close</string>
+    <string name="update_release_page">Release page</string>
+    <string name="update_downloading">Downloading… %1$d%%</string>
+    <string name="update_ready">Downloaded, tap Install</string>
+    <string name="update_task_title">Updating Strata Files to %1$s</string>
+    <string name="update_check_failed">Could not check for updates</string>
+    <string name="update_allow_installs">Allow installing updates, then tap Update again</string>
+    <string name="update_bad_apk">The downloaded file is not a Strata Files update</string>
+    <string name="update_not_newer">The download is not newer than this version</string>
+    <string name="update_other_key">This update is signed with a different key</string>
 </resources>
