@@ -53,6 +53,9 @@ interface VfsProvider {
      * (different volume, unsupported); callers then fall back to copy + delete.
      */
     fun renameTo(from: VfsPath, to: VfsPath): Boolean = false
+
+    /** Sets the modification time, e.g. to keep a copy's time; returns false when the backend can't. */
+    fun setLastModified(path: VfsPath, millis: Long): Boolean = false
 }
 
 object Streams {
