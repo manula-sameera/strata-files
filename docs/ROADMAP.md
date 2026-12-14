@@ -321,20 +321,47 @@ Known gaps:
 - Two panes: no drag and drop between panes (the canvas shows it), the second pane can't select items itself, and
   the tablet artboard's navigation rail is not built (tabs stay at the top as on phones).
 
-## M9 — vault, labels, sync, viewers and S3 (in progress)
+## M9 — vault, labels, sync, viewers and S3 (done, build- and lint-checked; not yet run on a phone)
 
-New screens are on the design canvas (page "v2", row "M9").
+New screens are on the design canvas (page "v2", row "M9: vault, labels, sync, viewers and S3").
 
-- [ ] Colour labels and favourites keyed by `VfsPath` (work on network paths too): a label sheet from the selection
-      menu, dots and a star in folder rows, a Labels section on Home that lists what carries each label
-- [ ] Viewers: Markdown preview in the text editor, a CSV/TSV table viewer, an APK inspector (version, SDK levels,
-      permissions, signing certificate) before installing, and EXIF kept when an image crop is saved
-- [ ] Auto-backup modes built on `core:compare`: copy (as now), mirror (the target matches the source, extra files
-      removed) and two-way (newer wins on both sides; nothing deleted)
-- [ ] Secure vault (`core:vault`): a `vault://` provider that keeps file names and contents encrypted under a
-      password in any folder, so browsing, copy, search and streaming work inside it; lock and unlock from Tools
-- [ ] S3-compatible storage (`net:s3`: AWS, Backblaze B2, Cloudflare R2, MinIO, Wasabi) as a saved server, with
-      SigV4 signing, ranged reads and multipart uploads
+- [x] Colour labels and favourites keyed by `VfsPath` (work on network paths too): More › Labels… opens a sheet
+      with the star and seven renamable colours; rows and grid cells show a star and dots; Home lists Favourites
+      and each colour in use. Labels follow renames, batch renames (swaps included) and moves made in Strata, and
+      go with permanent deletes
+- [x] Viewers: Markdown preview in the text editor (headings, emphasis, lists and task lists, quotes, code,
+      tables, links that open in the browser); CSV/TSV files open as a table (delimiter sniffed, header row,
+      row numbers, up to 50,000 rows) with Edit as text; tapping an .apk shows its details first (version, SDK
+      levels, signer and certificate SHA-256, permissions marked as asking or normal, update / downgrade / other
+      signer check) with Install and Share; saved image edits keep EXIF dates, camera, exposure and location
+- [x] Auto-backup modes: copy (as before), mirror (extra files in the target removed after a clean run; never when
+      a source folder is missing, empty or couldn't be read) and two-way (each side's changes since the last run go
+      to the other, the later one wins when both changed; deletions don't travel)
+- [x] Secure vault (`core:vault`, format in ENCRYPTION.md): Tools › Vaults creates `<name>.vault` in any folder on
+      any backend, adds an existing one, unlocks, locks and changes its password; while open it is browsed as
+      `vault://` with copy, move, search and streaming. Vaults lock with the app lock and after 5 minutes away
+- [x] S3-compatible storage (`net:s3`): AWS, Cloudflare R2, Backblaze B2, Wasabi and MinIO presets in Add server;
+      a bucket (or bucket/prefix) or every bucket as folders; SigV4 signing, ranged reads (streaming), uploads in
+      one PUT or as multipart, rename by server-side copy
+
+Tests: `:core:syntax:test` (CSV quoting, line endings, sniffing, limits; Markdown blocks and inline edge cases),
+`:core:backup:test` (mirror deletes and its guards, two-way in both directions, conflicts, settling),
+`:core:vault:test` (chunk edges, offset reads, names, rename and move, locking, passwords, tampering, truncation,
+chunk swaps, copy in and out), `:net:s3:test` (AWS SigV4 vectors, buckets, paging, folders, ranges, single and
+multipart uploads with checked payload hashes, rename, recursive delete, errors) and `LabelMapsTest`.
+
+Known gaps:
+- Not run on a phone, against real S3 providers or with a real vault on an SD card or server yet.
+- Labels: moves and renames made outside Strata (or by another app) lose labels; trashed items keep theirs until
+  the Labels list finds them missing; no label filter in search yet.
+- Markdown: no images, footnotes or HTML; CSV is read-only as a table (edits go through the text view).
+- APK details: single .apk files only (.apks/.xapk bundles go to the installer as before).
+- Backups: two-way over a server that can't set file times copies each changed file back once; mirror deletes are
+  permanent on the target (no versions).
+- Vaults: names show the tree's shape and sizes (see ENCRYPTION.md); a vault can't be inside another; files opened
+  in other apps are decrypted copies in the private cache until the vault locks; no thumbnails inside vaults.
+- S3: no bucket creation or deletion, objects over 5 GB can't be renamed, no SSE-C or object versions, uploads
+  spool through the cache (needs free space for the whole file).
 
 Later:
 
