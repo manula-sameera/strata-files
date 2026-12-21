@@ -6,7 +6,7 @@
 app ──> core:archive ──────────────> core:vfs
   ├──> core:analyzer, core:root, core:backup, core:crypto, core:rename, core:compare ──> core:vfs
   ├──> core:vault ──> core:crypto, core:vfs
-  ├──> core:gesture, core:syntax, core:templates   (no dependency on core:vfs)
+  ├──> core:gesture, core:syntax, core:templates, core:office   (no dependency on core:vfs)
   ├──> net:smb / net:ftp / net:sftp / net:webdav / net:s3 ──> net:common ──> core:vfs
   ├──> net:cloud, net:download, net:transfer, net:update ──> core:vfs
   ├──> server:http ──> core:vfs   (the stream server reads any provider)
@@ -177,6 +177,12 @@ Everything that does not need Android APIs lives in a JVM module so it can be te
   re-tokenizes on `Dispatchers.Default` 250 ms after typing stops (files over 300k characters stay plain).
 - `core:templates`: `OfficeTemplate` writes blank docx/xlsx/pptx (only the required OOXML parts, with a minimal
   theme for PowerPoint) and odt/ods/odp (stored `mimetype` first). The explorer's New menu uses it.
+- `core:office`: `OfficeReader.read(file)` turns docx/xlsx/pptx and odt/ods/odp into an `OfficeDocument` (sections
+  of paragraphs with bold/italic/underline runs, headings, list items and tables; one section per sheet or slide).
+  SAX over the zip parts with DTDs refused, each part capped at 64 MB uncompressed and the output capped (blocks,
+  rows, columns, slides, repeated ODF cells), so crafted files can't exhaust memory. Legacy doc/xls/ppt and
+  encrypted files throw `OfficeException`. `ui/viewer/OfficeViewer.kt` shows it: text documents as a page,
+  workbooks one sheet per tab in the CSV table view, presentations a card per slide.
 - Playlists: `core:vfs` `Playlists` parses M3U/M3U8/PLS (entries resolved next to the playlist on the same
   backend; web streams kept as URLs) and writes M3U8 with relative paths. The player queue is `media/AudioTrack`.
 - Image editing: `media/ImageEdits` + `CropMath` (crop rectangle mapped back through EXIF and user turns and the
@@ -240,7 +246,11 @@ Screens are designed first on a Claude design canvas (Material You). Colours per
   chosen diffs by folder, copies them with `FileOperations` (replace), and gives copies their source's time through
   `VfsProvider.setLastModified` (local storage only).
 - PDF: `ui/viewer/PdfViewer.kt`, `PdfRenderer` behind a mutex on a one-thread dispatcher, an LRU bitmap cache, and a
-  `PdfHandle` that closes a document even when it finishes opening after the viewer closed.
+  `PdfHandle` that closes a document even when it finishes opening after the viewer closed. Pinch is read in the
+  `Initial` pointer pass (two or more fingers, consumed so the list doesn't scroll) and anchored at the fingers.
+- Default apps: "Always use" choices live in Strata's own settings (`openDefaults`) and launch the chosen activity
+  by component, so the phone's system defaults are never changed. Without a choice Strata shows its own sheet; the
+  few hand-offs to an implicit intent use the system chooser (no "Always" button) rather than the resolver.
 - Tiles and widgets: `server/ServerTiles.kt` (`ServerTileService`, refreshed from `ServerManager.running`),
   `widgets/HomeWidgets.kt` (RemoteViews; colours in `colors_widget.xml`, system palette on Android 12+). The storage
   widget refreshes after each task, the folders widget when bookmarks change.

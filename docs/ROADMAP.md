@@ -363,6 +363,23 @@ Known gaps:
 - S3: no bucket creation or deletion, objects over 5 GB can't be renamed, no SSE-C or object versions, uploads
   spool through the cache (needs free space for the whole file).
 
+Viewer and player fixes (after v0.3.0):
+
+- [x] Video player: drag sideways across the picture to seek (preview while dragging, seek on release)
+- [x] Songs and videos inside archives stream with the archive's other songs or videos, so next / previous work
+- [x] Recent: "Open file location" on each file opens its folder with the file selected and scrolled to
+- [x] PDF: two-finger pinch zoom anchored at the fingers (the list used to take the gesture and scroll)
+- [x] Default apps apply only inside Strata, said so in Settings and the Open with sheet
+- [x] Document viewer (`core:office`): Word, Excel and PowerPoint (docx/xlsx/pptx) and OpenDocument files as text,
+      tables, sheets and slides; offered in Open with and to other apps. Legacy doc/xls/ppt still go to other apps
+
+Tests: `:core:office:test` (Word runs, headings, lists and tables; Excel shared, inline, number and boolean cells and
+gaps; slide order and titles; ODF text, repeated cells and rows, slides; blank templates; legacy, encrypted and broken
+files; DTDs; truncation).
+
+Known gaps: the document viewer shows no images, charts, page layout, styles from ODF automatic styles or number
+formats (dates show as serial numbers). None of these changes has been run on a phone yet: build- and lint-checked only.
+
 Later:
 
 - More backends: pCloud, NFS; WebDAV Digest; Box chunked upload; Drive shared drives

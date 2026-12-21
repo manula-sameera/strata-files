@@ -18,7 +18,7 @@ jobs:
       - name: JVM unit tests
         run: >-
           ./gradlew :core:vfs:test :core:archive:test
-          :core:analyzer:test :core:root:test :core:backup:test :core:crypto:test :core:gesture:test :core:syntax:test :core:templates:test
+          :core:analyzer:test :core:root:test :core:backup:test :core:crypto:test :core:gesture:test :core:syntax:test :core:templates:test :core:office:test
           :net:common:test :net:ftp:test :net:sftp:test :net:smb:test :net:webdav:test
           :server:ftp:test :server:http:test
           :net:download:test :net:upnp:test :net:transfer:test :net:cloud:test :net:update:test --no-configuration-cache
