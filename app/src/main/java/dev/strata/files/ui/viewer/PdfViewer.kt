@@ -10,8 +10,11 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.rememberTransformableState
-import androidx.compose.foundation.gestures.transformable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -66,6 +69,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.geometry.isSpecified
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -158,7 +163,10 @@ private class PdfHandle {
     private fun closeLater(d: PdfDocument) = Thread { d.close() }.start()
 }
 
-/** Built-in PDF viewer (design canvas: "PDF viewer"): pages in a column, pinch to zoom, a page strip and Go to page. */
+/**
+ * Built-in PDF viewer (design canvas: "PDF viewer"): pages in a column, two-finger pinch or double tap to zoom,
+ * a page strip and Go to page.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PdfViewer(path: VfsPath, title: String = path.name, onBack: () -> Unit) {
@@ -233,20 +241,45 @@ fun PdfViewer(path: VfsPath, title: String = path.name, onBack: () -> Unit) {
                 else -> BoxWithConstraints(Modifier.fillMaxSize()) {
                     val widthPx = with(LocalDensity.current) { (maxWidth - 32.dp).toPx() }
                     val maxPan = (widthPx * (zoom - 1f)) / 2f
-                    val transform = rememberTransformableState { _, scaleBy, pan, _ ->
-                        zoom = (zoom * scaleBy).coerceIn(1f, MAX_ZOOM)
-                        panX = (panX + pan.x).coerceIn(-(widthPx * (zoom - 1f)) / 2f, (widthPx * (zoom - 1f)) / 2f)
-                    }
                     // Pages are drawn sharper once the zoom settles on a higher step (1×, 2×, 3×).
                     val quality = when { zoom >= 2.5f -> 3; zoom >= 1.5f -> 2; else -> 1 }
                     val renderWidth = (widthPx * quality).roundToInt().coerceIn(1, 4096)
+                    // Zoomed from the top edge, the last page's bottom would end up below the screen: room for it.
+                    val zoomRoom = maxHeight * (1f - 1f / zoom)
                     LazyColumn(
                         state = list,
-                        contentPadding = PaddingValues(16.dp),
+                        contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp + zoomRoom),
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                         modifier = Modifier
                             .fillMaxSize()
-                            .transformable(transform, lockRotationOnZoomPan = true, canPan = { zoom > 1f })
+                            // Two fingers pinch (and pan) before the list sees them, so it doesn't scroll instead;
+                            // one finger scrolls the list and, when zoomed in, also pans sideways.
+                            .pointerInput(widthPx) {
+                                awaitEachGesture {
+                                    awaitFirstDown(requireUnconsumed = false)
+                                    do {
+                                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                                        val fingers = event.changes.count { it.pressed }
+                                        if (fingers >= 2) {
+                                            val before = zoom
+                                            zoom = (zoom * event.calculateZoom()).coerceIn(1f, MAX_ZOOM)
+                                            // Keep the point between the fingers where it is while the zoom changes.
+                                            val centroid = event.calculateCentroid(useCurrent = true)
+                                            val anchored = if (centroid.isSpecified) {
+                                                panX + (centroid.x - size.width / 2f - panX) * (1f - zoom / before)
+                                            } else {
+                                                panX
+                                            }
+                                            val limit = widthPx * (zoom - 1f) / 2f
+                                            panX = (anchored + event.calculatePan().x).coerceIn(-limit, limit)
+                                            event.changes.forEach { it.consume() }
+                                        } else if (zoom > 1f) {
+                                            val limit = widthPx * (zoom - 1f) / 2f
+                                            panX = (panX + event.calculatePan().x).coerceIn(-limit, limit)
+                                        }
+                                    } while (event.changes.any { it.pressed })
+                                }
+                            }
                             .pointerInput(Unit) {
                                 detectTapGestures(onDoubleTap = { if (zoom > 1f) { zoom = 1f; panX = 0f } else zoom = 2f })
                             }
