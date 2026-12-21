@@ -132,6 +132,7 @@
     <string name="open_kind_video">Video</string>
     <string name="open_kind_image">Image</string>
     <string name="open_kind_pdf">PDF</string>
+    <string name="open_kind_document">Office document</string>
     <string name="open_kind_other">Other</string>
     <string name="builtin_text_editor">Text editor</string>
     <string name="builtin_music_player">Music player</string>
@@ -139,15 +140,17 @@
     <string name="builtin_image_viewer">Image viewer</string>
     <string name="builtin_hex_viewer">Hex viewer</string>
     <string name="builtin_pdf_viewer">PDF viewer</string>
+    <string name="builtin_document_viewer">Document viewer</string>
     <string name="builtin_subtitle">Built into Strata</string>
     <string name="open_no_apps">No other app on this phone opens this type.</string>
-    <string name="open_always">Always use this for %1$s files</string>
-    <string name="default_apps">Default apps</string>
-    <string name="default_apps_none">Every file asks which app to open it with</string>
+    <string name="open_always">Always use this for %1$s files in Strata</string>
+    <string name="default_apps">Default apps in Strata</string>
+    <string name="default_apps_none">Every file asks which app to open it with. Your phone\'s own default apps are never changed.</string>
     <plurals name="default_apps_some">
-        <item quantity="one">%1$d file type opens without asking. Tap to reset.</item>
-        <item quantity="other">%1$d file types open without asking. Tap to reset.</item>
+        <item quantity="one">%1$d file type opens without asking, only from Strata. Tap to reset.</item>
+        <item quantity="other">%1$d file types open without asking, only from Strata. Tap to reset.</item>
     </plurals>
+    <string name="open_file_location">Open file location</string>
     <string name="default_apps_cleared">Files will ask which app to use again</string>
     <string name="type_image">image</string>
     <string name="type_video">video</string>

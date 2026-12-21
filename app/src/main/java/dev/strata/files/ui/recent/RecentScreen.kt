@@ -13,9 +13,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,9 +29,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.strata.files.R
 import dev.strata.files.app
 import dev.strata.files.data.AppSettings
 import dev.strata.files.recent.RecentFiles
@@ -40,9 +44,9 @@ import dev.strata.files.vfs.VfsPath
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Recently modified files from MediaStore, plus folders the user opened recently. */
+/** Recently modified files from MediaStore, plus folders the user opened recently. Each file can show its folder. */
 @Composable
-fun RecentScreen(onOpenFolder: (VfsPath) -> Unit, onOpenFile: (VfsEntry) -> Unit, modifier: Modifier = Modifier) {
+fun RecentScreen(onOpenFolder: (VfsPath) -> Unit, onOpenFile: (VfsEntry) -> Unit, onRevealFile: (VfsPath) -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val settings by context.app.settings.settings.collectAsStateWithLifecycle(AppSettings())
     var files by remember { mutableStateOf<List<VfsEntry>?>(null) }
@@ -64,7 +68,11 @@ fun RecentScreen(onOpenFolder: (VfsPath) -> Unit, onOpenFile: (VfsEntry) -> Unit
                 list.isEmpty() -> Text("No recent files", Modifier.align(Alignment.Center), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 else -> LazyColumn(contentPadding = PaddingValues(vertical = 8.dp)) {
                     items(list, key = { it.path.toString() }) { e ->
-                        SimpleEntryRow(e, "${context.entryMeta(e)} · ${e.path.parent?.name.orEmpty()}", onClick = { onOpenFile(e) })
+                        SimpleEntryRow(e, "${context.entryMeta(e)} · ${e.path.parent?.name.orEmpty()}", onClick = { onOpenFile(e) }) {
+                            IconButton(onClick = { onRevealFile(e.path) }) {
+                                Icon(Icons.Default.FolderOpen, stringResource(R.string.open_file_location), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
                     }
                 }
             }

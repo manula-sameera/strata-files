@@ -87,6 +87,7 @@ dependencies {
     implementation(project(":core:archive"))
     implementation(project(":core:syntax"))
     implementation(project(":core:templates"))
+    implementation(project(":core:office"))
     implementation(project(":core:rename"))
     implementation(project(":core:compare"))
     implementation(project(":core:vault"))

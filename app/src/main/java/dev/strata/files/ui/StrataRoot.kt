@@ -89,12 +89,14 @@ import dev.strata.files.vfs.VfsPath
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
+import dev.strata.files.archive.ArchiveFileSystem
 import dev.strata.files.archive.ArchiveFormat
 import dev.strata.files.util.IncomingFiles
 import dev.strata.files.ui.open.AppTarget
 import dev.strata.files.ui.open.OpenAsDialog
 import dev.strata.files.ui.open.OpenKind
 import dev.strata.files.ui.open.OpenWithSheet
+import dev.strata.files.ui.viewer.OfficeViewer
 import dev.strata.files.ui.viewer.PdfViewer
 
 sealed interface LaunchRequest {
@@ -108,7 +110,7 @@ sealed interface LaunchRequest {
 }
 
 /** How to open a file: DEFAULT asks (or uses the remembered choice); the others pick a built-in viewer. */
-enum class OpenAs { DEFAULT, TEXT, HEX, IMAGE, VIDEO, AUDIO, PDF }
+enum class OpenAs { DEFAULT, TEXT, HEX, IMAGE, VIDEO, AUDIO, PDF, DOCUMENT }
 
 /** A file waiting for the user to pick a viewer or app in the Open with sheet. */
 private data class OpenRequest(
@@ -135,6 +137,7 @@ private sealed interface Overlay {
     data class Editor(val path: VfsPath, val readOnly: Boolean = false) : Overlay
     data class Hex(val path: VfsPath) : Overlay
     data class Pdf(val path: VfsPath, val title: String) : Overlay
+    data class Document(val path: VfsPath, val title: String) : Overlay
     data object FtpServer : Overlay
     data object HttpShare : Overlay
     data object Apps : Overlay
@@ -221,6 +224,8 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
     fun openExternally(e: VfsEntry, component: android.content.ComponentName, mime: String) {
         when {
             PathNames.needsLocalCopy(e.path) -> explorer.fetchToCache(listOf(e)) { local -> FileOpener.openWith(context, local.single(), component, mime) }
+            // A song or video inside an archive: other apps get an extracted copy.
+            e.path.scheme == ArchiveFileSystem.SCHEME -> explorer.previewArchiveEntry(e) { local -> FileOpener.openWith(context, local, component, mime) }
             e.path.scheme != VfsPath.SCHEME_FILE -> explorer.toast("Open this from local storage")
             else -> FileOpener.openWith(context, e.path, component, mime)
         }
@@ -233,7 +238,7 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
             val kind = OpenKind.of(category)
             val mime = FileOpener.mimeFor(e.name)
             val remembered = explorerState.settings.openDefaults[category.name]
-            val builtIn = kind.tapBuiltIns.firstOrNull()
+            val builtIn = kind.tapBuiltInsFor(e.name).firstOrNull()
             when {
                 remembered == AppTarget.BUILT_IN && builtIn != null -> { openFile(e, builtIn.openAs, snapshot); return }
                 remembered != null && remembered != AppTarget.BUILT_IN -> {
@@ -292,6 +297,7 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
             OpenAs.TEXT -> Overlay.Editor(e.path, readOnly = snapshot)
             OpenAs.HEX -> Overlay.Hex(e.path)
             OpenAs.PDF -> Overlay.Pdf(e.path, e.name)
+            OpenAs.DOCUMENT -> Overlay.Document(e.path, e.name)
             OpenAs.IMAGE -> siblings(FileCategory.IMAGE).let { (l, i) -> Overlay.Images(l, i) }
             OpenAs.VIDEO -> siblings(FileCategory.VIDEO).let { (l, i) -> Overlay.Video(l, i) }
             OpenAs.AUDIO -> siblings(FileCategory.AUDIO).let { (l, i) -> Overlay.Audio(l.map(AudioTrack::of), i) }
@@ -302,8 +308,9 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
                 FileCategory.TEXT, FileCategory.CODE -> Overlay.Editor(e.path, readOnly = snapshot)
                 FileCategory.PDF -> Overlay.Pdf(e.path, e.name)
                 // A single APK shows its details first; Install there hands it to the system installer.
-                FileCategory.APK -> if (e.name.endsWith(".apk", ignoreCase = true)) Overlay.Apk(e) else { FileOpener.open(context, e.path); null }
-                else -> { FileOpener.open(context, e.path); null }
+                FileCategory.APK -> if (e.name.endsWith(".apk", ignoreCase = true)) Overlay.Apk(e) else { FileOpener.open(context, e.path, chooser = true); null }
+                // The system chooser, not the resolver: its "Always" would change the phone's own default app.
+                else -> { FileOpener.open(context, e.path, chooser = true); null }
             }
         }
     }
@@ -349,7 +356,7 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
                         // Another app chose Strata for this file: open our own viewer without asking again.
                         else -> {
                             val kind = OpenKind.of(FileTypes.categoryOf(entry.name))
-                            openFile(entry, if (kind == OpenKind.OTHER) OpenAs.DEFAULT else kind.builtIns.first().openAs)
+                            openFile(entry, kind.tapBuiltInsFor(entry.name).firstOrNull()?.openAs ?: OpenAs.DEFAULT)
                         }
                     }
                 }
@@ -394,6 +401,7 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
             is Overlay.Editor -> TextEditor(o.path, o.readOnly, onBack = { overlay = null }, onOpenHex = { overlay = Overlay.Hex(o.path) })
             is Overlay.Hex -> HexViewer(o.path, onBack = { overlay = null })
             is Overlay.Pdf -> PdfViewer(o.path, o.title, onBack = { overlay = null })
+            is Overlay.Document -> OfficeViewer(o.path, o.title, onBack = { overlay = null })
             Overlay.Trash -> TrashScreen(onBack = { overlay = null })
             Overlay.Settings -> SettingsScreen(onBack = { overlay = null }, onAppLock = { overlay = Overlay.AppLock })
             is Overlay.Compare -> dev.strata.files.ui.compare.CompareScreen(o.left, o.right, onBack = { overlay = null })
@@ -459,7 +467,7 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
                                 },
                                 modifier = m,
                             )
-                            TabKind.RECENT -> RecentScreen(onOpenFolder = ::browse, onOpenFile = { openFile(it) }, modifier = m)
+                            TabKind.RECENT -> RecentScreen(onOpenFolder = ::browse, onOpenFile = { openFile(it) }, onRevealFile = { overlay = null; explorer.reveal(it) }, modifier = m)
                             TabKind.NETWORK -> NetworkScreen(
                                 onOpen = ::browse,
                                 onFtpServer = { overlay = Overlay.FtpServer },
@@ -519,7 +527,7 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
     openRequest?.let { req ->
         OpenWithSheet(
             fileName = req.entry.name,
-            builtIns = if (req.category != null) req.kind.tapBuiltIns else req.kind.builtIns,
+            builtIns = if (req.category != null) req.kind.tapBuiltInsFor(req.entry.name) else req.kind.builtIns,
             mime = req.mime,
             alwaysFor = req.category,
             onBuiltIn = { viewer, always ->

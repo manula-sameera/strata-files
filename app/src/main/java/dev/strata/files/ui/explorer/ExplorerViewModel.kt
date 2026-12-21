@@ -131,6 +131,17 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
         rememberRecent(dir)
     }
 
+    /** A file whose folder is being opened by [reveal]: selected and scrolled to once the listing arrives. */
+    private var pendingReveal: VfsPath? = null
+
+    /** Opens the folder holding [file], with the file selected and scrolled into view ("Open file location"). */
+    fun reveal(file: VfsPath) {
+        val dir = file.parent ?: return
+        pendingReveal = file
+        open(dir)
+        _state.update { it.copy(selection = setOf(file)) }
+    }
+
     fun openInNewTab(dir: VfsPath) {
         val id = nextTabId++
         _state.update { it.copy(tabs = it.tabs + Tab(id, TabKind.FOLDER, dir), activeId = id, selection = emptySet()) }
@@ -262,6 +273,17 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
         if (_state.value.tabs.firstOrNull { it.id == tabId }?.kind != TabKind.FOLDER) return
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) { runCatching { c.vfs.list(dir) } }
+            pendingReveal?.takeIf { it.parent == dir }?.let { target ->
+                pendingReveal = null
+                val s = _state.value
+                val tab = s.tabs.firstOrNull { it.id == tabId && it.dir == dir }
+                val entries = result.getOrNull()
+                if (tab != null && entries != null) {
+                    val index = s.visibleOf(tab.copy(entries = entries)).indexOfFirst { it.path == target }
+                    // A couple of rows above it, so the file does not sit under the path bar.
+                    if (index >= 0) scrollMemory.put(tabId, dir, (index - 2).coerceAtLeast(0) to 0)
+                }
+            }
             _state.update { s ->
                 s.copy(
                     tabs = s.tabs.map { t ->

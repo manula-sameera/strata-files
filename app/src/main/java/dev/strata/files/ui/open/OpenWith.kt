@@ -26,6 +26,7 @@ import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
 import androidx.compose.material.icons.automirrored.filled.TextSnippet
 import androidx.compose.material.icons.filled.Audiotrack
 import androidx.compose.material.icons.filled.DataObject
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Movie
@@ -58,6 +59,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 import dev.strata.files.R
+import dev.strata.files.office.OfficeReader
 import dev.strata.files.ui.OpenAs
 import dev.strata.files.vfs.FileCategory
 import kotlinx.coroutines.Dispatchers
@@ -70,10 +72,15 @@ enum class OpenKind(val label: Int, val mime: String, val icon: ImageVector, val
     VIDEO(R.string.open_kind_video, "video/*", Icons.Default.Movie, listOf(BuiltInViewer.VIDEO_PLAYER)),
     IMAGE(R.string.open_kind_image, "image/*", Icons.Default.Image, listOf(BuiltInViewer.IMAGE_VIEWER)),
     PDF(R.string.open_kind_pdf, "application/pdf", Icons.Default.PictureAsPdf, listOf(BuiltInViewer.PDF_VIEWER)),
+    DOCUMENT(R.string.open_kind_document, "*/*", Icons.Default.Description, listOf(BuiltInViewer.DOCUMENT_VIEWER)),
     OTHER(R.string.open_kind_other, "*/*", Icons.AutoMirrored.Filled.InsertDriveFile, listOf(BuiltInViewer.HEX_VIEWER));
 
     /** Viewers offered on a plain tap: the hex viewer only makes sense when asked for through "Open as…". */
     val tapBuiltIns: List<BuiltInViewer> get() = if (this == OTHER) emptyList() else builtIns
+
+    /** [tapBuiltIns] for one file: the document viewer only reads the zip-based office formats, not doc / xls / ppt. */
+    fun tapBuiltInsFor(name: String): List<BuiltInViewer> =
+        tapBuiltIns.filter { it != BuiltInViewer.DOCUMENT_VIEWER || OfficeReader.canRead(name) }
 
     companion object {
         fun of(category: FileCategory): OpenKind = when (category) {
@@ -82,6 +89,7 @@ enum class OpenKind(val label: Int, val mime: String, val icon: ImageVector, val
             FileCategory.AUDIO -> AUDIO
             FileCategory.TEXT, FileCategory.CODE -> TEXT
             FileCategory.PDF -> PDF
+            FileCategory.DOCUMENT -> DOCUMENT
             else -> OTHER
         }
     }
@@ -95,6 +103,7 @@ enum class BuiltInViewer(val label: Int, val icon: ImageVector, val openAs: Open
     IMAGE_VIEWER(R.string.builtin_image_viewer, Icons.Default.Image, OpenAs.IMAGE),
     HEX_VIEWER(R.string.builtin_hex_viewer, Icons.Default.DataObject, OpenAs.HEX),
     PDF_VIEWER(R.string.builtin_pdf_viewer, Icons.Default.PictureAsPdf, OpenAs.PDF),
+    DOCUMENT_VIEWER(R.string.builtin_document_viewer, Icons.Default.Description, OpenAs.DOCUMENT),
 }
 
 /** Another installed app that can view a file. [id] is what "always use" stores. */

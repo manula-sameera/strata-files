@@ -301,6 +301,10 @@ fun ExplorerScreen(
                             when {
                                 selecting -> vm.toggleSelect(e.path)
                                 e.isDirectory -> vm.open(e.path)
+                                // Songs and videos stream straight from the archive, so the player gets the archive's
+                                // other songs or videos for next / previous instead of a one-file copy.
+                                inArchive && FileTypes.categoryOf(e.name).let { it == FileCategory.VIDEO || it == FileCategory.AUDIO } ->
+                                    onOpenFile(e, OpenAs.DEFAULT)
                                 inArchive -> vm.previewArchiveEntry(e) { p ->
                                     onOpenFile(VfsEntry(p, false, java.io.File(p.path).length(), System.currentTimeMillis()), OpenAs.DEFAULT)
                                 }
