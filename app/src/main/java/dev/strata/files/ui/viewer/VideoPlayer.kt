@@ -6,6 +6,18 @@ import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.view.View
+import android.annotation.SuppressLint
+import android.view.MotionEvent
+import android.view.ViewConfiguration
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.ui.unit.dp
+import androidx.media3.common.C
+import androidx.media3.common.Player
+import kotlin.math.abs
+import kotlin.math.min
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -54,8 +66,12 @@ import dev.strata.files.vfs.VfsEntry
  * The top bar (back, edit, cast, rotate) shows and hides with the player's controls, so nothing covers the
  * picture while it plays; the system bars hide with them. Rotate locks the screen to the other orientation
  * until the player closes, when the app's own orientation comes back.
+ *
+ * Dragging sideways across the picture seeks: the jump shows while dragging and happens on release. A tap still
+ * shows and hides the controls.
  */
 @OptIn(UnstableApi::class)
+@SuppressLint("ClickableViewAccessibility") // The swipe listener passes taps on to PlayerView, which handles clicks.
 @Composable
 fun VideoPlayer(videos: List<VfsEntry>, startIndex: Int, onBack: () -> Unit, onCast: ((VfsEntry) -> Unit)? = null, onEdit: ((VfsEntry) -> Unit)? = null) {
     val context = LocalContext.current
@@ -68,6 +84,7 @@ fun VideoPlayer(videos: List<VfsEntry>, startIndex: Int, onBack: () -> Unit, onC
         }
     }
     var controlsVisible by remember { mutableStateOf(true) }
+    var seekPreview by remember { mutableStateOf<String?>(null) }
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
 
     DisposableEffect(Unit) {
@@ -96,10 +113,23 @@ fun VideoPlayer(videos: List<VfsEntry>, startIndex: Int, onBack: () -> Unit, onC
                     setShowSubtitleButton(true)
                     keepScreenOn = true
                     setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { v -> controlsVisible = v == View.VISIBLE })
+                    val swipe = SwipeSeek(player, ViewConfiguration.get(ctx).scaledTouchSlop) { seekPreview = it }
+                    setOnTouchListener { v, event -> swipe.onTouch(v, event) }
                 }
             },
             modifier = Modifier.fillMaxSize(),
         )
+        seekPreview?.let { text ->
+            Text(
+                text,
+                color = Color.White,
+                style = MaterialTheme.typography.headlineSmall,
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+            )
+        }
         AnimatedVisibility(
             visible = controlsVisible,
             enter = fadeIn(),
@@ -142,6 +172,56 @@ fun VideoPlayer(videos: List<VfsEntry>, startIndex: Int, onBack: () -> Unit, onC
                 }
             }
         }
+    }
+}
+
+/**
+ * Seeks by dragging sideways: the full width of the view is two minutes (or the whole video when shorter).
+ * Vertical drags and taps are left to the player view, so the controls still toggle on a tap.
+ */
+private class SwipeSeek(private val player: Player, private val slop: Int, private val onPreview: (String?) -> Unit) {
+    private var downX = 0f
+    private var downY = 0f
+    private var start = 0L
+    private var target = 0L
+    private var seeking = false
+
+    fun onTouch(v: View, e: MotionEvent): Boolean {
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> { downX = e.x; downY = e.y; seeking = false }
+            MotionEvent.ACTION_MOVE -> {
+                val dx = e.x - downX
+                val dy = e.y - downY
+                val duration = player.duration
+                if (!seeking && abs(dx) > slop * 2 && abs(dx) > abs(dy) * 2 && player.isCurrentMediaItemSeekable && duration != C.TIME_UNSET) {
+                    seeking = true
+                    start = player.currentPosition
+                    v.parent?.requestDisallowInterceptTouchEvent(true)
+                }
+                if (seeking) {
+                    val span = min(duration, 120_000L).coerceAtLeast(1L)
+                    target = (start + (dx / v.width.coerceAtLeast(1) * span).toLong()).coerceIn(0L, duration)
+                    val delta = (target - start) / 1000
+                    onPreview("${if (delta < 0) "−" else "+"}${clock(abs(delta) * 1000)}\n${clock(target)} / ${clock(duration)}")
+                    return true
+                }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (seeking) {
+                seeking = false
+                onPreview(null)
+                if (e.actionMasked == MotionEvent.ACTION_UP) player.seekTo(target)
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun clock(ms: Long): String {
+        val total = ms / 1000
+        val h = total / 3600
+        val m = total % 3600 / 60
+        val sec = total % 60
+        return if (h > 0) "%d:%02d:%02d".format(h, m, sec) else "%d:%02d".format(m, sec)
     }
 }
 
