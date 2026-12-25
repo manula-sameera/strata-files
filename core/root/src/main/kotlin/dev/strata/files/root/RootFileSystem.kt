@@ -158,6 +158,9 @@ class RootFileSystem(private val shell: () -> RootShell?) : VfsProvider {
     companion object {
         const val SCHEME = "root"
         val ROOT = VfsPath(SCHEME, "", "/")
+
+        /** The same place as [path] on this phone, seen as root; null when [path] is not a local one. */
+        fun asRoot(path: VfsPath): VfsPath? = if (path.scheme == VfsPath.SCHEME_FILE) path.copy(scheme = SCHEME) else null
         private const val FORMAT = "'%f|%s|%Y|%n'"
         private val MODE = Regex("[0-7]{3,4}")
         private val ID = Regex("[A-Za-z0-9_.-]{1,32}")

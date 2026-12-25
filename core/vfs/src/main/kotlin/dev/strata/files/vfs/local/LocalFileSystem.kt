@@ -1,5 +1,6 @@
 package dev.strata.files.vfs.local
 
+import dev.strata.files.vfs.FolderAccessException
 import dev.strata.files.vfs.VfsEntry
 import dev.strata.files.vfs.VfsException
 import dev.strata.files.vfs.VfsPath
@@ -30,7 +31,7 @@ class LocalFileSystem : VfsProvider {
     override fun list(dir: VfsPath): List<VfsEntry> {
         val f = file(dir)
         if (!f.isDirectory) throw VfsException("not a folder: $dir")
-        val children = f.listFiles() ?: throw VfsException("cannot read: $dir (permission denied?)")
+        val children = f.listFiles() ?: throw FolderAccessException()
         return children.map { it.toEntry(dir.child(it.name)) }
     }
 

@@ -9,6 +9,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -80,6 +81,17 @@ class LocalOperationsTest {
     private val vfs = Vfs(listOf(fs))
     private val ops = FileOperations(vfs)
     private val root get() = VfsPath.local(tmp.root.absolutePath)
+
+    @Test fun lockedFolderSaysNoPermission() {
+        val locked = tmp.newFolder("locked")
+        // Has no effect for root (or on Windows): nothing to test there.
+        assumeTrue(locked.setReadable(false) && locked.listFiles() == null)
+        try {
+            assertThrows(FolderAccessException::class.java) { fs.list(root.child("locked")) }
+        } finally {
+            locked.setReadable(true)
+        }
+    }
 
     private fun write(p: VfsPath, bytes: Int) = fs.openOutput(p).use { it.write(ByteArray(bytes)) }
 
