@@ -7,17 +7,18 @@ import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.view.View
 import android.annotation.SuppressLint
-import android.view.MotionEvent
 import android.view.ViewConfiguration
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.media3.common.C
-import androidx.media3.common.Player
-import kotlin.math.abs
-import kotlin.math.min
+import kotlin.math.roundToInt
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -32,6 +33,9 @@ import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.BrightnessMedium
 import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.ScreenRotation
@@ -47,6 +51,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
@@ -67,8 +72,9 @@ import dev.strata.files.vfs.VfsEntry
  * picture while it plays; the system bars hide with them. Rotate locks the screen to the other orientation
  * until the player closes, when the app's own orientation comes back.
  *
- * Dragging sideways across the picture seeks: the jump shows while dragging and happens on release. A tap still
- * shows and hides the controls.
+ * Dragging sideways across the picture seeks: the jump shows while dragging and happens on release. Dragging
+ * up or down changes the brightness on the left half and the volume on the right. The brightness is the player's
+ * own and goes back when it closes; the volume is the phone's media volume. A tap still shows and hides the controls.
  */
 @OptIn(UnstableApi::class)
 @SuppressLint("ClickableViewAccessibility") // The swipe listener passes taps on to PlayerView, which handles clicks.
@@ -84,13 +90,15 @@ fun VideoPlayer(videos: List<VfsEntry>, startIndex: Int, onBack: () -> Unit, onC
         }
     }
     var controlsVisible by remember { mutableStateOf(true) }
-    var seekPreview by remember { mutableStateOf<String?>(null) }
+    var dragPreview by remember { mutableStateOf<DragPreview?>(null) }
+    val brightness = remember(activity) { activity?.window?.let(::WindowBrightness) }
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
 
     DisposableEffect(Unit) {
         val originalOrientation = activity?.requestedOrientation
         onDispose {
             player.release()
+            brightness?.restore()
             if (activity != null && originalOrientation != null) activity.requestedOrientation = originalOrientation
         }
     }
@@ -113,23 +121,13 @@ fun VideoPlayer(videos: List<VfsEntry>, startIndex: Int, onBack: () -> Unit, onC
                     setShowSubtitleButton(true)
                     keepScreenOn = true
                     setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { v -> controlsVisible = v == View.VISIBLE })
-                    val swipe = SwipeSeek(player, ViewConfiguration.get(ctx).scaledTouchSlop) { seekPreview = it }
-                    setOnTouchListener { v, event -> swipe.onTouch(v, event) }
+                    val drag = PlayerDrag(player, ViewConfiguration.get(ctx).scaledTouchSlop, brightness, MediaVolume(ctx)) { dragPreview = it }
+                    setOnTouchListener { v, event -> drag.onTouch(v, event) }
                 }
             },
             modifier = Modifier.fillMaxSize(),
         )
-        seekPreview?.let { text ->
-            Text(
-                text,
-                color = Color.White,
-                style = MaterialTheme.typography.headlineSmall,
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
-            )
-        }
+        dragPreview?.let { DragPreviewPill(it, Modifier.align(Alignment.Center)) }
         AnimatedVisibility(
             visible = controlsVisible,
             enter = fadeIn(),
@@ -175,53 +173,45 @@ fun VideoPlayer(videos: List<VfsEntry>, startIndex: Int, onBack: () -> Unit, onC
     }
 }
 
-/**
- * Seeks by dragging sideways: the full width of the view is two minutes (or the whole video when shorter).
- * Vertical drags and taps are left to the player view, so the controls still toggle on a tap.
- */
-private class SwipeSeek(private val player: Player, private val slop: Int, private val onPreview: (String?) -> Unit) {
-    private var downX = 0f
-    private var downY = 0f
-    private var start = 0L
-    private var target = 0L
-    private var seeking = false
-
-    fun onTouch(v: View, e: MotionEvent): Boolean {
-        when (e.actionMasked) {
-            MotionEvent.ACTION_DOWN -> { downX = e.x; downY = e.y; seeking = false }
-            MotionEvent.ACTION_MOVE -> {
-                val dx = e.x - downX
-                val dy = e.y - downY
-                val duration = player.duration
-                if (!seeking && abs(dx) > slop * 2 && abs(dx) > abs(dy) * 2 && player.isCurrentMediaItemSeekable && duration != C.TIME_UNSET) {
-                    seeking = true
-                    start = player.currentPosition
-                    v.parent?.requestDisallowInterceptTouchEvent(true)
-                }
-                if (seeking) {
-                    val span = min(duration, 120_000L).coerceAtLeast(1L)
-                    target = (start + (dx / v.width.coerceAtLeast(1) * span).toLong()).coerceIn(0L, duration)
-                    val delta = (target - start) / 1000
-                    onPreview("${if (delta < 0) "−" else "+"}${clock(abs(delta) * 1000)}\n${clock(target)} / ${clock(duration)}")
-                    return true
-                }
-            }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (seeking) {
-                seeking = false
-                onPreview(null)
-                if (e.actionMasked == MotionEvent.ACTION_UP) player.seekTo(target)
-                return true
-            }
+/** The pill shown over the picture while dragging: the seek jump, or a bar for brightness or volume. */
+@Composable
+private fun DragPreviewPill(preview: DragPreview, modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+    ) {
+        when (preview) {
+            is DragPreview.Seek -> Text(preview.text, color = Color.White, style = MaterialTheme.typography.headlineSmall)
+            is DragPreview.Brightness -> LevelBar(Icons.Default.BrightnessMedium, "Brightness", preview.fraction)
+            is DragPreview.Volume -> LevelBar(
+                if (preview.fraction == 0f) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                "Volume",
+                preview.fraction,
+            )
         }
-        return false
     }
+}
 
-    private fun clock(ms: Long): String {
-        val total = ms / 1000
-        val h = total / 3600
-        val m = total % 3600 / 60
-        val sec = total % 60
-        return if (h > 0) "%d:%02d:%02d".format(h, m, sec) else "%d:%02d".format(m, sec)
+@Composable
+private fun LevelBar(icon: ImageVector, label: String, fraction: Float) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Icon(icon, label, tint = Color.White)
+        LinearProgressIndicator(
+            progress = { fraction },
+            modifier = Modifier.width(140.dp),
+            color = Color.White,
+            trackColor = Color.White.copy(alpha = 0.3f),
+            drawStopIndicator = {},
+        )
+        // Wide enough for "100%", so the pill keeps its size while the number changes.
+        Text(
+            "${(fraction * 100).roundToInt()}%",
+            color = Color.White,
+            style = MaterialTheme.typography.titleMedium,
+            textAlign = TextAlign.End,
+            modifier = Modifier.widthIn(min = 48.dp),
+        )
     }
 }
 

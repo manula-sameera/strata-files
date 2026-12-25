@@ -16,7 +16,8 @@ but everything here is written from scratch. Every feature is free: no ads, acco
 - **Properties:** sizes, item counts, access, MD5 / SHA-1 / SHA-256.
 - **Archives:** open zip, 7z, RAR (1.5 to 4), tar, tar.gz/.bz2/.xz as folders; extract all or selected items,
   with password prompts; create zip (optional AES-256), 7z and tar archives.
-- **Viewers:** images (zoom, swipe, set as wallpaper), video, music with background playback, text editor, hex viewer.
+- **Viewers:** images (zoom, swipe, set as wallpaper), video (drag to seek or change brightness and
+  volume), music with background playback, text editor, hex viewer.
 - **System integration:** file picker for other apps, "Save to Strata Files" share target (the folders you last
   saved to also appear in the share sheet's top row), open files from other apps, home-screen shortcuts to folders.
 
