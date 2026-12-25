@@ -366,6 +366,7 @@ Known gaps:
 Viewer and player fixes (after v0.3.0):
 
 - [x] Video player: drag sideways across the picture to seek (preview while dragging, seek on release)
+- [x] Video player: drag up or down for brightness (left half, this player only) and media volume (right half)
 - [x] Songs and videos inside archives stream with the archive's other songs or videos, so next / previous work
 - [x] Recent: "Open file location" on each file opens its folder with the file selected and scrolled to
 - [x] PDF: two-finger pinch zoom anchored at the fingers (the list used to take the gesture and scroll)
