@@ -21,6 +21,7 @@ import dev.strata.files.tasks.startBatchRename
 import dev.strata.files.rename.RenamePlan
 import dev.strata.files.tasks.startDecrypt
 import dev.strata.files.tasks.startEncrypt
+import dev.strata.files.vfs.FolderAccessException
 import dev.strata.files.vfs.ConflictResolver
 import dev.strata.files.vfs.OperationResult
 import dev.strata.files.vfs.SortOrder
@@ -262,7 +263,7 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
                 val side = s.side?.takeIf { it.dir == dir } ?: return@update s
                 s.copy(side = result.fold(
                     onSuccess = { side.copy(entries = it, loading = false, error = null) },
-                    onFailure = { e -> side.copy(entries = emptyList(), loading = false, error = if (e is PasswordRequiredException) "This archive is password protected" else e.message ?: "Cannot open folder") },
+                    onFailure = { e -> side.copy(entries = emptyList(), loading = false, error = if (e is PasswordRequiredException) "This archive is password protected" else e.message ?: "Cannot open folder", noAccess = e is FolderAccessException) },
                 ))
             }
         }
@@ -295,7 +296,7 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
                                     is PasswordRequiredException -> "This archive is password protected"
                                     else -> e.message ?: "Cannot open folder"
                                 }
-                                t.copy(entries = emptyList(), loading = false, error = msg)
+                                t.copy(entries = emptyList(), loading = false, error = msg, noAccess = e is FolderAccessException)
                             },
                         )
                     },

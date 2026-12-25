@@ -16,6 +16,8 @@ data class Tab(
     val entries: List<VfsEntry> = emptyList(),
     val loading: Boolean = kind == TabKind.FOLDER,
     val error: String? = null,
+    /** With [error]: the app may not list this folder, though root could. */
+    val noAccess: Boolean = false,
 )
 
 /**

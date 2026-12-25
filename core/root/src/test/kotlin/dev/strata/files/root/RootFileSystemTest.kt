@@ -112,6 +112,12 @@ class RootFileSystemTest {
         assertThrows(VfsException::class.java) { fs.chown(path("f"), "x;rm", "y") }
     }
 
+    @Test fun localPathsAsRoot() {
+        assertEquals("root:///storage/emulated/0/Android/data", RootFileSystem.asRoot(VfsPath.local("/storage/emulated/0/Android/data")).toString())
+        assertEquals(RootFileSystem.ROOT, RootFileSystem.asRoot(VfsPath.local("/")))
+        assertNull(RootFileSystem.asRoot(VfsPath("smb", "nas", "/share")))
+    }
+
     @Test fun offWithoutShell() {
         enabled = false
         val e = assertThrows(VfsException::class.java) { fs.list(path()) }

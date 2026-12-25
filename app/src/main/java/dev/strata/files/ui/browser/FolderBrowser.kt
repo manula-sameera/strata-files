@@ -52,6 +52,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.strata.files.app
@@ -114,7 +115,10 @@ fun FolderBrowser(
         error = r.exceptionOrNull()?.message
         entries = r.getOrDefault(emptyList())
     }
-    BackHandler(enabled = dir.parent != null) { dir = dir.parent!! }
+    // Up to the top of the storage volume (or server), then out of the picker.
+    BackHandler { PathNames.parentInVolume(dir)?.let { dir = it } ?: onCancel() }
+    // A folder that can't be listed can't be picked either.
+    val readable = entries != null && error == null
 
     val visible = entries.orEmpty()
         .filter { (settings.showHidden || !it.isHidden) && it.path.toString() !in settings.hiddenPaths }
@@ -133,7 +137,7 @@ fun FolderBrowser(
                 navigationIcon = { IconButton(onClick = onCancel) { Icon(Icons.Default.Close, "Cancel") } },
                 actions = {
                     IconButton(onClick = { viewDialog = true }) { ViewModeGlyph(settings.viewModeFor(dir.toString()), Modifier.semantics { contentDescription = "View and sort" }) }
-                    if (mode == BrowseMode.Folder) IconButton(onClick = { newFolder = true }) { Icon(Icons.Default.CreateNewFolder, "New folder") }
+                    if (mode == BrowseMode.Folder) IconButton(onClick = { newFolder = true }, enabled = readable) { Icon(Icons.Default.CreateNewFolder, "New folder") }
                 },
             )
         },
@@ -143,10 +147,10 @@ fun FolderBrowser(
                 Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
                     Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            if (mode == BrowseMode.Folder) dir.name else "${selected.size} selected",
+                            if (mode == BrowseMode.Folder) PathNames.name(dir) else "${selected.size} selected",
                             Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
-                        Button(onClick = { onConfirm(dir, visible.filter { it.path in selected }) }) { Text(confirmLabel) }
+                        Button(enabled = mode != BrowseMode.Folder || readable, onClick = { onConfirm(dir, visible.filter { it.path in selected }) }) { Text(confirmLabel) }
                     }
                 }
             }
@@ -172,10 +176,10 @@ fun FolderBrowser(
                 }
             }
             Row(Modifier.horizontalScroll(rememberScrollState(Int.MAX_VALUE)).padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                dir.lineage().forEachIndexed { i, p ->
+                PathNames.lineage(dir).forEachIndexed { i, p ->
                     if (i > 0) Icon(Icons.Default.ChevronRight, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.outline)
                     Text(
-                        p.name, Modifier.clip(RoundedCornerShape(8.dp)).clickable { dir = p }.padding(horizontal = 8.dp, vertical = 6.dp),
+                        PathNames.name(p), Modifier.clip(RoundedCornerShape(8.dp)).clickable { dir = p }.padding(horizontal = 8.dp, vertical = 6.dp),
                         fontWeight = if (p == dir) FontWeight.SemiBold else null,
                         color = if (p == dir) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -184,7 +188,7 @@ fun FolderBrowser(
             Box(Modifier.fillMaxSize()) {
                 when {
                     entries == null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
-                    error != null -> Text(error!!, Modifier.align(Alignment.Center).padding(24.dp))
+                    error != null -> Text(error!!, Modifier.align(Alignment.Center).padding(24.dp), textAlign = TextAlign.Center)
                     visible.isEmpty() -> Text("Nothing here", Modifier.align(Alignment.Center), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     else -> {
                         val viewMode = settings.viewModeFor(dir.toString())
