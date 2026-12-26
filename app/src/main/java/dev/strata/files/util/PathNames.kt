@@ -71,4 +71,7 @@ object PathNames {
     /** Parent for "back": leaving an archive root returns to the folder that holds the archive. */
     fun logicalParent(path: VfsPath): VfsPath? =
         if (path.scheme == ArchiveFileSystem.SCHEME && path.isRoot) ArchiveFileSystem.archivePath(path).parent else path.parent
+
+    /** Parent for pickers, or null at the top: above a storage volume are only system folders apps can't read. */
+    fun parentInVolume(path: VfsPath): VfsPath? = if (volumeKind(path) != null) null else logicalParent(path)
 }

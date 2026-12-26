@@ -92,6 +92,8 @@ class ServerManager(private val context: Context, private val scope: CoroutineSc
         if (kind in _running.value) return
         val p = prefs(kind)
         val root = p.root?.let(::File)?.takeIf { it.isDirectory } ?: throw VfsException("Choose a folder to share first")
+        // Older versions let the picker choose folders the app can't read, such as /.
+        if (root.list() == null) throw VfsException("No permission to read the shared folder. Choose another one.")
         val net = bound?.takeIf { ShareNetwork.stillPresent(it.address) } ?: ShareNetwork.find(context)
             ?: throw VfsException("Connect to Wi-Fi or turn on the hotspot first. The server never runs on mobile data.")
         val info = when (kind) {

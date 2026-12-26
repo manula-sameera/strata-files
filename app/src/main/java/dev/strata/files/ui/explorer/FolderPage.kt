@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -45,6 +46,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.strata.files.R
 import dev.strata.files.data.ViewMode
+import dev.strata.files.root.RootFileSystem
 import dev.strata.files.ui.components.EntryGridCell
 import dev.strata.files.ui.components.EntryRow
 import dev.strata.files.ui.components.gridCellWidth
@@ -105,6 +107,8 @@ internal fun FolderPage(
                 scrollMemory = scrollMemory,
                 onClick = onClick,
                 onLongClick = onLongClick,
+                // Only offered: the root explorer opens when the user asks for it, and only with root turned on.
+                onOpenAsRoot = RootFileSystem.asRoot(tab.dir)?.takeIf { state.settings.rootEnabled && tab.noAccess }?.let { dir -> { onOpen(dir) } },
             )
         }
     }
@@ -150,13 +154,21 @@ private fun EntryArea(
     scrollMemory: ScrollMemory,
     onClick: (VfsEntry) -> Unit,
     onLongClick: (VfsEntry) -> Unit,
+    onOpenAsRoot: (() -> Unit)?,
 ) {
     val loading = rememberUpdatedState(tab.loading)
     val background = MaterialTheme.colorScheme.surfaceContainerLowest
     Box(Modifier.fillMaxSize()) {
         when {
             tab.loading && tab.entries.isEmpty() -> CircularProgressIndicator(Modifier.align(Alignment.Center))
-            tab.error != null -> Text(tab.error, Modifier.align(Alignment.Center).padding(24.dp), textAlign = TextAlign.Center)
+            tab.error != null -> Column(
+                Modifier.align(Alignment.Center).padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Text(tab.error, textAlign = TextAlign.Center)
+                if (onOpenAsRoot != null) FilledTonalButton(onClick = onOpenAsRoot) { Text("Open as root") }
+            }
             visible.isEmpty() -> Text(stringResource(R.string.empty_folder), Modifier.align(Alignment.Center), color = MaterialTheme.colorScheme.onSurfaceVariant)
             viewMode.isGrid -> key(tab.id, tab.dir) {
                 val (index, offset) = scrollMemory.get(tab.id, tab.dir)

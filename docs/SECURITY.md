@@ -107,6 +107,8 @@ not followed. Self-signed certificates (MinIO on a NAS) can be pinned as for Web
 
 - Root is never needed for anything but the root explorer. It is off by default; turning it on in Settings starts
   libsu's shell, which makes the root manager ask the user, and the switch stays off unless `su` grants access.
+- Pickers and normal browsing never use root. With root on, a local folder the app may not list offers "Open as
+  root", which only opens the same place in the root explorer when tapped.
 - While it is off, `root://` paths fail with "Root access is off" and no `su` process is started.
 - Commands are built with every path single-quoted (`shellQuote`); chmod modes must be 3–4 octal digits and
   chown owners/groups must match `[A-Za-z0-9_.-]`, so user input never reaches the shell unquoted.

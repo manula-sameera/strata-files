@@ -14,7 +14,10 @@ data class VfsEntry(
     val extension: String get() = if (isDirectory) "" else name.substringAfterLast('.', "").lowercase()
 }
 
-class VfsException(message: String, cause: Throwable? = null) : Exception(message, cause)
+open class VfsException(message: String, cause: Throwable? = null) : Exception(message, cause)
+
+/** The folder is there, but the app isn't allowed to list it (such as `/` or `Android/data` on this phone). */
+class FolderAccessException : VfsException("No permission to open this folder")
 
 /**
  * One storage backend (local disk, root shell, SMB, FTP, SFTP, WebDAV, cloud...).
