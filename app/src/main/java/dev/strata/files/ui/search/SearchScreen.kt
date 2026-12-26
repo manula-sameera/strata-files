@@ -34,11 +34,8 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,16 +64,8 @@ import dev.strata.files.util.Shortcuts
 import dev.strata.files.ui.components.SimpleEntryRow
 import dev.strata.files.ui.components.entryMeta
 import dev.strata.files.vfs.FileCategory
-import dev.strata.files.vfs.SearchQuery
 import dev.strata.files.vfs.VfsEntry
 import dev.strata.files.vfs.VfsPath
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 private val filters = listOf(
     "Images" to FileCategory.IMAGE, "Videos" to FileCategory.VIDEO, "Audio" to FileCategory.AUDIO,
@@ -88,7 +77,7 @@ private val sizeFilters: List<Pair<String, Long>> = listOf("> 10 MB" to (10L shl
 
 @Composable
 fun SearchScreen(
-    root: VfsPath,
+    session: SearchSession,
     vm: ExplorerViewModel,
     onBack: () -> Unit,
     onOpenFolder: (VfsPath) -> Unit,
@@ -98,51 +87,31 @@ fun SearchScreen(
     onOpenInNewTab: (VfsPath) -> Unit,
     onOpenAs: (VfsEntry) -> Unit,
     onSendToDevice: (List<VfsPath>) -> Unit,
-    initialCategories: Set<FileCategory> = emptySet(),
 ) {
     val context = LocalContext.current
-    val search = context.app.search
-    var text by remember { mutableStateOf("") }
-    var categories by remember { mutableStateOf(initialCategories) }
-    var minSize by remember { mutableStateOf<Long?>(null) }
-    var running by remember { mutableStateOf(false) }
-    val results = remember { mutableStateListOf<VfsEntry>() }
+    val root = session.root
+    val results = session.results
+    val text = session.text
+    val categories = session.categories
+    val minSize = session.minSize
+    val running = session.running
+    val selected = session.selected
     val focus = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
-    val scope = rememberCoroutineScope()
     val settings by context.app.settings.settings.collectAsStateWithLifecycle(AppSettings())
-    var selected by remember { mutableStateOf(emptySet<VfsPath>()) }
     var confirmDelete by remember { mutableStateOf<Boolean?>(null) } // value = permanent
     var renaming by remember { mutableStateOf<VfsPath?>(null) }
     var propertiesFor by remember { mutableStateOf<List<VfsEntry>?>(null) }
     var labelsFor by remember { mutableStateOf<List<VfsPath>?>(null) }
-    /** Deletes started here, by task id: their items are checked again when the task ends. */
-    val deletes = remember { mutableMapOf<Long, suspend () -> Unit>() }
-    /** Counts searches, so items of an earlier one are not put back into the results of the next. */
-    var searchNo by remember { mutableIntStateOf(0) }
     val chosen = results.filter { it.path in selected }
     val selecting = chosen.isNotEmpty()
 
     fun say(message: String) = Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-    fun toggle(p: VfsPath) { selected = if (p in selected) selected - p else selected + p }
-    fun show(entries: List<VfsEntry>) { results.clear(); results.addAll(entries) }
-
-    /** Drops the [items] (found by search [from]) that are gone from the results and puts back those an undo restored. */
-    suspend fun recheck(items: List<VfsEntry>, from: Int) {
-        val gone = withContext(Dispatchers.IO) {
-            // An item that can't be checked (server out of reach) counts as still there.
-            items.filter { e -> runCatching { context.app.vfs.provider(e.path).stat(e.path) == null }.getOrDefault(false) }
-        }.mapTo(HashSet()) { it.path }
-        val listed = results.mapTo(HashSet()) { it.path }
-        val restored = if (from == searchNo) items.filter { it.path !in gone && it.path !in listed } else emptyList()
-        show(results.toList().without(gone) + restored)
-        selected = selected - gone
-    }
 
     /** Runs [action] on local copies: network files are downloaded to the cache first. */
     fun withLocal(action: (List<VfsPath>) -> Unit) {
         val files = chosen.filterNot { it.isDirectory }
-        selected = emptySet()
+        session.clearSelection()
         when {
             files.isEmpty() -> say("Folders can't be shared directly")
             files.any { PathNames.needsLocalCopy(it.path) } -> vm.fetchToCache(files, action)
@@ -153,34 +122,15 @@ fun SearchScreen(
     fun toClipboard(cut: Boolean) {
         val items = chosen.topmost()
         vm.clipPaths(items.map { it.path }, from = items.commonFolder() ?: root, cut = cut)
-        selected = emptySet()
+        session.clearSelection()
         say("${if (cut) "Ready to move" else "Copied"}. Open a folder to paste")
     }
 
-    BackHandler(enabled = selecting) { selected = emptySet() }
+    BackHandler(enabled = selecting) { session.clearSelection() }
     // The keyboard would cover the toolbar.
     LaunchedEffect(selecting) { if (selecting) focusManager.clearFocus() }
-    LaunchedEffect(Unit) {
-        context.app.tasks.finished.collect { task -> deletes.remove(task.id)?.invoke() }
-    }
-    LaunchedEffect(Unit) { focus.requestFocus() }
-    LaunchedEffect(text, categories, minSize) {
-        searchNo++
-        results.clear()
-        selected = emptySet()
-        if (text.isBlank() && categories.isEmpty() && minSize == null) return@LaunchedEffect
-        delay(250) // debounce typing
-        running = true
-        try {
-            // Items on the Hidden list (Tools › Hidden), and everything inside a hidden folder, stay out of results.
-            val hidden = context.app.settings.settings.first().hiddenPaths.toSet()
-            search.search(root, SearchQuery(text = text.trim(), categories = categories, minSize = minSize))
-                .filter { e -> hidden.isEmpty() || generateSequence(e.path) { it.parent }.none { it.toString() in hidden } }
-                .flowOn(Dispatchers.IO)
-                .collect { if (results.size < 2000) results.add(it) }
-        } finally {
-            running = false
-        }
+    LaunchedEffect(session) {
+        if (!session.focusRequested) { session.focusRequested = true; focus.requestFocus() }
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -189,16 +139,16 @@ fun SearchScreen(
             SelectionBar(
                 count = chosen.size,
                 bytes = chosen.filterNot { it.isDirectory }.sumOf { it.size },
-                onClose = { selected = emptySet() },
-                onSelectAll = { selected = results.mapTo(HashSet()) { it.path } },
-                onInvert = { selected = results.mapTo(HashSet()) { it.path } - selected },
+                onClose = { session.clearSelection() },
+                onSelectAll = session::selectAll,
+                onInvert = session::invertSelection,
             )
         } else Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.padding(16.dp).fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
                 TextField(
                     value = text,
-                    onValueChange = { text = it },
+                    onValueChange = session::changeText,
                     placeholder = { Text("Search in ${root.name} (use * and ?)") },
                     singleLine = true,
                     modifier = Modifier.weight(1f).focusRequester(focus),
@@ -207,15 +157,15 @@ fun SearchScreen(
                         focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
                     ),
                 )
-                if (text.isNotEmpty()) IconButton(onClick = { text = "" }) { Icon(Icons.Default.Close, "Clear") }
+                if (text.isNotEmpty()) IconButton(onClick = { session.changeText("") }) { Icon(Icons.Default.Close, "Clear") }
             }
         }
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             filters.forEach { (label, cat) ->
-                FilterChip(selected = cat in categories, onClick = { categories = if (cat in categories) categories - cat else categories + cat }, label = { Text(label) })
+                FilterChip(selected = cat in categories, onClick = { session.toggleCategory(cat) }, label = { Text(label) })
             }
             sizeFilters.forEach { (label, bytes) ->
-                FilterChip(selected = minSize == bytes, onClick = { minSize = if (minSize == bytes) null else bytes }, label = { Text(label) })
+                FilterChip(selected = minSize == bytes, onClick = { session.toggleMinSize(bytes) }, label = { Text(label) })
             }
         }
         Box(Modifier.fillMaxWidth().padding(top = 8.dp)) {
@@ -227,16 +177,16 @@ fun SearchScreen(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
         )
-        LazyColumn(contentPadding = PaddingValues(bottom = if (selecting) 128.dp else 48.dp)) {
+        LazyColumn(state = session.listState, contentPadding = PaddingValues(bottom = if (selecting) 128.dp else 48.dp)) {
             items(results, key = { it.path.toString() }) { e ->
                 SimpleEntryRow(
                     entry = e,
                     subtitle = "${context.entryMeta(e)} · ${e.path.parent?.path.orEmpty()}",
                     selected = e.path in selected,
-                    onLongClick = { toggle(e.path) },
+                    onLongClick = { session.toggle(e.path) },
                     onClick = {
                         when {
-                            selecting -> toggle(e.path)
+                            selecting -> session.toggle(e.path)
                             e.isDirectory -> onOpenFolder(e.path)
                             else -> onOpenFile(e)
                         }
@@ -264,15 +214,15 @@ fun SearchScreen(
             onTrash = { confirmDelete = chosen.any { it.path.scheme != VfsPath.SCHEME_FILE } },
             onDeleteForever = { confirmDelete = true },
             onRename = { renaming = single?.path },
-            onLabels = if (inArchive) null else ({ labelsFor = chosen.map { it.path }; selected = emptySet() }),
+            onLabels = if (inArchive) null else ({ labelsFor = chosen.map { it.path }; session.clearSelection() }),
             onProperties = { propertiesFor = chosen },
-            onBookmark = { single?.let { vm.toggleBookmark(it.path) }; selected = emptySet() },
+            onBookmark = { single?.let { vm.toggleBookmark(it.path) }; session.clearSelection() },
             onNewTab = { single?.let { onOpenInNewTab(it.path) } },
             onPinShortcut = {
                 single?.let { if (!Shortcuts.pinFolder(context, it.path, it.name)) say("Your launcher doesn't support shortcuts") }
-                selected = emptySet()
+                session.clearSelection()
             },
-            onOpenAs = if (inArchive) null else ({ single?.let { selected = emptySet(); onOpenAs(it) } }),
+            onOpenAs = if (inArchive) null else ({ single?.let { session.clearSelection(); onOpenAs(it) } }),
             onOpenLocation = single?.let { e -> { onReveal(e.path) } },
             // These write next to their source, and results come from many folders: they stay in the folder view.
             canExtract = false,
@@ -292,11 +242,7 @@ fun SearchScreen(
             onDismiss = { confirmDelete = null },
             onConfirm = {
                 confirmDelete = null
-                selected = emptySet()
-                val covered = results.filter { r -> items.any { i -> generateSequence(r.path) { it.parent }.any { it == i.path } } }
-                val from = searchNo
-                val id = vm.delete(items.map { it.path }, items, permanent, onUndo = { scope.launch { recheck(covered, from) } })
-                deletes[id] = { recheck(covered, from) }
+                session.delete(items) { onUndo -> vm.delete(items.map { it.path }, items, permanent, onUndo) }
             },
         )
     }
@@ -307,9 +253,9 @@ fun SearchScreen(
             onDismiss = { renaming = null },
             onConfirm = { name ->
                 renaming = null
-                selected = emptySet()
+                session.clearSelection()
                 vm.renameListed(path, name) { r ->
-                    r.onSuccess { show(results.toList().renamed(path, it)) }
+                    r.onSuccess { session.renamed(path, it) }
                         .onFailure { say("Rename failed: ${it.message}") }
                 }
             },
