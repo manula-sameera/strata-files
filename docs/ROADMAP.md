@@ -371,6 +371,8 @@ Viewer and player fixes (after v0.3.0):
 - [x] Recent: "Open file location" on each file opens its folder with the file selected and scrolled to
 - [x] Search: a folder button on each result opens its location; long press selects results for copy, move, share,
       delete, rename, labels, send to device and properties
+- [x] Back from a file opened in search returns to the results, with the query, selection and scroll position kept
+- [x] Settings › About: version, developer, source code, licence and the licences of every bundled library
 - [x] PDF: two-finger pinch zoom anchored at the fingers (the list used to take the gesture and scroll)
 - [x] Default apps apply only inside Strata, said so in Settings and the Open with sheet
 - [x] Document viewer (`core:office`): Word, Excel and PowerPoint (docx/xlsx/pptx) and OpenDocument files as text,

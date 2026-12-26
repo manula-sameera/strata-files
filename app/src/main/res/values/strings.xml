@@ -192,4 +192,18 @@
     <string name="update_bad_apk">The downloaded file is not a Strata Files update</string>
     <string name="update_not_newer">The download is not newer than this version</string>
     <string name="update_other_key">This update is signed with a different key</string>
+    <string name="about_header">About</string>
+    <string name="about_version">Version</string>
+    <string name="about_version_value">%1$s (build %2$d)</string>
+    <string name="about_developer">Developer</string>
+    <string name="about_developer_name">Manula Sameera</string>
+    <string name="about_source">Source code</string>
+    <string name="about_report">Report a problem</string>
+    <string name="about_report_body">Opens the issues page on GitHub</string>
+    <string name="about_licence">Licence</string>
+    <string name="about_licence_body">Free and open source under the MIT License</string>
+    <string name="about_licences">Open-source licences</string>
+    <string name="about_licences_body">Libraries Strata Files is built with</string>
+    <string name="about_website">Open website</string>
+    <string name="about_no_browser">No browser to open this page</string>
 </resources>

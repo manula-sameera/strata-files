@@ -4,6 +4,11 @@ An open file manager for Android written in Kotlin and Jetpack Compose, with a M
 Its feature set is modelled on a well-known Android file explorer (see [docs/FEATURE_INVENTORY.md](docs/FEATURE_INVENTORY.md))
 but everything here is written from scratch. Every feature is free: no ads, accounts, telemetry or paywall.
 
+## Download
+
+Get the latest APK from [Releases](https://github.com/manula-sameera/strata-files/releases/latest). Android 8.0 or
+newer. The app can check for new releases itself (Settings › Updates).
+
 ## Features (milestone M1)
 
 - **Browse:** tabs, drawer with storage volumes (internal, SD card, USB OTG), standard folders and bookmarks,
@@ -49,8 +54,6 @@ but everything here is written from scratch. Every feature is free: no ads, acco
 - **Hidden list** to keep chosen files and folders out of listings, and **gestures**: draw a shape to open a
   folder or tool.
 
-Next milestones (cloud, cast, transfer) are in [docs/ROADMAP.md](docs/ROADMAP.md).
-
 ## Features (milestone M4: cloud, cast, transfer, media)
 
 - **Cloud drives:** Google Drive, OneDrive, Dropbox and Box, browsed like any folder. Sign-in in the browser; the
@@ -60,6 +63,8 @@ Next milestones (cloud, cast, transfer) are in [docs/ROADMAP.md](docs/ROADMAP.md
   the same pairing code.
 - **Edit video:** trim, rotate, change speed or remove sound, saved as a copy.
 - **Downloads:** paste a link; pause, resume and retry.
+
+Later milestones and known gaps are in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Build
 
@@ -120,4 +125,5 @@ installed and the tests run as root, and is skipped otherwise.
 
 ## License
 
-MIT, see [LICENSE](LICENSE). Third-party libraries keep their own licences.
+MIT, see [LICENSE](LICENSE). Third-party libraries keep their own licences, listed in
+the app under Settings › About › Open-source licences.
