@@ -1,5 +1,7 @@
 package dev.strata.files.ui.apps
 
+import dev.strata.files.R
+import androidx.compose.ui.res.stringResource
 import android.content.Context
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
@@ -138,7 +140,7 @@ private fun androidVersion(sdk: Int): String = when (sdk) {
 /** APK details before installing (design canvas: "APK details"). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ApkInspectorScreen(entry: VfsEntry, onBack: () -> Unit) {
+fun ApkInspectorScreen(entry: VfsEntry, onBack: () -> Unit, onOpenAsArchive: () -> Unit) {
     val context = LocalContext.current
     val info by produceState<Result<ApkInfo?>?>(null, entry.path) {
         value = withContext(Dispatchers.IO) { runCatching { ApkReader.read(context, File(entry.path.path)) } }
@@ -160,9 +162,12 @@ fun ApkInspectorScreen(entry: VfsEntry, onBack: () -> Unit) {
             )
         },
         bottomBar = {
-            Row(Modifier.fillMaxWidth().padding(16.dp, 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { FileOpener.share(context, listOf(entry.path)) }, modifier = Modifier.weight(1f)) { Text("Share") }
-                Button(onClick = { FileOpener.open(context, entry.path) }, modifier = Modifier.weight(1f)) { Text("Install") }
+            Column(Modifier.fillMaxWidth().padding(16.dp, 12.dp)) {
+                OutlinedButton(onClick = onOpenAsArchive, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.open_as_archive)) }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { FileOpener.share(context, listOf(entry.path)) }, modifier = Modifier.weight(1f)) { Text("Share") }
+                    Button(onClick = { FileOpener.open(context, entry.path) }, modifier = Modifier.weight(1f)) { Text("Install") }
+                }
             }
         },
     ) { padding ->

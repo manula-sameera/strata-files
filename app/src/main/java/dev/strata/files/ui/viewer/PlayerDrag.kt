@@ -13,6 +13,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.media3.common.C
 import androidx.media3.common.Player
 import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -25,6 +26,8 @@ internal sealed interface DragPreview {
     /** [fraction] is 0..1. */
     data class Brightness(val fraction: Float) : DragPreview
     data class Volume(val fraction: Float) : DragPreview
+    /** Pinch zoom; 1 is none. */
+    data class Zoom(val factor: Float) : DragPreview
 }
 
 /**
@@ -43,13 +46,15 @@ internal fun dragLevel(level: Float, dy: Float, range: Float): Float = (level - 
 /**
  * One-finger drags across the picture: seek, brightness or volume, whichever [dragKind] says, until the finger
  * lifts. Seeking covers two minutes (or the whole video when shorter) over the full width and happens on release;
- * brightness and volume follow the finger. Taps are left to the player view, so the controls still toggle.
+ * brightness and volume follow the finger. A second finger landing before the drag has a direction makes it a pinch,
+ * which zooms and moves the picture until every finger lifts. Taps are left to the player view, so the controls still toggle.
  */
 internal class PlayerDrag(
     private val player: Player,
     private val slop: Int,
     private val brightness: WindowBrightness?,
     private val volume: MediaVolume,
+    private val picture: VideoPicture,
     private val onPreview: (DragPreview?) -> Unit,
 ) {
     private var pointer = 0
@@ -63,8 +68,23 @@ internal class PlayerDrag(
     private var seekTarget = 0L
     private var level = 0f
 
+    /** Two fingers are (or were, until all lift) on the picture. */
+    private var pinching = false
+    /** The fingers moved enough to mean it; a two-finger tap changes nothing. */
+    private var pinchStarted = false
+    private var pinchX = 0f
+    private var pinchY = 0f
+    private var pinchSpan = 0f
+
     /** True when the event belongs to a drag and must not reach the player view. */
     fun onTouch(v: View, e: MotionEvent): Boolean {
+        if (e.actionMasked == MotionEvent.ACTION_DOWN) pinching = false
+        if (e.actionMasked == MotionEvent.ACTION_POINTER_DOWN && kind == null && !pinching) {
+            pinching = true
+            pinchStarted = false
+            release(v)
+        }
+        if (pinching) { onPinch(e); return true }
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 pointer = e.getPointerId(0)
@@ -101,10 +121,7 @@ internal class PlayerDrag(
     }
 
     private fun begin(v: View, y: Float) {
-        // The view saw the finger land; it won't see it lift, so drop its pressed state and long-press timer.
-        v.cancelLongPress()
-        v.isPressed = false
-        v.parent?.requestDisallowInterceptTouchEvent(true)
+        release(v)
         lastY = y
         when (kind) {
             DragKind.Seek -> { seekStart = player.currentPosition; seekTarget = seekStart }
@@ -112,6 +129,57 @@ internal class PlayerDrag(
             DragKind.Volume -> level = volume.current()
             null -> Unit
         }
+    }
+
+    /** The view saw the finger land; it won't see it lift, so drop its pressed state and long-press timer. */
+    private fun release(v: View) {
+        v.cancelLongPress()
+        v.isPressed = false
+        v.parent?.requestDisallowInterceptTouchEvent(true)
+    }
+
+    private fun onPinch(e: MotionEvent) {
+        when (e.actionMasked) {
+            MotionEvent.ACTION_POINTER_DOWN -> measure(e, skip = -1)
+            // Measured from the fingers that stay, so the picture doesn't jump when one of three lifts.
+            MotionEvent.ACTION_POINTER_UP -> measure(e, skip = e.actionIndex)
+            MotionEvent.ACTION_MOVE -> {
+                if (e.pointerCount < 2) return
+                val x = pinchX
+                val y = pinchY
+                val span = pinchSpan
+                if (!pinchStarted) {
+                    val (nx, ny, nspan) = fingers(e, skip = -1)
+                    if (hypot(nx - x, ny - y) < slop && abs(nspan - span) < slop) return
+                    pinchStarted = true
+                    measure(e, skip = -1)
+                    return
+                }
+                measure(e, skip = -1)
+                val ratio = if (span > 0f && pinchSpan > 0f) pinchSpan / span else 1f
+                picture.zoomBy(ratio, x, y, pinchX - x, pinchY - y)
+                onPreview(DragPreview.Zoom(picture.zoom))
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (pinchStarted) picture.settle()
+                onPreview(null)
+            }
+        }
+    }
+
+    private fun measure(e: MotionEvent, skip: Int) {
+        val (x, y, span) = fingers(e, skip)
+        pinchX = x
+        pinchY = y
+        pinchSpan = span
+    }
+
+    /** Middle of the first two fingers and the distance between them, leaving out the one at index [skip]. */
+    private fun fingers(e: MotionEvent, skip: Int): Triple<Float, Float, Float> {
+        val left = (0 until e.pointerCount).filter { it != skip }
+        val a = left.first()
+        val b = left.getOrElse(1) { a }
+        return Triple((e.getX(a) + e.getX(b)) / 2, (e.getY(a) + e.getY(b)) / 2, hypot(e.getX(a) - e.getX(b), e.getY(a) - e.getY(b)))
     }
 
     private fun follow(v: View, x: Float, y: Float) {

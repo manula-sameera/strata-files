@@ -1,0 +1,5 @@
+OkHttp includes the Public Suffix List, https://publicsuffix.org, maintained by Mozilla and its contributors.
+The list is available under the Mozilla Public License 2.0.
+
+Source of the list: https://publicsuffix.org/list/public_suffix_list.dat
+Text of the licence: https://mozilla.org/MPL/2.0/

@@ -27,6 +27,7 @@ import androidx.compose.material.icons.automirrored.filled.TextSnippet
 import androidx.compose.material.icons.filled.Audiotrack
 import androidx.compose.material.icons.filled.DataObject
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.FolderZip
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Movie
@@ -73,6 +74,7 @@ enum class OpenKind(val label: Int, val mime: String, val icon: ImageVector, val
     IMAGE(R.string.open_kind_image, "image/*", Icons.Default.Image, listOf(BuiltInViewer.IMAGE_VIEWER)),
     PDF(R.string.open_kind_pdf, "application/pdf", Icons.Default.PictureAsPdf, listOf(BuiltInViewer.PDF_VIEWER)),
     DOCUMENT(R.string.open_kind_document, "*/*", Icons.Default.Description, listOf(BuiltInViewer.DOCUMENT_VIEWER)),
+    ARCHIVE(R.string.open_kind_archive, "application/zip", Icons.Default.FolderZip, listOf(BuiltInViewer.ARCHIVE_VIEWER)),
     OTHER(R.string.open_kind_other, "*/*", Icons.AutoMirrored.Filled.InsertDriveFile, listOf(BuiltInViewer.HEX_VIEWER));
 
     /** Viewers offered on a plain tap: the hex viewer only makes sense when asked for through "Open as…". */
@@ -90,6 +92,7 @@ enum class OpenKind(val label: Int, val mime: String, val icon: ImageVector, val
             FileCategory.TEXT, FileCategory.CODE -> TEXT
             FileCategory.PDF -> PDF
             FileCategory.DOCUMENT -> DOCUMENT
+            FileCategory.ARCHIVE -> ARCHIVE
             else -> OTHER
         }
     }
@@ -104,6 +107,7 @@ enum class BuiltInViewer(val label: Int, val icon: ImageVector, val openAs: Open
     HEX_VIEWER(R.string.builtin_hex_viewer, Icons.Default.DataObject, OpenAs.HEX),
     PDF_VIEWER(R.string.builtin_pdf_viewer, Icons.Default.PictureAsPdf, OpenAs.PDF),
     DOCUMENT_VIEWER(R.string.builtin_document_viewer, Icons.Default.Description, OpenAs.DOCUMENT),
+    ARCHIVE_VIEWER(R.string.builtin_archive_viewer, Icons.Default.FolderZip, OpenAs.ARCHIVE),
 }
 
 /** Another installed app that can view a file. [id] is what "always use" stores. */

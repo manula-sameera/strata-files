@@ -113,7 +113,9 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
                 added = if (tabs.size > s.tabs.size) nextTabId else null
                 s.copy(tabs = tabs, activeId = active, selection = emptySet())
             }
-            added?.let { nextTabId++; load(it, dir) }
+            // A tab already on [dir] is listed again: the file to reveal may be newer than its listing.
+            if (added != null) nextTabId++
+            load(_state.value.activeId, dir)
             rememberRecent(dir)
             return
         }
@@ -139,7 +141,16 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
         val dir = file.parent ?: return
         pendingReveal = file
         open(dir)
+        // A tab that already shows the folder draws its list at once, so the position has to be there before the reload.
+        _state.value.tab.takeIf { it.dir == dir }?.let { scrollTo(file, it) }
         _state.update { it.copy(selection = setOf(file)) }
+    }
+
+    /** Remembers a scroll position for [tab] that shows [file], when its listing holds it. */
+    private fun scrollTo(file: VfsPath, tab: Tab) {
+        val index = _state.value.visibleOf(tab).indexOfFirst { it.path == file }
+        // A couple of rows above it, so the file does not sit under the path bar.
+        if (index >= 0) scrollMemory.put(tab.id, tab.dir, (index - 2).coerceAtLeast(0) to 0)
     }
 
     fun openInNewTab(dir: VfsPath) {
@@ -275,14 +286,9 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
             val result = withContext(Dispatchers.IO) { runCatching { c.vfs.list(dir) } }
             pendingReveal?.takeIf { it.parent == dir }?.let { target ->
                 pendingReveal = null
-                val s = _state.value
-                val tab = s.tabs.firstOrNull { it.id == tabId && it.dir == dir }
+                val tab = _state.value.tabs.firstOrNull { it.id == tabId && it.dir == dir }
                 val entries = result.getOrNull()
-                if (tab != null && entries != null) {
-                    val index = s.visibleOf(tab.copy(entries = entries)).indexOfFirst { it.path == target }
-                    // A couple of rows above it, so the file does not sit under the path bar.
-                    if (index >= 0) scrollMemory.put(tabId, dir, (index - 2).coerceAtLeast(0) to 0)
-                }
+                if (tab != null && entries != null) scrollTo(target, tab.copy(entries = entries))
             }
             _state.update { s ->
                 s.copy(
@@ -433,7 +439,7 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
-                    val dir = File(getApplication<Application>().cacheDir, "archive-preview").apply { deleteRecursively(); mkdirs() }
+                    val dir = cacheFolder("archive-preview")
                     val out = File(dir, entry.name)
                     c.vfs.provider(entry.path).openInput(entry.path).use { i -> out.outputStream().use { o -> i.copyTo(o) } }
                     VfsPath.local(out.absolutePath)
@@ -441,6 +447,16 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
             }
             result.onSuccess(onReady).onFailure { e -> toast("Can't open: ${e.message}") }
         }
+    }
+
+    /**
+     * A new folder under [name] in the cache for copies that viewers open. Each request gets its own, so names never
+     * clash and an archive opened from inside another stays while its files are looked at. Ones older than 6 hours go.
+     */
+    private fun cacheFolder(name: String): File {
+        val root = File(getApplication<Application>().cacheDir, name)
+        root.listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > 6 * 3600_000L }?.forEach { it.deleteRecursively() }
+        return File(root, System.nanoTime().toString()).apply { mkdirs() }
     }
 
     // ---- network files ----
@@ -452,15 +468,21 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
     fun fetchToCache(entries: List<VfsEntry>, onReady: (List<VfsPath>) -> Unit) {
         val files = entries.filterNot { it.isDirectory }
         if (files.isEmpty()) { toast("Folders can't be opened this way"); return }
-        val root = File(getApplication<Application>().cacheDir, "remote-open")
         val title = if (files.size == 1) "Downloading ${files[0].name}" else "Downloading ${files.size} files"
         c.tasks.start(TaskKind.COPY, title) { ctx ->
-            // Old snapshots go; each request gets its own folder so names never clash.
-            root.listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > 6 * 3600_000L }?.forEach { it.deleteRecursively() }
-            val target = File(root, System.nanoTime().toString()).apply { mkdirs() }
-            val result = c.operations.copy(files.map { it.path }, VfsPath.local(target.absolutePath), move = false, ConflictResolver.ALWAYS_REPLACE, ctx::progress)
+            val target = cacheFolder("remote-open")
+            // Search results can hold same-named files from different folders: the second one goes to its own subfolder.
+            val seen = HashMap<String, Int>()
+            val dirs = files.map { f ->
+                val n = seen.merge(f.name.lowercase(), 1, Int::plus)!!
+                if (n == 1) target else File(target, "$n").apply { mkdirs() }
+            }
+            val results = files.indices.groupBy { dirs[it] }.map { (dir, group) ->
+                c.operations.copy(group.map { files[it].path }, VfsPath.local(dir.absolutePath), move = false, ConflictResolver.ALWAYS_REPLACE, ctx::progress)
+            }
+            val result = OperationResult(results.sumOf { it.processed }, results.sumOf { it.skipped }, results.flatMap { it.failures })
             if (result.failures.isEmpty()) {
-                val local = files.map { VfsPath.local(File(target, it.name).absolutePath) }
+                val local = files.indices.map { VfsPath.local(File(dirs[it], files[it].name).absolutePath) }
                 withContext(Dispatchers.Main) { onReady(local) }
             }
             result
@@ -478,10 +500,13 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
     }
 
     /** Puts [paths] (listed in [from]) on the clipboard as a cut clip, for screens that select outside the explorer. */
-    fun cutPaths(paths: List<VfsPath>, from: VfsPath) {
+    fun cutPaths(paths: List<VfsPath>, from: VfsPath) = clipPaths(paths, from, cut = true)
+
+    /** Puts [paths] on the clipboard, to copy or ([cut]) to move. */
+    fun clipPaths(paths: List<VfsPath>, from: VfsPath, cut: Boolean) {
         if (paths.isEmpty()) return
         val id = nextClipId++
-        _state.update { it.copy(clips = it.clips.adding(Clip(id, paths, cut = true, from = from))) }
+        _state.update { it.copy(clips = it.clips.adding(Clip(id, paths, cut, from))) }
     }
 
     fun removeClip(id: Long) = _state.update { it.copy(clips = it.clips.afterPaste(setOf(id))) }
@@ -515,10 +540,16 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
         val targets = _state.value.selection.toList()
         val entries = _state.value.selectedEntries
         clearSelection()
+        delete(targets, entries, permanent)
+    }
+
+    /** Deletes [targets] ([entries] are their listed items) and returns the task's id. [onUndo] runs after an undo. */
+    fun delete(targets: List<VfsPath>, entries: List<VfsEntry>, permanent: Boolean, onUndo: () -> Unit = {}): Long {
         // Network locations have no recycle bin: deleting there is always permanent (the dialog says so).
         val useTrash = !permanent && _state.value.settings.useTrash && targets.none { PathNames.needsLocalCopy(it) }
-        val id = c.startDelete(targets, useTrash, onUndo = ::refreshAll)
+        val id = c.startDelete(targets, useTrash, onUndo = { refreshAll(); onUndo() })
         c.analysis.track(id, entries, hide = false)
+        return id
     }
 
     /** Root explorer: remounts the partition holding the current folder (e.g. /system) read-write or read-only. */
@@ -588,6 +619,15 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun rename(path: VfsPath, newName: String) = quick("Rename") { c.labels.moved(path, c.vfs.provider(path).rename(path, newName)) }
+
+    /** Renames an item listed outside the explorer (search); [onDone] gets its new path or the error. */
+    fun renameListed(path: VfsPath, newName: String, onDone: (Result<VfsPath>) -> Unit) {
+        viewModelScope.launch {
+            val r = withContext(Dispatchers.IO) { runCatching { c.vfs.provider(path).rename(path, newName).also { c.labels.moved(path, it) } } }
+            refreshAll()
+            onDone(r)
+        }
+    }
 
     private fun quick(label: String, block: suspend () -> Unit) {
         viewModelScope.launch {

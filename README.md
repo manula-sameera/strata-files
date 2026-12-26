@@ -1,8 +1,12 @@
 # Strata Files
 
 An open file manager for Android written in Kotlin and Jetpack Compose, with a Material You interface.
-Its feature set is modelled on a well-known Android file explorer (see [docs/FEATURE_INVENTORY.md](docs/FEATURE_INVENTORY.md))
-but everything here is written from scratch. Every feature is free: no ads, accounts, telemetry or paywall.
+Its feature set is modelled on a well-known Android file explorer, but everything here is written from scratch. Every feature is free: no ads, accounts, telemetry or paywall.
+
+## Download
+
+Get the latest APK from [Releases](https://github.com/manula-sameera/strata-files/releases/latest). Android 8.0 or
+newer. The app can check for new releases itself (Settings › Updates).
 
 ## Features (milestone M1)
 
@@ -12,12 +16,13 @@ but everything here is written from scratch. Every feature is free: no ads, acco
 - **File operations:** copy, move, rename, delete, new file/folder, multi-select. Long operations run in a
   foreground service with a progress notification; name conflicts offer replace, keep both or skip.
 - **Recycle bin** per volume, with restore, purge and undo.
-- **Search** by name (substring or `*`/`?` glob), type and size.
+- **Search** by name (substring or `*`/`?` glob), type and size; open a result's location, or select results to
+  copy, move, share or delete them.
 - **Properties:** sizes, item counts, access, MD5 / SHA-1 / SHA-256.
 - **Archives:** open zip, 7z, RAR (1.5 to 4), tar, tar.gz/.bz2/.xz as folders; extract all or selected items,
   with password prompts; create zip (optional AES-256), 7z and tar archives.
 - **Viewers:** images (zoom, swipe, set as wallpaper), video (drag to seek or change brightness and
-  volume), music with background playback, text editor, hex viewer.
+  volume, pinch to zoom, fit / crop / stretch / 100%), music with background playback, text editor, hex viewer.
 - **System integration:** file picker for other apps, "Save to Strata Files" share target (the folders you last
   saved to also appear in the share sheet's top row), open files from other apps, home-screen shortcuts to folders.
 
@@ -48,8 +53,6 @@ but everything here is written from scratch. Every feature is free: no ads, acco
 - **Hidden list** to keep chosen files and folders out of listings, and **gestures**: draw a shape to open a
   folder or tool.
 
-Next milestones (cloud, cast, transfer) are in [docs/ROADMAP.md](docs/ROADMAP.md).
-
 ## Features (milestone M4: cloud, cast, transfer, media)
 
 - **Cloud drives:** Google Drive, OneDrive, Dropbox and Box, browsed like any folder. Sign-in in the browser; the
@@ -59,6 +62,8 @@ Next milestones (cloud, cast, transfer) are in [docs/ROADMAP.md](docs/ROADMAP.md
   the same pairing code.
 - **Edit video:** trim, rotate, change speed or remove sound, saved as a copy.
 - **Downloads:** paste a link; pause, resume and retry.
+
+Later milestones and known gaps are in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Build
 
@@ -105,7 +110,7 @@ adb shell appops set dev.strata.files MANAGE_EXTERNAL_STORAGE allow
 | `net/transfer` | Encrypted phone-to-phone transfer protocol with pairing codes. |
 | `net/download` | Resumable HTTP(S) downloads into any folder. |
 | `app` | Android app: Compose UI, background task service, media playback, system integration. |
-| `docs/` | Architecture, roadmap, feature inventory, clean-room and security rules. |
+| `docs/` | Architecture, roadmap, clean-room and security rules. |
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the pieces fit together and how to add a storage backend.
 
@@ -119,4 +124,5 @@ installed and the tests run as root, and is skipped otherwise.
 
 ## License
 
-MIT, see [LICENSE](LICENSE). Third-party libraries keep their own licences.
+MIT, see [LICENSE](LICENSE). Third-party libraries keep their own licences, listed in
+the app under Settings › About › Open-source licences.

@@ -18,7 +18,8 @@ Kotlin + Jetpack Compose Android file manager. Read `docs/ARCHITECTURE.md` first
   Compose BOM require 37.1.
 - AGP 9 compiles Kotlin itself: do not apply `org.jetbrains.kotlin.android` in `app`.
   JVM modules apply `kotlin.jvm` and target Java 17 bytecode (no toolchain: build on any JDK 17+).
-- Dependency versions live only in `gradle/libs.versions.toml`.
+- Dependency versions live only in `gradle/libs.versions.toml`. Credit a new library in `ui/about/OpenSource.kt`
+  (Settings › About; `OpenSourceTest` fails otherwise).
 - Cloud OAuth client ids come from Gradle properties `strata.oauth.*` (docs/CLOUD.md); never commit them. JitPack is allowed only for libsu, through
   `exclusiveContent` in `settings.gradle.kts`.
 

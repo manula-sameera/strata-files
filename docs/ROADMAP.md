@@ -1,6 +1,6 @@
 # Strata Files roadmap
 
-Clean-room Kotlin/Compose file manager covering the feature set in [FEATURE_INVENTORY.md](FEATURE_INVENTORY.md).
+Clean-room Kotlin/Compose file manager covering the feature set of a full-size Android file explorer.
 Every feature is free: no ads, accounts, telemetry or paywall.
 
 ## Architecture
@@ -369,6 +369,12 @@ Viewer and player fixes (after v0.3.0):
 - [x] Video player: drag up or down for brightness (left half, this player only) and media volume (right half)
 - [x] Songs and videos inside archives stream with the archive's other songs or videos, so next / previous work
 - [x] Recent: "Open file location" on each file opens its folder with the file selected and scrolled to
+- [x] Search: a folder button on each result opens its location; long press selects results for copy, move, share,
+      delete, rename, labels, send to device and properties
+- [x] Back from a file opened in search returns to the results, with the query, selection and scroll position kept
+- [x] Settings › About: version, developer, source code, licence and the licences of every bundled library
+- [x] Video player: picture size button (fit, cropped, stretched, 100%) and two-finger zoom and pan
+- [x] Archive viewer in Open with (Recent, Search, Home) and Open as…; .apk files open as archives, from APK details too
 - [x] PDF: two-finger pinch zoom anchored at the fingers (the list used to take the gesture and scroll)
 - [x] Default apps apply only inside Strata, said so in Settings and the Open with sheet
 - [x] Document viewer (`core:office`): Word, Excel and PowerPoint (docx/xlsx/pptx) and OpenDocument files as text,

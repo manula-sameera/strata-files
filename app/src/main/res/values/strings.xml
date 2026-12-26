@@ -133,6 +133,7 @@
     <string name="open_kind_image">Image</string>
     <string name="open_kind_pdf">PDF</string>
     <string name="open_kind_document">Office document</string>
+    <string name="open_kind_archive">Archive</string>
     <string name="open_kind_other">Other</string>
     <string name="builtin_text_editor">Text editor</string>
     <string name="builtin_music_player">Music player</string>
@@ -141,6 +142,8 @@
     <string name="builtin_hex_viewer">Hex viewer</string>
     <string name="builtin_pdf_viewer">PDF viewer</string>
     <string name="builtin_document_viewer">Document viewer</string>
+    <string name="builtin_archive_viewer">Archive viewer</string>
+    <string name="open_as_archive">Open as archive</string>
     <string name="builtin_subtitle">Built into Strata</string>
     <string name="open_no_apps">No other app on this phone opens this type.</string>
     <string name="open_always">Always use this for %1$s files in Strata</string>
@@ -192,4 +195,24 @@
     <string name="update_bad_apk">The downloaded file is not a Strata Files update</string>
     <string name="update_not_newer">The download is not newer than this version</string>
     <string name="update_other_key">This update is signed with a different key</string>
+    <string name="about_header">About</string>
+    <string name="about_version">Version</string>
+    <string name="about_version_value">%1$s (build %2$d)</string>
+    <string name="about_developer">Developer</string>
+    <string name="about_developer_name">Manula Sameera</string>
+    <string name="about_source">Source code</string>
+    <string name="about_report">Report a problem</string>
+    <string name="about_report_body">Opens the issues page on GitHub</string>
+    <string name="about_licence">Licence</string>
+    <string name="about_licence_body">Free and open source under the MIT License</string>
+    <string name="about_licences">Open-source licences</string>
+    <string name="about_licences_body">Libraries Strata Files is built with</string>
+    <string name="about_website">Open website</string>
+    <string name="about_no_browser">No browser to open this page</string>
+    <string name="video_size">Picture size: %1$s</string>
+    <string name="video_size_fit">Fit to screen</string>
+    <string name="video_size_crop">Cropped</string>
+    <string name="video_size_stretch">Stretched</string>
+    <string name="video_size_original">100%</string>
+    <string name="video_zoom">Zoom %1$d%%</string>
 </resources>

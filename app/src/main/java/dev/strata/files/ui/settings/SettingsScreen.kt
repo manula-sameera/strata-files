@@ -4,6 +4,7 @@ import dev.strata.files.R
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -35,7 +36,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -46,6 +50,9 @@ import dev.strata.files.app
 import dev.strata.files.root.RootAccess
 import dev.strata.files.data.AppSettings
 import dev.strata.files.data.ThemeMode
+import dev.strata.files.ui.about.AboutSettings
+import dev.strata.files.ui.about.LicenceTextScreen
+import dev.strata.files.ui.about.LicencesScreen
 import dev.strata.files.ui.theme.AccentColors
 import kotlinx.coroutines.launch
 
@@ -57,6 +64,15 @@ fun SettingsScreen(onBack: () -> Unit, onAppLock: () -> Unit = {}) {
     val s by repo.settings.collectAsStateWithLifecycle(AppSettings())
     val scope = rememberCoroutineScope()
     fun set(f: (AppSettings) -> AppSettings) = scope.launch { repo.update(f) }
+    // Kept here so Settings is where it was after a licence page closes.
+    val scroll = rememberScrollState()
+    var page by remember { mutableStateOf<AboutPage?>(null) }
+    BackHandler(enabled = page != null) { page = null }
+    when (page) {
+        AboutPage.LICENCE -> { LicenceTextScreen(stringResource(R.string.app_name), listOf(R.raw.licence_strata), url = null, onBack = { page = null }); return }
+        AboutPage.LIBRARIES -> { LicencesScreen(onBack = { page = null }); return }
+        null -> Unit
+    }
 
     Scaffold(
         topBar = {
@@ -66,7 +82,7 @@ fun SettingsScreen(onBack: () -> Unit, onAppLock: () -> Unit = {}) {
             )
         },
     ) { padding ->
-        Column(Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState())) {
+        Column(Modifier.padding(padding).fillMaxSize().verticalScroll(scroll)) {
             Header("Appearance")
             Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                 Text("Theme", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(bottom = 8.dp))
@@ -146,9 +162,15 @@ fun SettingsScreen(onBack: () -> Unit, onAppLock: () -> Unit = {}) {
                     }
                 }
             }
+
+            Header(stringResource(R.string.about_header))
+            AboutSettings(onLicence = { page = AboutPage.LICENCE }, onLicences = { page = AboutPage.LIBRARIES })
         }
     }
 }
+
+/** Pages opened from the About rows. */
+private enum class AboutPage { LICENCE, LIBRARIES }
 
 @Composable
 private fun Header(text: String) {

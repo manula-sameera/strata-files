@@ -62,6 +62,7 @@ import dev.strata.files.ui.server.FtpServerScreen
 import dev.strata.files.ui.server.HttpShareScreen
 import dev.strata.files.ui.recent.RecentScreen
 import dev.strata.files.ui.search.SearchScreen
+import dev.strata.files.ui.search.SearchSession
 import dev.strata.files.ui.settings.SettingsScreen
 import dev.strata.files.ui.tasks.TasksSheet
 import dev.strata.files.ui.tools.ToolsScreen
@@ -110,7 +111,7 @@ sealed interface LaunchRequest {
 }
 
 /** How to open a file: DEFAULT asks (or uses the remembered choice); the others pick a built-in viewer. */
-enum class OpenAs { DEFAULT, TEXT, HEX, IMAGE, VIDEO, AUDIO, PDF, DOCUMENT }
+enum class OpenAs { DEFAULT, TEXT, HEX, IMAGE, VIDEO, AUDIO, PDF, DOCUMENT, ARCHIVE }
 
 /** A file waiting for the user to pick a viewer or app in the Open with sheet. */
 private data class OpenRequest(
@@ -123,7 +124,7 @@ private data class OpenRequest(
 
 /** Full-screen pages stacked over the tabs. */
 private sealed interface Overlay {
-    data class Search(val root: VfsPath, val categories: Set<FileCategory> = emptySet()) : Overlay
+    data class Search(val session: SearchSession) : Overlay
     data object Trash : Overlay
     data object Settings : Overlay
     data object AppLock : Overlay
@@ -200,6 +201,23 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val primary = VfsPath.local(StorageAccess.primaryStoragePath())
+
+    /** The search a viewer was opened from: it stays open underneath, and Back returns to it. */
+    var searchBelow by remember { mutableStateOf<Overlay.Search?>(null) }
+    LaunchedEffect(overlay) {
+        val now = overlay
+        if (now == null || now is Overlay.Search) {
+            searchBelow?.takeIf { it != now }?.session?.close()
+            searchBelow = now as? Overlay.Search
+        }
+    }
+
+    /** Leaves the current overlay: to the search below it, else to the tabs. */
+    fun back() { overlay = if (overlay is Overlay.Search) null else searchBelow }
+
+    fun openSearch(root: VfsPath, categories: Set<FileCategory> = emptySet()) {
+        overlay = Overlay.Search(SearchSession(root, categories, context.app, scope))
+    }
 
     // A conflict needs an answer: bring the Tasks sheet up.
     LaunchedEffect(conflict) { if (conflict != null) showTasks = true }
@@ -298,6 +316,8 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
             OpenAs.HEX -> Overlay.Hex(e.path)
             OpenAs.PDF -> Overlay.Pdf(e.path, e.name)
             OpenAs.DOCUMENT -> Overlay.Document(e.path, e.name)
+            // Browsed like a folder, in a folder tab.
+            OpenAs.ARCHIVE -> { explorer.openArchive(e.path); null }
             OpenAs.IMAGE -> siblings(FileCategory.IMAGE).let { (l, i) -> Overlay.Images(l, i) }
             OpenAs.VIDEO -> siblings(FileCategory.VIDEO).let { (l, i) -> Overlay.Video(l, i) }
             OpenAs.AUDIO -> siblings(FileCategory.AUDIO).let { (l, i) -> Overlay.Audio(l.map(AudioTrack::of), i) }
@@ -308,9 +328,9 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
                 FileCategory.TEXT, FileCategory.CODE -> Overlay.Editor(e.path, readOnly = snapshot)
                 FileCategory.PDF -> Overlay.Pdf(e.path, e.name)
                 // A single APK shows its details first; Install there hands it to the system installer.
-                FileCategory.APK -> if (e.name.endsWith(".apk", ignoreCase = true)) Overlay.Apk(e) else { FileOpener.open(context, e.path, chooser = true); null }
+                FileCategory.APK -> if (e.name.endsWith(".apk", ignoreCase = true)) Overlay.Apk(e) else { FileOpener.open(context, e.path, chooser = true); overlay }
                 // The system chooser, not the resolver: its "Always" would change the phone's own default app.
-                else -> { FileOpener.open(context, e.path, chooser = true); null }
+                else -> { FileOpener.open(context, e.path, chooser = true); overlay }
             }
         }
     }
@@ -324,7 +344,7 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
                     GestureTool.RECENT -> explorer.openTab(TabKind.RECENT)
                     GestureTool.NETWORK -> explorer.openTab(TabKind.NETWORK)
                     GestureTool.TOOLS -> explorer.openTab(TabKind.TOOLS)
-                    GestureTool.SEARCH -> overlay = Overlay.Search(explorerState.tab.dir)
+                    GestureTool.SEARCH -> openSearch(explorerState.tab.dir)
                     GestureTool.RECYCLE_BIN -> overlay = Overlay.Trash
                     GestureTool.APPS -> overlay = Overlay.Apps
                     GestureTool.ANALYZER -> analyze(primary)
@@ -366,7 +386,7 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
         onRequestHandled()
     }
 
-    BackHandler(enabled = overlay != null) { overlay = null }
+    BackHandler(enabled = overlay != null) { back() }
 
     ModalNavigationDrawer(
         drawerState = drawer,
@@ -385,8 +405,18 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
         },
     ) {
         when (val o = overlay) {
-            is Overlay.Search -> SearchScreen(o.root, initialCategories = o.categories, onBack = { overlay = null }, onOpenFolder = ::browse, onOpenFile = { openFile(it) })
-            is Overlay.Images -> ImageViewer(o.items, o.index, onBack = { overlay = null }, onEdit = { img ->
+            is Overlay.Search -> SearchScreen(
+                session = o.session,
+                vm = explorer,
+                onBack = ::back,
+                onOpenFolder = ::browse,
+                onOpenFile = { openFile(it) },
+                onReveal = { overlay = null; explorer.reveal(it) },
+                onOpenInNewTab = { overlay = null; explorer.openInNewTab(it) },
+                onOpenAs = { openAsFor = it },
+                onSendToDevice = { overlay = Overlay.Transfer(it) },
+            )
+            is Overlay.Images -> ImageViewer(o.items, o.index, onBack = ::back, onEdit = { img ->
                 // A downloaded copy of a network image lives in the cache: an edit saved next to it would be lost.
                 if (img.path.scheme != VfsPath.SCHEME_FILE || img.path.path.startsWith(context.cacheDir.path)) {
                     explorer.toast("Copy the image to this phone to edit it")
@@ -395,33 +425,33 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
                 }
             })
             is Overlay.ImageEdit -> ImageEditScreen(o.image, onBack = { overlay = o.back })
-            is Overlay.Video -> VideoPlayer(o.items, o.index, onBack = { overlay = null }, onCast = { castRequest = CastRequest(it) }, onEdit = { if (it.path.scheme == VfsPath.SCHEME_FILE) overlay = Overlay.VideoEdit(it) else explorer.toast("Copy the video to this phone to edit it") })
-            is Overlay.VideoEdit -> VideoEditScreen(o.video, onBack = { overlay = null })
-            is Overlay.Audio -> AudioPlayerScreen(o.queue, o.index, onBack = { overlay = null })
-            is Overlay.Editor -> TextEditor(o.path, o.readOnly, onBack = { overlay = null }, onOpenHex = { overlay = Overlay.Hex(o.path) })
-            is Overlay.Hex -> HexViewer(o.path, onBack = { overlay = null })
-            is Overlay.Pdf -> PdfViewer(o.path, o.title, onBack = { overlay = null })
-            is Overlay.Document -> OfficeViewer(o.path, o.title, onBack = { overlay = null })
-            Overlay.Trash -> TrashScreen(onBack = { overlay = null })
-            Overlay.Settings -> SettingsScreen(onBack = { overlay = null }, onAppLock = { overlay = Overlay.AppLock })
-            is Overlay.Compare -> dev.strata.files.ui.compare.CompareScreen(o.left, o.right, onBack = { overlay = null })
-            is Overlay.Label -> dev.strata.files.ui.labels.LabelScreen(o.color, onBack = { overlay = null }, onOpenFolder = { overlay = null; browse(it) }, onOpenFile = { openFile(it) })
-            is Overlay.Apk -> dev.strata.files.ui.apps.ApkInspectorScreen(o.entry, onBack = { overlay = null })
-            Overlay.Vaults -> dev.strata.files.ui.vault.VaultsScreen(onBack = { overlay = null }, onOpen = { overlay = null; browse(it) })
+            is Overlay.Video -> VideoPlayer(o.items, o.index, onBack = ::back, onCast = { castRequest = CastRequest(it) }, onEdit = { if (it.path.scheme == VfsPath.SCHEME_FILE) overlay = Overlay.VideoEdit(it) else explorer.toast("Copy the video to this phone to edit it") })
+            is Overlay.VideoEdit -> VideoEditScreen(o.video, onBack = ::back)
+            is Overlay.Audio -> AudioPlayerScreen(o.queue, o.index, onBack = ::back)
+            is Overlay.Editor -> TextEditor(o.path, o.readOnly, onBack = ::back, onOpenHex = { overlay = Overlay.Hex(o.path) })
+            is Overlay.Hex -> HexViewer(o.path, onBack = ::back)
+            is Overlay.Pdf -> PdfViewer(o.path, o.title, onBack = ::back)
+            is Overlay.Document -> OfficeViewer(o.path, o.title, onBack = ::back)
+            Overlay.Trash -> TrashScreen(onBack = ::back)
+            Overlay.Settings -> SettingsScreen(onBack = ::back, onAppLock = { overlay = Overlay.AppLock })
+            is Overlay.Compare -> dev.strata.files.ui.compare.CompareScreen(o.left, o.right, onBack = ::back)
+            is Overlay.Label -> dev.strata.files.ui.labels.LabelScreen(o.color, onBack = ::back, onOpenFolder = { overlay = null; browse(it) }, onOpenFile = { openFile(it) })
+            is Overlay.Apk -> dev.strata.files.ui.apps.ApkInspectorScreen(o.entry, onBack = ::back, onOpenAsArchive = { overlay = null; explorer.openArchive(o.entry.path) })
+            Overlay.Vaults -> dev.strata.files.ui.vault.VaultsScreen(onBack = ::back, onOpen = { overlay = null; browse(it) })
             Overlay.AppLock -> dev.strata.files.ui.lock.AppLockScreen(onBack = { overlay = Overlay.Settings })
-            Overlay.FtpServer -> FtpServerScreen(onBack = { overlay = null })
-            Overlay.HttpShare -> HttpShareScreen(onBack = { overlay = null })
-            Overlay.Apps -> AppManagerScreen(onBack = { overlay = null })
-            Overlay.Backup -> AutoBackupScreen(onBack = { overlay = null })
+            Overlay.FtpServer -> FtpServerScreen(onBack = ::back)
+            Overlay.HttpShare -> HttpShareScreen(onBack = ::back)
+            Overlay.Apps -> AppManagerScreen(onBack = ::back)
+            Overlay.Backup -> AutoBackupScreen(onBack = ::back)
             Overlay.Encrypt -> EncryptTool(onDone = { overlay = null })
-            Overlay.DrawGesture -> DrawGestureScreen(onBack = { overlay = null }, onAction = ::runGesture, onManage = { overlay = Overlay.Gestures })
-            Overlay.Gestures -> GesturesScreen(onBack = { overlay = null }, onTry = { overlay = Overlay.DrawGesture })
-            Overlay.Hidden -> HiddenListScreen(onBack = { overlay = null }, onOpenFolder = ::browse)
-            Overlay.Cloud -> CloudScreen(onBack = { overlay = null }, onOpen = ::browse)
-            Overlay.Downloads -> DownloadsScreen(onBack = { overlay = null }, onOpen = { p -> openFile(VfsEntry(p, false, java.io.File(p.path).length(), System.currentTimeMillis())) })
+            Overlay.DrawGesture -> DrawGestureScreen(onBack = ::back, onAction = ::runGesture, onManage = { overlay = Overlay.Gestures })
+            Overlay.Gestures -> GesturesScreen(onBack = ::back, onTry = { overlay = Overlay.DrawGesture })
+            Overlay.Hidden -> HiddenListScreen(onBack = ::back, onOpenFolder = ::browse)
+            Overlay.Cloud -> CloudScreen(onBack = ::back, onOpen = ::browse)
+            Overlay.Downloads -> DownloadsScreen(onBack = ::back, onOpen = { p -> openFile(VfsEntry(p, false, java.io.File(p.path).length(), System.currentTimeMillis())) })
             is Overlay.Transfer -> TransferScreen(
                 items = o.items,
-                onBack = { overlay = null },
+                onBack = ::back,
                 onPickFiles = {
                     overlay = null
                     explorerState.tabs.firstOrNull { it.kind == TabKind.FOLDER }?.let { explorer.switchTab(it.id) }
@@ -434,7 +464,7 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
                     vm = explorer,
                     tasksRunning = tasks.count { it.active },
                     onOpenDrawer = { scope.launch { drawer.open() } },
-                    onOpenSearch = { overlay = Overlay.Search(it) },
+                    onOpenSearch = { openSearch(it) },
                     onShowTasks = { showTasks = true },
                     onOpenFile = { e, how -> openFile(e, how) },
                     onOpenAs = { openAsFor = it },
@@ -450,7 +480,7 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
                                 onOpenFolder = ::browse,
                                 onOpenFile = { openFile(it) },
                                 // "Docs" covers PDFs too.
-                                onSearchCategory = { overlay = Overlay.Search(primary, if (it == FileCategory.DOCUMENT) setOf(FileCategory.DOCUMENT, FileCategory.PDF) else setOf(it)) },
+                                onSearchCategory = { openSearch(primary, if (it == FileCategory.DOCUMENT) setOf(FileCategory.DOCUMENT, FileCategory.PDF) else setOf(it)) },
                                 onSeeAllRecent = { explorer.openTab(TabKind.RECENT) },
                                 onOpenLabel = { overlay = Overlay.Label(it) },
                                 onTool = { tool ->
@@ -478,7 +508,7 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
                             )
                             TabKind.TOOLS -> ToolsScreen(
                                 onTrash = { overlay = Overlay.Trash },
-                                onSearch = { overlay = Overlay.Search(explorerState.tab.dir) },
+                                onSearch = { openSearch(explorerState.tab.dir) },
                                 onTasks = { showTasks = true },
                                 onPlayer = { overlay = Overlay.Audio(null, 0) },
                                 onSettings = { overlay = Overlay.Settings },
