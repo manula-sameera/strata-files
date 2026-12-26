@@ -12,7 +12,8 @@ but everything here is written from scratch. Every feature is free: no ads, acco
 - **File operations:** copy, move, rename, delete, new file/folder, multi-select. Long operations run in a
   foreground service with a progress notification; name conflicts offer replace, keep both or skip.
 - **Recycle bin** per volume, with restore, purge and undo.
-- **Search** by name (substring or `*`/`?` glob), type and size.
+- **Search** by name (substring or `*`/`?` glob), type and size; open a result's location, or select results to
+  copy, move, share or delete them.
 - **Properties:** sizes, item counts, access, MD5 / SHA-1 / SHA-256.
 - **Archives:** open zip, 7z, RAR (1.5 to 4), tar, tar.gz/.bz2/.xz as folders; extract all or selected items,
   with password prompts; create zip (optional AES-256), 7z and tar archives.

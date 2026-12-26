@@ -385,7 +385,18 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
         },
     ) {
         when (val o = overlay) {
-            is Overlay.Search -> SearchScreen(o.root, initialCategories = o.categories, onBack = { overlay = null }, onOpenFolder = ::browse, onOpenFile = { openFile(it) })
+            is Overlay.Search -> SearchScreen(
+                root = o.root,
+                vm = explorer,
+                initialCategories = o.categories,
+                onBack = { overlay = null },
+                onOpenFolder = ::browse,
+                onOpenFile = { openFile(it) },
+                onReveal = { overlay = null; explorer.reveal(it) },
+                onOpenInNewTab = { overlay = null; explorer.openInNewTab(it) },
+                onOpenAs = { openAsFor = it },
+                onSendToDevice = { overlay = Overlay.Transfer(it) },
+            )
             is Overlay.Images -> ImageViewer(o.items, o.index, onBack = { overlay = null }, onEdit = { img ->
                 // A downloaded copy of a network image lives in the cache: an edit saved next to it would be lost.
                 if (img.path.scheme != VfsPath.SCHEME_FILE || img.path.path.startsWith(context.cacheDir.path)) {

@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.DriveFolderUpload
+import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.FolderZip
 import androidx.compose.material.icons.filled.Tab
 import androidx.compose.material.icons.filled.Unarchive
@@ -96,6 +97,8 @@ fun SelectionToolbar(
     onMakePlaylist: (() -> Unit)? = null,
     onSetRingtone: (() -> Unit)? = null,
     onLinkApp: (() -> Unit)? = null,
+    /** Lists that span folders (search): go to the folder holding the single item. Null hides it. */
+    onOpenLocation: (() -> Unit)? = null,
     /** Inside an archive: only copy-out, share, extract and properties make sense. */
     readOnly: Boolean = false,
 ) {
@@ -112,6 +115,9 @@ fun SelectionToolbar(
             Box {
                 ToolButton(Icons.Default.MoreHoriz, "More", colors.inverseOnSurface, onClick = { more = true })
                 DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
+                    if (onOpenLocation != null) {
+                        DropdownMenuItem(text = { Text(stringResource(R.string.open_file_location)) }, leadingIcon = { Icon(Icons.Default.FolderOpen, null) }, onClick = { more = false; onOpenLocation() })
+                    }
                     if (onCopyToPane != null) {
                         DropdownMenuItem(text = { Text("Copy to other pane") }, leadingIcon = { Icon(Icons.Default.ContentCopy, null) }, onClick = { more = false; onCopyToPane() })
                     }

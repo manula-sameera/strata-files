@@ -489,23 +489,11 @@ fun ExplorerScreen(
     }
 
     confirmDelete?.let { permanent ->
-        val n = state.selection.size
-        val trash = !permanent && state.settings.useTrash
-        AlertDialog(
-            onDismissRequest = { confirmDelete = null },
-            title = { Text(stringResource(if (trash) R.string.move_to_trash else R.string.delete_forever)) },
-            text = {
-                Text(
-                    if (trash) "Move $n item${if (n == 1) "" else "s"} to the recycle bin? You can restore them from Tools."
-                    else "Delete $n item${if (n == 1) "" else "s"} permanently? This cannot be undone.",
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = { vm.deleteSelection(permanent); confirmDelete = null }) {
-                    Text(stringResource(if (trash) R.string.move_to_trash else R.string.delete))
-                }
-            },
-            dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text(stringResource(R.string.cancel)) } },
+        DeleteDialog(
+            count = state.selection.size,
+            trash = !permanent && state.settings.useTrash,
+            onDismiss = { confirmDelete = null },
+            onConfirm = { vm.deleteSelection(permanent); confirmDelete = null },
         )
     }
 
@@ -639,7 +627,7 @@ private fun NewFab(modifier: Modifier, onNew: (NameDialog) -> Unit) {
 }
 
 @Composable
-private fun SelectionBar(count: Int, bytes: Long, onClose: () -> Unit, onSelectAll: () -> Unit, onInvert: () -> Unit) {
+internal fun SelectionBar(count: Int, bytes: Long, onClose: () -> Unit, onSelectAll: () -> Unit, onInvert: () -> Unit) {
     val context = LocalContext.current
     Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = onClose) { Icon(Icons.Default.Close, "Exit selection") }
@@ -652,8 +640,26 @@ private fun SelectionBar(count: Int, bytes: Long, onClose: () -> Unit, onSelectA
     }
 }
 
+/** Asks before [count] items go to the recycle bin ([trash]) or are deleted for good. */
 @Composable
-private fun NameInputDialog(title: String, initial: String, onDismiss: () -> Unit, onConfirm: (String) -> Unit, hint: String? = null) {
+internal fun DeleteDialog(count: Int, trash: Boolean, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    val items = "$count item${if (count == 1) "" else "s"}"
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(if (trash) R.string.move_to_trash else R.string.delete_forever)) },
+        text = {
+            Text(
+                if (trash) "Move $items to the recycle bin? You can restore them from Tools."
+                else "Delete $items permanently? This cannot be undone.",
+            )
+        },
+        confirmButton = { TextButton(onClick = onConfirm) { Text(stringResource(if (trash) R.string.move_to_trash else R.string.delete)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+@Composable
+internal fun NameInputDialog(title: String, initial: String, onDismiss: () -> Unit, onConfirm: (String) -> Unit, hint: String? = null) {
     // Name selected without its extension, ready to type over.
     var text by remember {
         val dot = initial.lastIndexOf('.').takeIf { it > 0 } ?: initial.length
