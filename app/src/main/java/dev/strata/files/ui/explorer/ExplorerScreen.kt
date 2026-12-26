@@ -363,7 +363,7 @@ fun ExplorerScreen(
                     onProperties = { propertiesFor = state.selectedEntries },
                     onBookmark = { state.selectedEntries.singleOrNull()?.let { vm.toggleBookmark(it.path) }; vm.clearSelection() },
                     onNewTab = { state.selectedEntries.singleOrNull()?.let { vm.openInNewTab(it.path) } },
-                    canExtract = insideArchive || !remoteDir && state.selectedEntries.singleOrNull()?.let { !it.isDirectory && ArchiveFormat.detect(it.name) != null } == true,
+                    canExtract = insideArchive || !remoteDir && state.selectedEntries.singleOrNull()?.let { !it.isDirectory && (ArchiveFormat.detect(it.name) != null || FileTypes.category(it) == FileCategory.APK) } == true,
                     onExtractHere = { vm.extract(state.selectedEntries.singleOrNull(), intoNewFolder = false) },
                     onExtractToFolder = { vm.extract(state.selectedEntries.singleOrNull(), intoNewFolder = true) },
                     onCompress = if (insideArchive || remoteDir) null else ({ compressOpen = true }),

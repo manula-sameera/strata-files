@@ -13,6 +13,7 @@ import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
 import org.apache.commons.compress.compressors.gzip.GzipCompressorInputStream
 import org.apache.commons.compress.compressors.xz.XZCompressorInputStream
 import org.apache.commons.compress.PasswordRequiredException as CompressPasswordRequired
+import dev.strata.files.vfs.VfsException
 import java.io.BufferedInputStream
 import java.io.File
 import java.io.FileInputStream
@@ -22,7 +23,7 @@ import java.io.InputStream
 object Archives {
     /** Opens [file] for reading. Throws [PasswordRequiredException] when a password is needed and missing or wrong. */
     fun open(file: File, password: CharArray? = null, format: ArchiveFormat? = null): ArchiveReader {
-        val f = format ?: ArchiveFormat.detect(file.name) ?: throw IllegalArgumentException("not an archive: ${file.name}")
+        val f = format ?: ArchiveFormat.of(file) ?: throw VfsException("Strata can't open ${file.name} as an archive")
         return when (f) {
             ArchiveFormat.ZIP -> ZipReader(file, password)
             ArchiveFormat.SEVEN_Z -> SevenZReader(file, password)
@@ -33,7 +34,7 @@ object Archives {
     }
 
     /** True when opening or extracting [file] will need a password. */
-    fun needsPassword(file: File): Boolean = when (ArchiveFormat.detect(file.name)) {
+    fun needsPassword(file: File): Boolean = when (ArchiveFormat.of(file)) {
         ArchiveFormat.ZIP -> runCatching { ZipFile(file).use { it.isEncrypted } }.getOrDefault(false)
         ArchiveFormat.SEVEN_Z -> try {
             SevenZReader(file, null).use { r -> r.entries(); false }

@@ -133,6 +133,7 @@
     <string name="open_kind_image">Image</string>
     <string name="open_kind_pdf">PDF</string>
     <string name="open_kind_document">Office document</string>
+    <string name="open_kind_archive">Archive</string>
     <string name="open_kind_other">Other</string>
     <string name="builtin_text_editor">Text editor</string>
     <string name="builtin_music_player">Music player</string>
@@ -141,6 +142,8 @@
     <string name="builtin_hex_viewer">Hex viewer</string>
     <string name="builtin_pdf_viewer">PDF viewer</string>
     <string name="builtin_document_viewer">Document viewer</string>
+    <string name="builtin_archive_viewer">Archive viewer</string>
+    <string name="open_as_archive">Open as archive</string>
     <string name="builtin_subtitle">Built into Strata</string>
     <string name="open_no_apps">No other app on this phone opens this type.</string>
     <string name="open_always">Always use this for %1$s files in Strata</string>
@@ -206,4 +209,10 @@
     <string name="about_licences_body">Libraries Strata Files is built with</string>
     <string name="about_website">Open website</string>
     <string name="about_no_browser">No browser to open this page</string>
+    <string name="video_size">Picture size: %1$s</string>
+    <string name="video_size_fit">Fit to screen</string>
+    <string name="video_size_crop">Cropped</string>
+    <string name="video_size_stretch">Stretched</string>
+    <string name="video_size_original">100%</string>
+    <string name="video_zoom">Zoom %1$d%%</string>
 </resources>

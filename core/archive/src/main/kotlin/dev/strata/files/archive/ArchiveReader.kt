@@ -1,6 +1,7 @@
 package dev.strata.files.archive
 
 import java.io.Closeable
+import java.io.File
 import java.io.InputStream
 
 enum class ArchiveFormat(val label: String, val canWrite: Boolean, val canEncrypt: Boolean) {
@@ -38,6 +39,30 @@ enum class ArchiveFormat(val label: String, val canWrite: Boolean, val canEncryp
                 else -> null
             }
         }
+
+        /**
+         * The format of [file] by name, else by its first bytes: an .apk (or .docx, .cbz...) is a zip under another
+         * name. Null when it is no archive we read. Blocking.
+         */
+        fun of(file: File): ArchiveFormat? = detect(file.name) ?: runCatching {
+            val head = ByteArray(262)
+            val n = file.inputStream().use { input ->
+                var n = 0
+                while (n < head.size) { val r = input.read(head, n, head.size - n); if (r < 0) break; n += r }
+                n
+            }
+            fun at(offset: Int, vararg magic: Int) = n >= offset + magic.size && magic.indices.all { head[offset + it] == magic[it].toByte() }
+            when {
+                at(0, 0x50, 0x4B, 3, 4) || at(0, 0x50, 0x4B, 5, 6) -> ZIP
+                at(0, 0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C) -> SEVEN_Z
+                at(0, 0x52, 0x61, 0x72, 0x21, 0x1A, 7) -> RAR
+                at(257, 0x75, 0x73, 0x74, 0x61, 0x72) -> TAR
+                at(0, 0x1F, 0x8B) -> GZ
+                at(0, 0x42, 0x5A, 0x68) -> BZ2
+                at(0, 0xFD, 0x37, 0x7A, 0x58, 0x5A, 0) -> XZ
+                else -> null
+            }
+        }.getOrNull()
 
         /** Name without the archive extension: "photos.tar.gz" -> "photos". */
         fun baseName(name: String): String {

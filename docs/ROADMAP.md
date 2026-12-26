@@ -373,6 +373,8 @@ Viewer and player fixes (after v0.3.0):
       delete, rename, labels, send to device and properties
 - [x] Back from a file opened in search returns to the results, with the query, selection and scroll position kept
 - [x] Settings › About: version, developer, source code, licence and the licences of every bundled library
+- [x] Video player: picture size button (fit, cropped, stretched, 100%) and two-finger zoom and pan
+- [x] Archive viewer in Open with (Recent, Search, Home) and Open as…; .apk files open as archives, from APK details too
 - [x] PDF: two-finger pinch zoom anchored at the fingers (the list used to take the gesture and scroll)
 - [x] Default apps apply only inside Strata, said so in Settings and the Open with sheet
 - [x] Document viewer (`core:office`): Word, Excel and PowerPoint (docx/xlsx/pptx) and OpenDocument files as text,

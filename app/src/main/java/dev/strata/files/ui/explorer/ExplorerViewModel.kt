@@ -439,7 +439,7 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
-                    val dir = File(getApplication<Application>().cacheDir, "archive-preview").apply { deleteRecursively(); mkdirs() }
+                    val dir = cacheFolder("archive-preview")
                     val out = File(dir, entry.name)
                     c.vfs.provider(entry.path).openInput(entry.path).use { i -> out.outputStream().use { o -> i.copyTo(o) } }
                     VfsPath.local(out.absolutePath)
@@ -447,6 +447,16 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
             }
             result.onSuccess(onReady).onFailure { e -> toast("Can't open: ${e.message}") }
         }
+    }
+
+    /**
+     * A new folder under [name] in the cache for copies that viewers open. Each request gets its own, so names never
+     * clash and an archive opened from inside another stays while its files are looked at. Ones older than 6 hours go.
+     */
+    private fun cacheFolder(name: String): File {
+        val root = File(getApplication<Application>().cacheDir, name)
+        root.listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > 6 * 3600_000L }?.forEach { it.deleteRecursively() }
+        return File(root, System.nanoTime().toString()).apply { mkdirs() }
     }
 
     // ---- network files ----
@@ -458,12 +468,9 @@ class ExplorerViewModel(application: Application) : AndroidViewModel(application
     fun fetchToCache(entries: List<VfsEntry>, onReady: (List<VfsPath>) -> Unit) {
         val files = entries.filterNot { it.isDirectory }
         if (files.isEmpty()) { toast("Folders can't be opened this way"); return }
-        val root = File(getApplication<Application>().cacheDir, "remote-open")
         val title = if (files.size == 1) "Downloading ${files[0].name}" else "Downloading ${files.size} files"
         c.tasks.start(TaskKind.COPY, title) { ctx ->
-            // Old snapshots go; each request gets its own folder so names never clash.
-            root.listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > 6 * 3600_000L }?.forEach { it.deleteRecursively() }
-            val target = File(root, System.nanoTime().toString()).apply { mkdirs() }
+            val target = cacheFolder("remote-open")
             // Search results can hold same-named files from different folders: the second one goes to its own subfolder.
             val seen = HashMap<String, Int>()
             val dirs = files.map { f ->

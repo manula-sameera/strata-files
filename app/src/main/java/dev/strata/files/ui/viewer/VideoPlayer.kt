@@ -35,6 +35,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.BrightnessMedium
 import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.filled.ContentCut
@@ -43,6 +44,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,6 +56,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -62,8 +65,10 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
+import dev.strata.files.R
 import dev.strata.files.app
 import dev.strata.files.vfs.VfsEntry
+import kotlinx.coroutines.delay
 
 /**
  * Plays the tapped video and continues through the other videos of its folder.
@@ -74,7 +79,8 @@ import dev.strata.files.vfs.VfsEntry
  *
  * Dragging sideways across the picture seeks: the jump shows while dragging and happens on release. Dragging
  * up or down changes the brightness on the left half and the volume on the right. The brightness is the player's
- * own and goes back when it closes; the volume is the phone's media volume. A tap still shows and hides the controls.
+ * own and goes back when it closes; the volume is the phone's media volume. Two fingers zoom and move the picture, and
+ * the size button steps through fit, cropped, stretched and 100% (see [VideoPicture]). A tap still shows and hides the controls.
  */
 @OptIn(UnstableApi::class)
 @SuppressLint("ClickableViewAccessibility") // The swipe listener passes taps on to PlayerView, which handles clicks.
@@ -90,6 +96,10 @@ fun VideoPlayer(videos: List<VfsEntry>, startIndex: Int, onBack: () -> Unit, onC
         }
     }
     var controlsVisible by remember { mutableStateOf(true) }
+    val picture = remember { VideoPicture(player) }
+    /** Name of the size just picked, shown for a moment. */
+    var sizeNote by remember { mutableStateOf<PictureSize?>(null) }
+    LaunchedEffect(sizeNote) { if (sizeNote != null) { delay(1200); sizeNote = null } }
     var dragPreview by remember { mutableStateOf<DragPreview?>(null) }
     val brightness = remember(activity) { activity?.window?.let(::WindowBrightness) }
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -121,13 +131,20 @@ fun VideoPlayer(videos: List<VfsEntry>, startIndex: Int, onBack: () -> Unit, onC
                     setShowSubtitleButton(true)
                     keepScreenOn = true
                     setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { v -> controlsVisible = v == View.VISIBLE })
-                    val drag = PlayerDrag(player, ViewConfiguration.get(ctx).scaledTouchSlop, brightness, MediaVolume(ctx)) { dragPreview = it }
+                    val drag = PlayerDrag(player, ViewConfiguration.get(ctx).scaledTouchSlop, brightness, MediaVolume(ctx), picture) { dragPreview = it }
+                    picture.attach(this)
                     setOnTouchListener { v, event -> drag.onTouch(v, event) }
                 }
             },
             modifier = Modifier.fillMaxSize(),
         )
-        dragPreview?.let { DragPreviewPill(it, Modifier.align(Alignment.Center)) }
+        val preview = dragPreview
+        val note = sizeNote
+        if (preview != null) {
+            DragPreviewPill(preview, Modifier.align(Alignment.Center))
+        } else if (note != null) {
+            Pill(Modifier.align(Alignment.Center)) { Text(stringResource(note.label), color = Color.White, style = MaterialTheme.typography.titleMedium) }
+        }
         AnimatedVisibility(
             visible = controlsVisible,
             enter = fadeIn(),
@@ -147,6 +164,9 @@ fun VideoPlayer(videos: List<VfsEntry>, startIndex: Int, onBack: () -> Unit, onC
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White)
                 }
                 Spacer(Modifier.weight(1f))
+                IconButton(onClick = { picture.nextSize(); sizeNote = picture.size }) {
+                    Icon(Icons.Default.AspectRatio, stringResource(R.string.video_size, stringResource(picture.size.label)), tint = Color.White)
+                }
                 if (onEdit != null) {
                     IconButton(onClick = { player.pause(); videos.getOrNull(player.currentMediaItemIndex)?.let(onEdit) }) {
                         Icon(Icons.Default.ContentCut, "Edit video", tint = Color.White)
@@ -173,16 +193,22 @@ fun VideoPlayer(videos: List<VfsEntry>, startIndex: Int, onBack: () -> Unit, onC
     }
 }
 
-/** The pill shown over the picture while dragging: the seek jump, or a bar for brightness or volume. */
 @Composable
-private fun DragPreviewPill(preview: DragPreview, modifier: Modifier = Modifier) {
+private fun Pill(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Box(
         modifier
             .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
             .padding(horizontal = 20.dp, vertical = 12.dp),
-    ) {
+    ) { content() }
+}
+
+/** The pill shown over the picture while dragging: the seek jump, the zoom, or a bar for brightness or volume. */
+@Composable
+private fun DragPreviewPill(preview: DragPreview, modifier: Modifier = Modifier) {
+    Pill(modifier) {
         when (preview) {
             is DragPreview.Seek -> Text(preview.text, color = Color.White, style = MaterialTheme.typography.headlineSmall)
+            is DragPreview.Zoom -> Text(stringResource(R.string.video_zoom, (preview.factor * 100).roundToInt()), color = Color.White, style = MaterialTheme.typography.headlineSmall)
             is DragPreview.Brightness -> LevelBar(Icons.Default.BrightnessMedium, "Brightness", preview.fraction)
             is DragPreview.Volume -> LevelBar(
                 if (preview.fraction == 0f) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,

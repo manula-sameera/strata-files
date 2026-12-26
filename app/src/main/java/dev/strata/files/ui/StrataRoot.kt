@@ -111,7 +111,7 @@ sealed interface LaunchRequest {
 }
 
 /** How to open a file: DEFAULT asks (or uses the remembered choice); the others pick a built-in viewer. */
-enum class OpenAs { DEFAULT, TEXT, HEX, IMAGE, VIDEO, AUDIO, PDF, DOCUMENT }
+enum class OpenAs { DEFAULT, TEXT, HEX, IMAGE, VIDEO, AUDIO, PDF, DOCUMENT, ARCHIVE }
 
 /** A file waiting for the user to pick a viewer or app in the Open with sheet. */
 private data class OpenRequest(
@@ -316,6 +316,8 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
             OpenAs.HEX -> Overlay.Hex(e.path)
             OpenAs.PDF -> Overlay.Pdf(e.path, e.name)
             OpenAs.DOCUMENT -> Overlay.Document(e.path, e.name)
+            // Browsed like a folder, in a folder tab.
+            OpenAs.ARCHIVE -> { explorer.openArchive(e.path); null }
             OpenAs.IMAGE -> siblings(FileCategory.IMAGE).let { (l, i) -> Overlay.Images(l, i) }
             OpenAs.VIDEO -> siblings(FileCategory.VIDEO).let { (l, i) -> Overlay.Video(l, i) }
             OpenAs.AUDIO -> siblings(FileCategory.AUDIO).let { (l, i) -> Overlay.Audio(l.map(AudioTrack::of), i) }
@@ -434,7 +436,7 @@ fun StrataRoot(request: LaunchRequest?, onRequestHandled: () -> Unit) {
             Overlay.Settings -> SettingsScreen(onBack = ::back, onAppLock = { overlay = Overlay.AppLock })
             is Overlay.Compare -> dev.strata.files.ui.compare.CompareScreen(o.left, o.right, onBack = ::back)
             is Overlay.Label -> dev.strata.files.ui.labels.LabelScreen(o.color, onBack = ::back, onOpenFolder = { overlay = null; browse(it) }, onOpenFile = { openFile(it) })
-            is Overlay.Apk -> dev.strata.files.ui.apps.ApkInspectorScreen(o.entry, onBack = ::back)
+            is Overlay.Apk -> dev.strata.files.ui.apps.ApkInspectorScreen(o.entry, onBack = ::back, onOpenAsArchive = { overlay = null; explorer.openArchive(o.entry.path) })
             Overlay.Vaults -> dev.strata.files.ui.vault.VaultsScreen(onBack = ::back, onOpen = { overlay = null; browse(it) })
             Overlay.AppLock -> dev.strata.files.ui.lock.AppLockScreen(onBack = { overlay = Overlay.Settings })
             Overlay.FtpServer -> FtpServerScreen(onBack = ::back)

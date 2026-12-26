@@ -3,12 +3,14 @@ package dev.strata.files.archive
 import dev.strata.files.vfs.ConflictResolver
 import dev.strata.files.vfs.FileOperations
 import dev.strata.files.vfs.Vfs
+import dev.strata.files.vfs.VfsException
 import dev.strata.files.vfs.VfsPath
 import dev.strata.files.vfs.local.LocalFileSystem
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -95,6 +97,32 @@ class ArchiveTest {
         assertFalse(File(tmp.root.parentFile, "escape.txt").exists())
         assertTrue(File(dest, "escape.txt").exists())
         assertTrue(File(dest, "abs/ok.txt").exists())
+    }
+
+    @Test fun opensAnApkAsAZip() = runTest {
+        val zip = File(tmp.root, "app.zip")
+        ops.compress(listOf(sourceTree()), zip, ArchiveFormat.ZIP)
+        val apk = File(tmp.root, "app.apk")
+        zip.copyTo(apk)
+        // By name it is an installer, so a tap doesn't browse it; asked to, it opens by its content.
+        assertNull(ArchiveFormat.detect(apk.name))
+        assertEquals(ArchiveFormat.ZIP, ArchiveFormat.of(apk))
+        assertFalse(Archives.needsPassword(apk))
+        assertEquals(listOf("project"), archives.list(ArchiveFileSystem.rootOf(VfsPath.local(apk.absolutePath))).map { it.name })
+        val dest = File(tmp.root, "apk-out")
+        ops.extract(apk, null, VfsPath.local(dest.absolutePath), ConflictResolver.ALWAYS_REPLACE)
+        assertEquals("hello archive", File(dest, "project/docs/readme.txt").readText())
+    }
+
+    @Test fun formatsAreFoundByContent() = runTest {
+        for (f in listOf(ArchiveFormat.SEVEN_Z, ArchiveFormat.TAR)) {
+            val made = File(tmp.root, "c.${f.extension}")
+            ops.compress(listOf(sourceTree()), made, f)
+            assertEquals(f, ArchiveFormat.of(made.copyTo(File(tmp.root, "c-${f.name}.bin"))))
+        }
+        val text = File(tmp.root, "note.bin").apply { writeText("PK is not enough") }
+        assertNull(ArchiveFormat.of(text))
+        assertThrows(VfsException::class.java) { Archives.open(text) }
     }
 
     @Test fun baseNames() {
