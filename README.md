@@ -1,8 +1,7 @@
 # Strata Files
 
 An open file manager for Android written in Kotlin and Jetpack Compose, with a Material You interface.
-Its feature set is modelled on a well-known Android file explorer (see [docs/FEATURE_INVENTORY.md](docs/FEATURE_INVENTORY.md))
-but everything here is written from scratch. Every feature is free: no ads, accounts, telemetry or paywall.
+Its feature set is modelled on a well-known Android file explorer, but everything here is written from scratch. Every feature is free: no ads, accounts, telemetry or paywall.
 
 ## Download
 
@@ -111,7 +110,7 @@ adb shell appops set dev.strata.files MANAGE_EXTERNAL_STORAGE allow
 | `net/transfer` | Encrypted phone-to-phone transfer protocol with pairing codes. |
 | `net/download` | Resumable HTTP(S) downloads into any folder. |
 | `app` | Android app: Compose UI, background task service, media playback, system integration. |
-| `docs/` | Architecture, roadmap, feature inventory, clean-room and security rules. |
+| `docs/` | Architecture, roadmap, clean-room and security rules. |
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the pieces fit together and how to add a storage backend.
 

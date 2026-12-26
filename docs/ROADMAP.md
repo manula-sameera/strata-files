@@ -1,6 +1,6 @@
 # Strata Files roadmap
 
-Clean-room Kotlin/Compose file manager covering the feature set in [FEATURE_INVENTORY.md](FEATURE_INVENTORY.md).
+Clean-room Kotlin/Compose file manager covering the feature set of a full-size Android file explorer.
 Every feature is free: no ads, accounts, telemetry or paywall.
 
 ## Architecture
